@@ -27,7 +27,6 @@ import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowMediaPlayer;
-import org.robolectric.shadows.ShadowMediaPlayer.InvalidStateBehavior;
 import org.robolectric.shadows.ShadowMediaPlayer.MediaInfo;
 import org.robolectric.shadows.util.DataSource;
 
@@ -102,7 +101,7 @@ public class AlarmFlowTest {
         List<ShadowAlarmManager.ScheduledAlarm> alarms = shadowAlarm.getScheduledAlarms();
         assertEquals(1, alarms.size());
         assertEquals(AlarmManager.RTC_WAKEUP, alarms.get(0).getType());
-        assertEquals(future, alarms.get(0).getTriggerAtTime());
+        assertEquals(future, alarms.get(0).triggerAtTime);
     }
 
     @Test
@@ -126,7 +125,7 @@ public class AlarmFlowTest {
         List<ShadowAlarmManager.ScheduledAlarm> alarms = shadowAlarm.getScheduledAlarms();
         // Alarm lama benar-benar dibatalkan (tidak menumpuk => tidak ada alarm ganda).
         assertEquals(1, alarms.size());
-        assertEquals(now + 180_000L, alarms.get(0).getTriggerAtTime());
+        assertEquals(now + 180_000L, alarms.get(0).triggerAtTime);
         assertEquals(1, AlarmScheduler.scheduledCount(context));
     }
 
@@ -227,7 +226,7 @@ public class AlarmFlowTest {
         assertEquals(AlarmService.CHANNEL_ACTIVITY, n.getChannelId());
         assertNotNull("klik notifikasi membuka MainActivity", n.contentIntent);
 
-        service.stop();
+        Robolectric.buildService(AlarmService.class).destroy();
     }
 
     @Test
@@ -256,7 +255,7 @@ public class AlarmFlowTest {
         assertEquals(AlarmService.CHANNEL_ADZAN, n.getChannelId());
         // Adzan tidak punya tombol tunda, hanya "Matikan"/"Hentikan".
         assertEquals(1, n.actions.length);
-        service.stop();
+        Robolectric.buildService(AlarmService.class).destroy();
     }
 
     // ------------------------------------------------------------------ 5. Tunda & Matikan
@@ -286,7 +285,7 @@ public class AlarmFlowTest {
         service.onStartCommand(snooze, 0, 0);
 
         assertEquals(1, shadowAlarm.getScheduledAlarms().size());
-        long triggerAt = shadowAlarm.getScheduledAlarms().get(0).getTriggerAtTime();
+        long triggerAt = shadowAlarm.getScheduledAlarms().get(0).triggerAtTime;
         long delta = triggerAt - System.currentTimeMillis();
         assertTrue("tunda harus ~5 menit, aktual " + delta, delta > 4 * 60_000L && delta <= 5 * 60_000L + 5_000L);
     }
@@ -389,12 +388,15 @@ public class AlarmFlowTest {
 
     /** Daftarkan sumber data agar MediaPlayer (shadow) bisa prepare/start tanpa file asli. */
     private void prepareMediaPlayer() {
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("android.resource://com.syarif.workspace/"
-                        + context.getResources().getIdentifier("alarm", "raw", context.getPackageName())),
-                new MediaInfo(9_000, 0));
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("android.resource://com.syarif.workspace/"
-                        + context.getResources().getIdentifier("adzan", "raw", context.getPackageName())),
-                new MediaInfo(120_000, 0));
-        ShadowMediaPlayer.setInvalidStateBehavior(InvalidStateBehavior.LEGACY);
+        register("alarm", 9_000);
+        register("adzan", 120_000);
+    }
+
+    private void register(String rawName, int durationMs) {
+        int resId = context.getResources().getIdentifier(rawName, "raw", context.getPackageName());
+        assertTrue("res/raw/" + rawName + " harus ikut terpaket", resId != 0);
+        android.net.Uri uri = android.net.Uri.parse("android.resource://com.syarif.workspace/" + resId);
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(uri), new MediaInfo(durationMs, 0));
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(context, uri), new MediaInfo(durationMs, 0));
     }
 }
