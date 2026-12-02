@@ -40,8 +40,7 @@ RECEIVERS = """
         <!-- Alarm native: AlarmManager -> AlarmReceiver -> AlarmService (foreground mediaPlayback) -->
         <receiver
             android:name=".AlarmReceiver"
-            android:exported="false"
-            android:directBootAware="true" />
+            android:exported="false" />
 
         <!-- Jadwal ulang setelah reboot, update app, ganti jam, atau ganti zona waktu -->
         <receiver

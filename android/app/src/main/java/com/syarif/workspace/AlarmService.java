@@ -89,8 +89,12 @@ public class AlarmService extends Service {
 
     /** Menghapus notifikasi alarm tertentu (dipakai saat jadwal dibatalkan). */
     static void dismissNotification(Context context, int id) {
-        NotificationManager nm = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel(id);
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(id);
+        } catch (Exception ignored) {
+            // dipanggil juga dari konteks direct-boot (BootReceiver) sebelum pengguna unlock
+        }
     }
 
     // ------------------------------------------------------------------ lifecycle
