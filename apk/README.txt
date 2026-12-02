@@ -1,11 +1,11 @@
 SyarifWorkspace-debug.apk
 ========================
 Paket            : com.syarif.workspace
-Versi            : 1.2 (versionCode 3)
-Ukuran           : 9.329.865 byte (8,9 MB)
-SHA-256          : 9e862a775085d53064a414cb6ec4665d34c26ff78e9a689d22759398ff3c5951
-Build            : GitHub Actions run 46993614939 (workflow "Build APK"), dihasilkan dari commit branch
-                   arena/f547f01e-apk-harian; semua unit test native (19) + pemeriksaan web (24) lulus
+Versi            : 1.3 (versionCode 4)
+Ukuran           : 9.343.126 byte (8,9 MB)
+SHA-256          : d0471a2e89077ab2c7ffbf4bea21fd5671e87ce159b84f49452eabf0888763c2
+Build            : GitHub Actions run 46997913999 (workflow "Build APK"), dihasilkan dari commit branch
+                   arena/f547f01e-apk-harian; semua unit test native (19) + pemeriksaan web (25) lulus
                    sebelum APK dibuat.
 
 Cara pasang (BACA DULU kalau muncul "Aplikasi tidak terpasang"):
@@ -34,8 +34,10 @@ tanpa streaming adzan, tanpa GPS. Jadwal sholat dari data kota + astronomi lokal
 adzan dari file di dalam app.
 
 Fitur versi ini:
-- Tab PKL: jurnal harian + identitas PKL, rekap otomatis, lalu "Simpan PDF"
-  (dialog cetak Android -> pilih "Simpan sebagai PDF"; hasil: Laporan-PKL-<nama>-<tanggal>.pdf).
+- Tab PKL: jurnal harian + identitas PKL, lalu "Simpan PDF". Laporan mengikuti template
+  sekolah (sampul, pengesahan, kata pengantar, daftar isi, identitas, BAB I-IV, agenda harian,
+  laporan berkala, daftar hadir, jam kerja = 14 halaman A4) dan bisa disesuaikan lewat menu
+  Template (bagian, kepala sekolah, logo, font, jam kerja) serta Isi Laporan (teks tiap bab).
 - Foto profil: ketuk avatar di kartu profil -> pilih foto (otomatis dikecilkan, tetap tersimpan).
 - Tab Catatan: judul, isi, tag, sematkan, dan pencarian.
 - Pengingat waktu sholat memakai suara azan (res/raw/adzan.mp3) yang tertanam di app.

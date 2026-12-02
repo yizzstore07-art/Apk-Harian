@@ -21,7 +21,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/SyarifWorkspace-debug.apk` · versionCode 4 / versionName 1.3 |
 | Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
-| SHA-256 APK | `9e862a775085d53064a414cb6ec4665d34c26ff78e9a689d22759398ff3c5951` |
+| SHA-256 APK | `d0471a2e89077ab2c7ffbf4bea21fd5671e87ce159b84f49452eabf0888763c2` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
 
 ## Isi repositori
