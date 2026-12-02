@@ -36,6 +36,9 @@ public class AndroidBridge {
 
     private final Activity activity;
 
+    /** WebView khusus cetak: harus terpasang di layout agar PrintManager bisa membacanya. */
+    private android.webkit.WebView printView;
+
     public AndroidBridge(Activity activity) {
         this.activity = activity;
     }
@@ -188,24 +191,13 @@ public class AndroidBridge {
             final String doc = html == null ? "<html><body></body></html>" : html;
             activity.runOnUiThread(() -> {
                 try {
-                    final WebView printer = new WebView(activity);
-                    printer.getSettings().setJavaScriptEnabled(false);
+                    WebView printer = ensurePrintView();
+                    if (printer == null) return;
                     printer.setWebViewClient(new WebViewClient() {
                         @Override
                         public void onPageFinished(WebView view, String url) {
                             try {
-                                PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
-                                if (pm == null) return;
-                                String jobName = name + ".pdf";
-                                PrintDocumentAdapter adapter = Build.VERSION.SDK_INT >= 21
-                                        ? view.createPrintDocumentAdapter(jobName)
-                                        : view.createPrintDocumentAdapter();
-                                PrintAttributes attrs = new PrintAttributes.Builder()
-                                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-                                        .build();
-                                pm.print(jobName, adapter, attrs);
+                                printDocument(view, name);
                             } catch (Exception ignored) {
                             }
                         }
@@ -218,6 +210,47 @@ public class AndroidBridge {
         } catch (Exception e) {
             return "ERROR";
         }
+    }
+
+    /**
+     * WebView cetak yang terpasang (tak terlihat) di layout activity. Beberapa perangkat
+     * menolak {@code createPrintDocumentAdapter()} bila WebView tidak terpasang, jadi
+     * view ini ditambahkan ke root layout dan dipakai ulang untuk ekspor berikutnya.
+     */
+    private WebView ensurePrintView() {
+        try {
+            android.view.ViewGroup root = activity.findViewById(android.R.id.content);
+            if (root == null) return null;
+            if (printView == null) {
+                printView = new WebView(activity);
+                printView.getSettings().setJavaScriptEnabled(false);
+                printView.setBackgroundColor(0x00000000);
+                printView.setAlpha(0f);
+                printView.setVisibility(android.view.View.INVISIBLE);
+                android.view.ViewGroup.LayoutParams lp = new android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+                root.addView(printView, lp);
+            }
+            return printView;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void printDocument(WebView view, String name) {
+        PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+        if (pm == null) return;
+        String jobName = name + ".pdf";
+        PrintDocumentAdapter adapter = Build.VERSION.SDK_INT >= 21
+                ? view.createPrintDocumentAdapter(jobName)
+                : view.createPrintDocumentAdapter();
+        PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .build();
+        pm.print(jobName, adapter, attrs);
     }
 
     /** Salin teks (dipakai tombol "Salin" / bagikan cepat tanpa internet). */
