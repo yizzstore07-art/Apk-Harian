@@ -5,12 +5,19 @@ import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -28,6 +35,9 @@ import org.json.JSONObject;
 public class AndroidBridge {
 
     private final Activity activity;
+
+    /** WebView khusus cetak: harus terpasang di layout agar PrintManager bisa membacanya. */
+    private android.webkit.WebView printView;
 
     public AndroidBridge(Activity activity) {
         this.activity = activity;
@@ -161,6 +171,204 @@ public class AndroidBridge {
             } catch (Exception ignored) {
             }
         });
+    }
+
+    /**
+     * Ekspor laporan (PKL) menjadi PDF lewat dialog cetak Android: pengguna memilih
+     * "Simpan sebagai PDF" lalu berkas tersimpan di folder Unduhan.
+     *
+     * <p>Dokumen cetak dirender di WebView tersembunyi (lepas dari tampilan app) lalu
+     * diserahkan ke PrintManager, sehingga hasilnya rapi A4 dan sepenuhnya offline.
+     *
+     * @param html     dokumen HTML lengkap (sudah termasuk CSS)
+     * @param fileName nama berkas tanpa ekstensi
+     * @return nama berkas bila dialog dibuka, atau "ERROR"
+     */
+    @JavascriptInterface
+    public String exportPdf(String html, String fileName) {
+        try {
+            final String name = safeFileName(fileName);
+            final String doc = html == null ? "<html><body></body></html>" : html;
+            activity.runOnUiThread(() -> {
+                try {
+                    WebView printer = ensurePrintView();
+                    if (printer == null) return;
+                    printer.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            try {
+                                printDocument(view, name);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    });
+                    printer.loadDataWithBaseURL(null, doc, "text/html", "UTF-8", null);
+                } catch (Exception ignored) {
+                }
+            });
+            return name;
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /**
+     * WebView cetak yang terpasang (tak terlihat) di layout activity. Beberapa perangkat
+     * menolak {@code createPrintDocumentAdapter()} bila WebView tidak terpasang, jadi
+     * view ini ditambahkan ke root layout dan dipakai ulang untuk ekspor berikutnya.
+     */
+    private WebView ensurePrintView() {
+        try {
+            android.view.ViewGroup root = activity.findViewById(android.R.id.content);
+            if (root == null) return null;
+            if (printView == null) {
+                printView = new WebView(activity);
+                printView.getSettings().setJavaScriptEnabled(false);
+                printView.setBackgroundColor(0x00000000);
+                printView.setAlpha(0f);
+                printView.setVisibility(android.view.View.INVISIBLE);
+                android.view.ViewGroup.LayoutParams lp = new android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+                root.addView(printView, lp);
+            }
+            return printView;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void printDocument(WebView view, String name) {
+        PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+        if (pm == null) return;
+        String jobName = name + ".pdf";
+        PrintDocumentAdapter adapter = Build.VERSION.SDK_INT >= 21
+                ? view.createPrintDocumentAdapter(jobName)
+                : view.createPrintDocumentAdapter();
+        PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .build();
+        pm.print(jobName, adapter, attrs);
+    }
+
+    /**
+     * Simpan cadangan data (JSON) ke folder Unduhan lewat MediaStore, sehingga berkasnya
+     * tetap ada walau aplikasi di-uninstall lalu dipasang ulang.
+     *
+     * @return nama berkas bila berhasil, atau "ERROR".
+     */
+    @JavascriptInterface
+    public String saveDataFile(String json, String fileName) {
+        String name = safeFileName(fileName);
+        if (!name.toLowerCase().endsWith(".json")) name += ".json";
+        byte[] bytes = (json == null ? "{}" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS);
+                android.net.Uri uri = activity.getContentResolver()
+                        .insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri != null) {
+                    java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri);
+                    if (out != null) {
+                        out.write(bytes);
+                        out.close();
+                        return name;
+                    }
+                }
+            } else {
+                java.io.File dir = android.os.Environment
+                        .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                writeFile(dir.getAbsolutePath(), name, bytes);
+                return name;
+            }
+        } catch (Exception ignored) {
+            // jatuh ke penyimpanan aplikasi di bawah
+        }
+        // Cadangan: folder Unduhan milik app (tidak butuh izin, tetap terlihat di Files).
+        try {
+            java.io.File dir = activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            String path = dir != null ? dir.getAbsolutePath()
+                    : new java.io.File(activity.getFilesDir(), "cadangan").getAbsolutePath();
+            writeFile(path, name, bytes);
+            return name;
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /** Tulis berkas (membuat folder bila perlu). */
+    static java.io.File writeFile(String dirPath, String name, byte[] bytes) throws java.io.IOException {
+        if (dirPath == null || dirPath.trim().isEmpty()) {
+            throw new java.io.IOException("folder tidak tersedia");
+        }
+        java.io.File dir = new java.io.File(dirPath);
+        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
+            throw new java.io.IOException("folder tidak bisa dibuat: " + dirPath);
+        }
+        java.io.File target = new java.io.File(dir, name);
+        java.io.FileOutputStream out = new java.io.FileOutputStream(target);
+        try {
+            out.write(bytes);
+        } finally {
+            out.close();
+        }
+        return target;
+    }
+
+    /** Pilih berkas cadangan .json dari penyimpanan HP. Hasil dikirim ke HTML lewat callback. */
+    @JavascriptInterface
+    public void loadDataFile() {
+        activity.runOnUiThread(() -> {
+            try {
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(android.content.Intent.EXTRA_MIME_TYPES,
+                        new String[]{"application/json", "text/plain", "application/octet-stream"});
+                activity.startActivityForResult(intent, MainActivity.REQ_OPEN_BACKUP);
+            } catch (Exception e) {
+                sendBackupResult("CANCEL");
+            }
+        });
+    }
+
+    /** Kirim isi berkas cadangan (atau "CANCEL") ke fungsi JS applyRestoredJson(). */
+    static void sendBackupResult(String payload) {
+        MainActivity act = MainActivity.current;
+        if (act == null) return;
+        try {
+            String jsonPayload = org.json.JSONObject.quote(payload == null ? "CANCEL" : payload);
+            act.getBridge().getWebView().post(() -> act.getBridge().getWebView().evaluateJavascript(
+                    "(function(){try{var d=" + jsonPayload + ";"
+                            + "if(d!=='CANCEL'){applyRestoredJson(d);}}catch(e){}})();", null));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Salin teks (dipakai tombol "Salin" / bagikan cepat tanpa internet). */
+    @JavascriptInterface
+    public void copyText(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            cm.setPrimaryClip(ClipData.newPlainText("AmanahKu", text == null ? "" : text));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Nama berkas aman: tanpa karakter terlarang / path. */
+    static String safeFileName(String raw) {
+        String base = raw == null ? "" : raw.trim();
+        if (base.isEmpty()) base = "Laporan";
+        base = base.replaceAll("[\\\\/:*?\"<>|]", "-").replaceAll("\\s+", "-");
+        if (base.length() > 80) base = base.substring(0, 80);
+        return base;
     }
 
     /** Status izin + alarm berikutnya, dipakai label di menu Pengaturan. */

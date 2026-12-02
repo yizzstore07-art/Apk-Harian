@@ -17,7 +17,18 @@ const checks = [
   ['tailwind.css', /<link rel="stylesheet" href="tailwind.css">/],
   ['triggerReminderAlert native', /isNativeAlarmEngine\(\) && !String\(key\)\.startsWith\('test-'\)\) return;/],
 ];
+const featureChecks = [
+  ['foto profil', /function handleProfilePhoto\(/],
+  ['laporan PKL', /function buildPklReportHtml\(/],
+  ['ekspor PDF', /Android\.exportPdf/],
+  ['catatan', /function renderNotes\(/],
+  ['adzan mp3', /res\/raw\/adzan\.mp3/],
+];
+
 for (const [name, re] of checks) {
+  if (!re.test(html)) throw new Error('www-src/index.html belum siap: ' + name);
+}
+for (const [name, re] of featureChecks) {
   if (!re.test(html)) throw new Error('www-src/index.html belum siap: ' + name);
 }
 if (/cdn\.tailwindcss\.com|fonts\.googleapis\.com/.test(html)) {
@@ -27,6 +38,15 @@ if (/cdn\.tailwindcss\.com|fonts\.googleapis\.com/.test(html)) {
 fs.writeFileSync(path.join(www, 'index.html'), html);
 fs.copyFileSync(path.join(root, 'www-src', 'fonts', 'PlusJakartaSans.ttf'),
                 path.join(www, 'fonts', 'PlusJakartaSans.ttf'));
+
+// Suara alarm ikut disalin ke www/res/raw supaya HTML bisa memutar adzan.mp3 yang sama
+// (dipakai saat alarm berbunyi di WebView / tombol tes). Di APK, native tetap memakai
+// android.resource://<paket>/res/raw/adzan.mp3 lewat AlarmService.
+fs.mkdirSync(path.join(www, 'res', 'raw'), { recursive: true });
+for (const sound of ['adzan.mp3', 'alarm.mp3']) {
+  const src = path.join(root, 'native', 'res', 'raw', sound);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(www, 'res', 'raw', sound));
+}
 
 fs.writeFileSync(path.join(root, 'tw-input.css'), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
 cp.execSync('npx tailwindcss -c tailwind.config.js -i tw-input.css -o www/tailwind.css --minify',

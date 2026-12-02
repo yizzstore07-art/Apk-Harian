@@ -417,6 +417,83 @@ public class AlarmFlowTest {
         assertTrue(status.contains("notifications"));
     }
 
+    // ------------------------------------------------------------------ PDF & jembatan baru
+
+    @Test
+    public void bridge_mengeksporLaporanPdfLewatPrintManager() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        AndroidBridge bridge = new AndroidBridge(act);
+
+        // Nama berkas dibersihkan dari karakter terlarang / garis miring.
+        String name = bridge.exportPdf("<html><body><h1>Laporan PKL</h1></body></html>", "Laporan PKL/Uji: 2026");
+        assertEquals("Laporan-PKL-Uji--2026", name);
+        assertEquals("Laporan", bridge.exportPdf("<html></html>", "   "));
+
+        // Render dokumen di WebView lalu serahkan ke PrintManager (dipanggil di UI thread).
+        // PrintManager di Robolectric hanya perlu tidak melempar; pemilihan "Simpan sebagai PDF"
+        // dilakukan pengguna di dialog cetak Android.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        assertNotNull(act.getSystemService(Context.PRINT_SERVICE));
+    }
+
+    @Test
+    public void bridge_salinTeks() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        new AndroidBridge(act).copyText("Laporan PKL");
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                act.getSystemService(Context.CLIPBOARD_SERVICE);
+        assertNotNull(cm.getPrimaryClip());
+        assertEquals("Laporan PKL", cm.getPrimaryClip().getItemAt(0).getText().toString());
+    }
+
+    @Test
+    public void bridge_menyimpanCadanganKeUnduhanDanNamaBerkasAman() throws Exception {
+        // Penulisan berkas diuji langsung ke folder sementara (tanpa MediaStore/layanan sistem).
+        // java.io saja (desugaring java.nio pada minSdk 22 tidak dijamin di unit test).
+        String dir = new java.io.File(System.getProperty("java.io.tmpdir"),
+                "cadangan-uji-" + System.nanoTime()).getAbsolutePath();
+        java.io.File hasil = AndroidBridge.writeFile(dir, "cadangan-syarif.json", "{\"a\":1}".getBytes("UTF-8"));
+        assertTrue(hasil.isFile());
+        byte[] isi = new byte[(int) hasil.length()];
+        java.io.FileInputStream in = new java.io.FileInputStream(hasil);
+        assertEquals(7, in.read(isi));
+        in.close();
+        assertEquals("{\"a\":1}", new String(isi, "UTF-8"));
+        assertTrue(hasil.delete());
+        assertFalse(hasil.exists());
+
+        // Nama berkas dibersihkan dari karakter terlarang dan selalu berekstensi .json.
+        assertEquals("cadangan-syarif-2026-12-02", AndroidBridge.safeFileName("cadangan syarif/2026:12:02"));
+        assertEquals("Laporan", AndroidBridge.safeFileName("   "));
+
+        // Jembatan tetap mengembalikan nama berkas yang dipakai (bukan crash) di perangkat uji.
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        AndroidBridge bridge = new AndroidBridge(act);
+        String name = bridge.saveDataFile("{\"transactions\":[]}", "cadangan syarif 2026-12-02.json");
+        assertNotNull(name);
+        assertTrue("nama berkas harus .json, dapat: " + name, name.toLowerCase().endsWith(".json"));
+    }
+
+    @Test
+    public void bridge_memilihBerkasCadanganTanpaCrash() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        new AndroidBridge(act).loadDataFile();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        // Tujuan Intent harus ACTION_OPEN_DOCUMENT (pemilih berkas sistem, tanpa izin storage).
+        android.content.Intent started = org.robolectric.Shadows.shadowOf(act).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, started.getAction());
+    }
+
+    @Test
+    public void bridge_statusMenyertakanJumlahJadwal() {
+        long now = System.currentTimeMillis();
+        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, now + 60_000L})));
+        String status = new AndroidBridge(Robolectric.buildActivity(MainActivity.class).get()).getStatus();
+        assertTrue(status.contains("\"scheduled\""));
+        assertTrue(status.contains("\"nextAlarm\""));
+    }
+
     // ------------------------------------------------------------------ util
 
     private org.json.JSONArray parse(String json) {

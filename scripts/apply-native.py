@@ -132,6 +132,9 @@ def patch_gradle() -> None:
             "    buildTypes {",
             1,
         )
+    # satu blok testOptions saja (patch sebelumnya bisa menumpuk blok ini)
+    x = _strip_blocks(x, "    testOptions {")
+    x = x.replace("    buildTypes {\n", TEST_OPTIONS + "\n    buildTypes {\n", 1)
     bg.write_text(x)
     print("  app/build.gradle: dependensi unit test ditambahkan")
 
@@ -182,6 +185,11 @@ def merge_manifest() -> None:
         return block
 
     x = re.sub(r"<activity\b[^>]*android:name=\"\.MainActivity\"[^>]*>", fix_activity, x, count=1)
+    # 4. APK debug Gradle diberi tanda testOnly="true"; sebagian HP menolak
+    #    "Test-only APK" saat dipasang manual. Matikan agar bisa dipasang biasa.
+    x = re.sub(r'\s*android:testOnly="true"', "", x)
+    if "<manifest" in x and 'android:testOnly="false"' not in x:
+        x = re.sub(r"<manifest\b", '<manifest android:testOnly="false"', x, count=1)
     MANIFEST.write_text(x)
     print("  AndroidManifest.xml dipatch")
 
@@ -201,6 +209,98 @@ def patch_config() -> None:
     dst.write_text(json.dumps(cfg, indent=2))
 
 
+KEYSTORE_P12 = ROOT / "keystore" / "release.p12"
+KEYSTORE_PASS = "syarif-workspace"
+
+
+def _strip_blocks(text: str, header: str) -> str:
+    """Hapus semua blok Gradle `header { ... }` (pencocokan kurung kurawal)."""
+    out = []
+    i = 0
+    while True:
+        j = text.find(header, i)
+        if j == -1:
+            out.append(text[i:])
+            return "".join(out)
+        out.append(text[i:j])
+        k = j + len(header) - 1  # posisi '{'
+        depth = 0
+        while k < len(text):
+            if text[k] == "{":
+                depth += 1
+            elif text[k] == "}":
+                depth -= 1
+                if depth == 0:
+                    k += 1
+                    break
+            k += 1
+        while k < len(text) and text[k] == "\n":
+            k += 1
+        i = k
+
+
+TEST_OPTIONS = (
+    "    testOptions {\n"
+    "        unitTests {\n"
+    "            includeAndroidResources = true\n"
+    "            all {\n"
+    "                testLogging {\n"
+    "                    events 'passed', 'failed', 'skipped'\n"
+    "                    showStandardStreams = true\n"
+    "                    exceptionFormat = 'full'\n"
+    "                }\n"
+    "            }\n"
+    "        }\n"
+    "    }\n"
+)
+
+
+def patch_signing() -> None:
+    """Pakai kunci tanda tangan tetap agar update APK tidak bentrok.
+
+    Build runner membuat debug.keystore baru tiap kali, sehingga APK antar-build punya
+    sertifikat berbeda dan Android menolak memasangnya sebagai update
+    ("Aplikasi tidak terpasang" / signature mismatch). Kunci di keystore/release.p12
+    dibaca Gradle (format PKCS#12) sehingga sidik jarinya tidak pernah berubah.
+    """
+    bg = APP / "build.gradle"
+    x = bg.read_text()
+    if "SYARIF_KEYSTORE" not in x:
+        block = (
+            "    // --- Tanda tangan tetap (jangan diubah) ---------------------------\n"
+            "    // Kunci di keystore/release.p12 dipakai untuk build debug maupun release,\n"
+            "    // supaya APK baru bisa dipasang sebagai pembaruan (tanda tangan sama).\n"
+            "    signingConfigs {\n"
+            "        syarif {\n"
+            '            storeFile rootProject.file("../keystore/release.p12")\n'
+            '            storePassword "' + KEYSTORE_PASS + '"\n'
+            '            keyAlias "syarif"\n'
+            '            keyPassword "' + KEYSTORE_PASS + '"\n'
+            '            storeType "pkcs12"\n'
+            "        }\n"
+            "    }\n"
+            "    // SYARIF_KEYSTORE: penanda sudah dipatch\n\n"
+        )
+        x = x.replace("    buildTypes {\n", block + "    buildTypes {\n", 1)
+    # Build debug WAJIB diberi signingConfig tetap (default-nya memakai debug.keystore
+    # yang dibuat ulang tiap runner -> tanda tangan berubah -> update APK ditolak).
+    if "        debug {\n" in x:
+        if "signingConfig signingConfigs.syarif" not in x.split("        debug {\n", 1)[1][:200]:
+            x = x.replace("        debug {\n",
+                          "        debug {\n            signingConfig signingConfigs.syarif\n", 1)
+    else:
+        x = x.replace("    buildTypes {\n",
+                      "    buildTypes {\n        debug {\n            signingConfig signingConfigs.syarif\n        }\n", 1)
+    if "        release {\n" in x and "signingConfig signingConfigs.syarif" not in x.split("        release {\n", 1)[1][:200]:
+        x = x.replace("        release {\n",
+                      "        release {\n            signingConfig signingConfigs.syarif\n", 1)
+    # versionCode/versionName naik agar Android mau menimpa versi lama
+    x = re.sub(r"versionCode \d+", "versionCode 4", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.3"', x, count=1)
+    bg.write_text(x)
+    print("  app/build.gradle: signing tetap + versionCode 4 / versionName 1.3")
+
+
 def main() -> int:
     if not MANIFEST.exists():
         print("AndroidManifest.xml tidak ditemukan — jalankan `npx cap add android` dulu.", file=sys.stderr)
@@ -211,6 +311,7 @@ def main() -> int:
     patch_gradle()
     merge_strings()
     merge_manifest()
+    patch_signing()
     patch_config()
     print("Selesai. Kode native siap dikompilasi.")
     return 0
