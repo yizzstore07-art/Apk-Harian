@@ -447,6 +447,45 @@ public class AlarmFlowTest {
     }
 
     @Test
+    public void bridge_menyimpanCadanganKeUnduhanDanNamaBerkasAman() throws Exception {
+        // Penulisan berkas diuji langsung ke folder sementara (tanpa MediaStore/layanan sistem).
+        // java.io saja (desugaring java.nio pada minSdk 22 tidak dijamin di unit test).
+        String dir = new java.io.File(System.getProperty("java.io.tmpdir"),
+                "cadangan-uji-" + System.nanoTime()).getAbsolutePath();
+        java.io.File hasil = AndroidBridge.writeFile(dir, "cadangan-syarif.json", "{\"a\":1}".getBytes("UTF-8"));
+        assertTrue(hasil.isFile());
+        byte[] isi = new byte[(int) hasil.length()];
+        java.io.FileInputStream in = new java.io.FileInputStream(hasil);
+        assertEquals(7, in.read(isi));
+        in.close();
+        assertEquals("{\"a\":1}", new String(isi, "UTF-8"));
+        assertTrue(hasil.delete());
+        assertFalse(hasil.exists());
+
+        // Nama berkas dibersihkan dari karakter terlarang dan selalu berekstensi .json.
+        assertEquals("cadangan-syarif-2026-12-02", AndroidBridge.safeFileName("cadangan syarif/2026:12:02"));
+        assertEquals("Laporan", AndroidBridge.safeFileName("   "));
+
+        // Jembatan tetap mengembalikan nama berkas yang dipakai (bukan crash) di perangkat uji.
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        AndroidBridge bridge = new AndroidBridge(act);
+        String name = bridge.saveDataFile("{\"transactions\":[]}", "cadangan syarif 2026-12-02.json");
+        assertNotNull(name);
+        assertTrue("nama berkas harus .json, dapat: " + name, name.toLowerCase().endsWith(".json"));
+    }
+
+    @Test
+    public void bridge_memilihBerkasCadanganTanpaCrash() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        new AndroidBridge(act).loadDataFile();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        // Tujuan Intent harus ACTION_OPEN_DOCUMENT (pemilih berkas sistem, tanpa izin storage).
+        android.content.Intent started = org.robolectric.Shadows.shadowOf(act).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, started.getAction());
+    }
+
+    @Test
     public void bridge_statusMenyertakanJumlahJadwal() {
         long now = System.currentTimeMillis();
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, now + 60_000L})));

@@ -101,9 +101,76 @@
         @media print {
             body * { visibility: hidden; }
             #pkl-report-sheet, #pkl-report-sheet * { visibility: visible; }
-            #pkl-report-sheet { position: absolute; inset: 0; overflow: visible; background: #fff; }
+            #pkl-report-sheet { position: absolute; inset: 0; overflow: visible; background: #fff; height: auto; }
             .no-print { display: none !important; }
+            .pkl-page { box-shadow: none; margin: 0; padding: 0; max-width: none; }
             @page { size: A4; margin: 14mm; }
+        }
+
+        /* ===== Halaman laporan PKL (A4, mengikuti template sekolah) ===== */
+        .pkl-report { color: #111; background: #fff; }
+        .pkl-page {
+            background: #fff;
+            width: 100%;
+            max-width: 820px;
+            margin: 0 auto 14px;
+            padding: 34px 40px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+            page-break-after: always;
+            break-after: page;
+        }
+        .pkl-page:last-child { page-break-after: auto; break-after: auto; }
+        .pkl-h2 { font-size: 13.5pt; font-weight: 700; margin: 0 0 14px; letter-spacing: .02em; }
+        .pkl-h3 { font-size: 11.5pt; font-weight: 700; margin: 14px 0 4px; }
+        .pkl-body { margin: 0 0 8px; text-align: justify; text-indent: 0; }
+        .pkl-center { text-align: center; }
+        .pkl-right { text-align: right; }
+        .pkl-mt { margin-top: 22px; }
+        .pkl-mb { margin-bottom: 14px; }
+        .pkl-list { margin: 0 0 10px 20px; padding: 0; }
+        .pkl-list li { margin-bottom: 3px; }
+        .pkl-note { color: #555; font-size: 9pt; font-style: italic; }
+        .pkl-dots { letter-spacing: .5px; }
+        .pkl-mt { margin-top: 22px; }
+        .pkl-meta { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+        .pkl-meta td { padding: 1.5px 0; vertical-align: top; }
+        .pkl-meta td:first-child { width: 44%; }
+        .pkl-meta td:nth-child(2) { width: 4%; }
+        .pkl-meta-wide { margin: 0 0 12px; }
+        .pkl-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+        .pkl-table th, .pkl-table td { border: 1px solid #111; padding: 4px 5px; vertical-align: top; }
+        .pkl-table th { background: #f0f0f0; font-weight: 700; text-align: center; font-size: 9pt; }
+        .pkl-table .pkl-c { text-align: center; }
+        .pkl-table .pkl-paraf { width: 56px; }
+        .pkl-sub td { background: #fafafa; }
+        .pkl-sign { width: 100%; margin-top: 18px; border-collapse: collapse; }
+        .pkl-sign td { width: 50%; text-align: center; vertical-align: top; font-size: 10.5pt; }
+        .pkl-sign-space { margin-top: 46px; }
+        .pkl-daftar-isi { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+        .pkl-daftar-isi th, .pkl-daftar-isi td { border-bottom: 1px dotted #999; padding: 5px 4px; text-align: left; }
+        .pkl-daftar-isi th { border-bottom: 1px solid #111; }
+        .pkl-di-no { width: 34px; text-align: center !important; }
+        .pkl-cover { text-align: center; padding-top: 22px; }
+        .pkl-logo { width: 92px; height: 92px; object-fit: contain; margin: 0 auto 10px; display: block; }
+        .pkl-logo-empty { border: 1px dashed #bbb; border-radius: 6px; }
+        .pkl-kop { margin: 0; font-size: 10pt; }
+        .pkl-school { font-size: 15pt; font-weight: 800; margin: 2px 0 4px; text-transform: uppercase; }
+        .pkl-rule { border: none; border-top: 2.5px solid #111; margin: 8px 0 26px; }
+        .pkl-cover-pretitle { font-size: 13pt; font-weight: 700; margin: 0; text-transform: uppercase; }
+        .pkl-cover-title { font-size: 17pt; font-weight: 800; margin: 6px 0 4px; text-transform: uppercase; }
+        .pkl-cover-year { font-size: 11.5pt; font-weight: 700; margin: 0 0 34px; }
+        .pkl-cover-card { display: inline-block; text-align: left; margin: 0 auto; }
+        .pkl-cover-sub { font-size: 11pt; font-weight: 700; margin: 0 0 6px; text-align: center; }
+        .pkl-cover-foot { margin-top: 54px; font-weight: 700; font-size: 11pt; text-transform: uppercase; }
+        .pkl-idcard { display: flex; gap: 16px; align-items: flex-start; }
+        .pkl-idcard-photo { flex: 0 0 auto; }
+        .pkl-idcard .pkl-meta { flex: 1 1 auto; }
+        .pkl-foto { width: 84px; height: 112px; object-fit: cover; border: 1px solid #777; display: block; }
+        .pkl-foto-empty { border: 1px solid #777; display: flex; align-items: center; justify-content: center;
+                          text-align: center; font-size: 9pt; color: #777; background: #fafafa; }
+        @media (max-width: 420px) {
+            .pkl-page { padding: 22px 18px; }
+            .pkl-idcard { flex-direction: column; }
         }
 
         /* Safe Area Padding untuk Android/iOS */
@@ -124,18 +191,54 @@
         * { box-sizing: border-box; }
         body { margin: 0; padding: 0; background: #ffffff; color: #111827;
                font-family: 'Plus Jakarta Sans', Roboto, Helvetica, Arial, sans-serif; }
-        .pkl-report { font-size: 11px; line-height: 1.5; color: #111827; }
-        .pkl-report h1 { font-size: 17px; margin: 0 0 2px; font-weight: 800; }
-        .pkl-report h2 { font-size: 12px; margin: 14px 0 6px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-        .pkl-report table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-        .pkl-report th, .pkl-report td { border: 1px solid #d4d4d8; padding: 4px 6px; text-align: left; vertical-align: top; }
-        .pkl-report th { background: #f4f4f5; font-weight: 700; }
-        .pkl-report .meta td { border: none; padding: 1px 0; }
-        .pkl-report .meta td:first-child { width: 150px; color: #52525b; }
-        .pkl-report .sign { margin-top: 22px; }
-        .pkl-report .sign td { border: none; text-align: center; padding-top: 4px; }
-        .pkl-report thead { display: table-header-group; }
-        .pkl-report tr { page-break-inside: avoid; }
+        .pkl-report { color: #111; background: #fff; }
+        .pkl-page { page-break-after: always; break-after: page; padding: 0; }
+        .pkl-page:last-child { page-break-after: auto; break-after: auto; }
+        .pkl-h2 { font-size: 13.5pt; font-weight: 700; margin: 0 0 14px; }
+        .pkl-h3 { font-size: 11.5pt; font-weight: 700; margin: 14px 0 4px; }
+        .pkl-body { margin: 0 0 8px; text-align: justify; }
+        .pkl-center { text-align: center; }
+        .pkl-right { text-align: right; }
+        .pkl-mt { margin-top: 22px; }
+        .pkl-mb { margin-bottom: 14px; }
+        .pkl-list { margin: 0 0 10px 20px; padding: 0; }
+        .pkl-list li { margin-bottom: 3px; }
+        .pkl-note { color: #555; font-size: 9pt; font-style: italic; }
+        .pkl-meta { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+        .pkl-meta td { padding: 1.5px 0; vertical-align: top; }
+        .pkl-meta td:first-child { width: 44%; }
+        .pkl-meta td:nth-child(2) { width: 4%; }
+        .pkl-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+        .pkl-table th, .pkl-table td { border: 1px solid #111; padding: 4px 5px; vertical-align: top; }
+        .pkl-table th { background: #f0f0f0; font-weight: 700; text-align: center; font-size: 9pt; }
+        .pkl-table .pkl-c { text-align: center; }
+        .pkl-paraf { width: 56px; }
+        .pkl-sub td { background: #fafafa; }
+        .pkl-sign { width: 100%; margin-top: 18px; border-collapse: collapse; }
+        .pkl-sign td { width: 50%; text-align: center; vertical-align: top; font-size: 10.5pt; }
+        .pkl-sign-space { margin-top: 46px; }
+        .pkl-daftar-isi { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+        .pkl-daftar-isi th, .pkl-daftar-isi td { border-bottom: 1px dotted #999; padding: 5px 4px; text-align: left; }
+        .pkl-daftar-isi th { border-bottom: 1px solid #111; }
+        .pkl-di-no { width: 34px; text-align: center !important; }
+        .pkl-cover { text-align: center; padding-top: 22px; }
+        .pkl-logo { width: 92px; height: 92px; object-fit: contain; margin: 0 auto 10px; display: block; }
+        .pkl-logo-empty { border: 1px dashed #bbb; border-radius: 6px; }
+        .pkl-kop { margin: 0; font-size: 10pt; }
+        .pkl-school { font-size: 15pt; font-weight: 800; margin: 2px 0 4px; text-transform: uppercase; }
+        .pkl-rule { border: none; border-top: 2.5px solid #111; margin: 8px 0 26px; }
+        .pkl-cover-pretitle { font-size: 13pt; font-weight: 700; margin: 0; text-transform: uppercase; }
+        .pkl-cover-title { font-size: 17pt; font-weight: 800; margin: 6px 0 4px; text-transform: uppercase; }
+        .pkl-cover-year { font-size: 11.5pt; font-weight: 700; margin: 0 0 34px; }
+        .pkl-cover-card { display: inline-block; text-align: left; }
+        .pkl-cover-sub { font-size: 11pt; font-weight: 700; margin: 0 0 6px; text-align: center; }
+        .pkl-cover-foot { margin-top: 54px; font-weight: 700; font-size: 11pt; text-transform: uppercase; }
+        .pkl-idcard { display: flex; gap: 16px; align-items: flex-start; }
+        .pkl-foto { width: 84px; height: 112px; object-fit: cover; border: 1px solid #777; }
+        .pkl-foto-empty { border: 1px solid #777; display: inline-flex; align-items: center; justify-content: center;
+                          text-align: center; font-size: 9pt; color: #777; }
+        .pkl-table thead { display: table-header-group; }
+        .pkl-table tr { page-break-inside: avoid; }
     </style>
 
     <!-- ================= TOP BAR MINIMALIS (STICKY FULL WIDTH) ================= -->
@@ -569,7 +672,10 @@
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
                 <div class="flex items-center justify-between">
                     <h3 class="text-sm font-bold text-zinc-900">Identitas PKL</h3>
-                    <button onclick="openPklInfoSheet()" class="text-[11px] font-bold text-zinc-600 hover:text-zinc-900">Ubah</button>
+                    <div class="flex items-center gap-3">
+                        <button onclick="openPklTemplateSheet()" class="text-[11px] font-bold text-zinc-600 hover:text-zinc-900">Template</button>
+                        <button onclick="openPklInfoSheet()" class="text-[11px] font-bold text-zinc-600 hover:text-zinc-900">Ubah</button>
+                    </div>
                 </div>
                 <div class="space-y-1 text-xs text-zinc-600">
                     <p><span class="font-semibold text-zinc-900" id="pkl-info-nama">-</span> · <span id="pkl-info-nis">-</span></p>
@@ -589,6 +695,16 @@
             </div>
             <div id="pkl-entry-list" class="space-y-2.5">
                 <!-- Diisi via JS -->
+            </div>
+
+            <!-- Isi laporan sesuai template sekolah -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-zinc-900">Isi Laporan (Template Sekolah)</h3>
+                    <button onclick="openPklContentSheet()" class="text-[11px] font-bold text-zinc-600 hover:text-zinc-900">Tulis</button>
+                </div>
+                <p class="text-xs text-zinc-500">Kata pengantar, latar belakang, sekilas instansi, penutup, dan lampiran — terisi otomatis dari data Anda, bisa diedit sendiri.</p>
+                <div id="pkl-content-status" class="flex flex-wrap gap-1.5"></div>
             </div>
 
             <!-- Aksi laporan -->
@@ -1150,6 +1266,16 @@
                     <label class="block text-xs font-semibold text-zinc-600 mb-1">Sekolah</label>
                     <input type="text" id="pkl-sekolah" placeholder="Contoh: SMK Negeri 1 Cirebon" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
                 </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Alamat Sekolah</label>
+                        <input type="text" id="pkl-alamat-sekolah" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Telepon Sekolah</label>
+                        <input type="text" id="pkl-telepon-sekolah" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
                 <div>
                     <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Instansi / Tempat PKL</label>
                     <input type="text" id="pkl-tempat" placeholder="Contoh: CV Syarif Jaya" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
@@ -1157,6 +1283,26 @@
                 <div>
                     <label class="block text-xs font-semibold text-zinc-600 mb-1">Alamat Instansi</label>
                     <input type="text" id="pkl-alamat" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Berdiri / Sejak</label>
+                        <input type="text" id="pkl-berdiri" placeholder="Contoh: 2004" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Telepon Instansi</label>
+                        <input type="text" id="pkl-telepon" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Pimpinan DU/DI</label>
+                        <input type="text" id="pkl-pimpinan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Divisi / Bagian Siswa</label>
+                        <input type="text" id="pkl-divisi" placeholder="Contoh: Administrasi" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -1178,12 +1324,189 @@
                         <input type="text" id="pkl-guru" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
                     </div>
                 </div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 pt-1">Identitas Siswa (lampiran)</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Tempat / Tanggal Lahir</label>
+                        <input type="text" id="pkl-lahir" placeholder="Cirebon, 1 Januari 2008" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Jenis Kelamin</label>
+                        <input type="text" id="pkl-jenis-kelamin" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
                 <div>
-                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Kesimpulan / Catatan Akhir</label>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Alamat Siswa</label>
+                    <input type="text" id="pkl-alamat-siswa" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Telepon / HP</label>
+                        <input type="text" id="pkl-telepon-siswa" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Gol. Darah</label>
+                        <input type="text" id="pkl-gol-darah" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Catatan Kesehatan</label>
+                        <input type="text" id="pkl-kesehatan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Orang Tua / Wali</label>
+                        <input type="text" id="pkl-orang-tua" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Telepon Orang Tua</label>
+                        <input type="text" id="pkl-telepon-orang-tua" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Alamat Orang Tua / Wali</label>
+                    <input type="text" id="pkl-alamat-orang-tua" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Ringkasan / Catatan Akhir</label>
                     <textarea id="pkl-kesimpulan" rows="2" placeholder="Ringkasan hasil PKL (opsional)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
                 </div>
                 <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Identitas</button>
             </form>
+        </div>
+    </div>
+
+    <!-- ================= SHEET: PENGATURAN TEMPLATE LAPORAN PKL ================= -->
+    <div id="sheet-pkl-template" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900">Template Laporan</h3>
+                <button onclick="closePklTemplateSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form onsubmit="submitPklTemplateForm(event)" class="space-y-4">
+                <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Bagian yang dicetak</p>
+                    <div class="grid grid-cols-2 gap-2" id="pkl-section-toggles"></div>
+                    <p class="text-[11px] text-zinc-500 mt-2">Urutan mengikuti daftar; matikan bagian yang tidak diminta sekolah.</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Tahun Pelajaran</label>
+                        <input type="text" id="tpl-tahun" placeholder="2024/2025" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Judul Laporan</label>
+                        <input type="text" id="tpl-judul" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Kepala Sekolah</label>
+                        <input type="text" id="tpl-kepala" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">NIP Kepala Sekolah</label>
+                        <input type="text" id="tpl-nip-kepala" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">NIP Guru Pembimbing</label>
+                        <input type="text" id="tpl-nip-guru" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">NIP/NIK Pembimbing DU/DI</label>
+                        <input type="text" id="tpl-nip-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Pimpinan Instansi</label>
+                        <input type="text" id="tpl-pimpinan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">NIP/NIK Pimpinan</label>
+                        <input type="text" id="tpl-nip-pimpinan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Font</label>
+                        <select id="tpl-font" class="w-full px-2.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="Times New Roman">Times New Roman</option>
+                            <option value="Arial">Arial</option>
+                            <option value="Calibri">Calibri</option>
+                            <option value="Cambria">Cambria</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Ukuran</label>
+                        <select id="tpl-size" class="w-full px-2.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="10">10 pt</option>
+                            <option value="11">11 pt</option>
+                            <option value="12">12 pt</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Spasi</label>
+                        <select id="tpl-line" class="w-full px-2.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="1.15">1,15</option>
+                            <option value="1.5">1,5</option>
+                            <option value="2">2,0</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 bg-zinc-50 border border-zinc-200 rounded-xl p-3">
+                    <input type="file" id="tpl-logo-input" accept="image/*" class="hidden" onchange="handlePklLogo(event)">
+                    <div id="tpl-logo-preview" class="w-12 h-12 rounded-lg border border-zinc-300 bg-white flex items-center justify-center text-[10px] text-zinc-400 shrink-0 overflow-hidden">Logo</div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-bold text-zinc-800">Logo Sekolah</p>
+                        <p class="text-[11px] text-zinc-500">Tampil di sampul laporan.</p>
+                    </div>
+                    <button type="button" onclick="pickPklLogo()" class="text-[11px] font-bold text-zinc-700 px-2.5 py-1.5 rounded-lg border border-zinc-300">Pilih</button>
+                    <button type="button" onclick="removePklLogo()" class="text-[11px] font-bold text-rose-600 px-2.5 py-1.5 rounded-lg border border-rose-200">Hapus</button>
+                </div>
+                <button type="button" onclick="openPklJamKerjaSheet()" class="w-full py-2.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 tap-scale">Atur Jam Kerja Mingguan</button>
+                <button type="button" onclick="resetPklTemplate()" class="w-full py-2.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-600 tap-scale">Kembalikan Teks Bawaan</button>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Template</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= SHEET: ISI LAPORAN (TEKS BAB) ================= -->
+    <div id="sheet-pkl-content" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-extrabold text-zinc-900">Isi Laporan</h3>
+                <button onclick="closePklContentSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto pb-2 mb-2" id="pkl-content-tabs"></div>
+            <form onsubmit="submitPklContentForm(event)" class="space-y-3.5">
+                <input type="hidden" id="content-section" value="kataPengantar">
+                <div id="pkl-content-fields" class="space-y-3.5"></div>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Isi Laporan</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= SHEET: JAM KERJA ================= -->
+    <div id="sheet-pkl-jamkerja" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-extrabold text-zinc-900">Jam Kerja Mingguan</h3>
+                <button onclick="closePklJamKerjaSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="space-y-2" id="pkl-jamkerja-fields"></div>
+            <button onclick="savePklJamKerja()" class="w-full mt-4 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Jam Kerja</button>
         </div>
     </div>
 
@@ -1359,35 +1682,29 @@
                     note: "Ekspansi barang laris"
                 }
             ],
-            // Laporan PKL (jurnal harian + identitas)
-            pkl: {
-                nama: "Muhammad Syarif",
-                nis: "",
-                kelas: "",
-                sekolah: "",
-                tempat: "",
-                alamat: "",
-                mulai: "",
-                selesai: "",
-                pembimbing: "",
-                guru: "",
-                kesimpulan: "",
-                entries: []
-            },
+            // Laporan PKL (jurnal harian + identitas + template laporan)
+            pkl: pklStoreDefaults(),
             // Catatan bebas
             notes: []
         };
 
         // Pastikan struktur baru selalu ada walau localStorage lama belum punya.
-        function ensureNewSections() {
-            if (!store.pkl || typeof store.pkl !== 'object') store.pkl = {};
-            const pklDefaults = {
-                nama: store.profile?.name || "Muhammad Syarif",
-                nis: "", kelas: "", sekolah: "", tempat: "", alamat: "",
+        // Nilai awal data PKL (dipakai saat pertama kali & saat melengkapi data lama).
+        function pklStoreDefaults() {
+            return {
+                nama: "Muhammad Syarif",
+                nis: "", kelas: "", sekolah: "", alamatSekolah: "", teleponSekolah: "",
+                tempat: "", alamat: "", telepon: "", berdiri: "", pimpinan: "", divisi: "",
                 mulai: "", selesai: "", pembimbing: "", guru: "", kesimpulan: "",
+                lahir: "", alamatSiswa: "", teleponSiswa: "", jenisKelamin: "", golDarah: "",
+                kesehatan: "", orangTua: "", alamatOrangTua: "", teleponOrangTua: "",
                 entries: []
             };
-            store.pkl = { ...pklDefaults, ...store.pkl };
+        }
+
+        function ensureNewSections() {
+            if (!store.pkl || typeof store.pkl !== 'object') store.pkl = {};
+            store.pkl = { ...pklStoreDefaults(), ...store.pkl };
             if (!Array.isArray(store.pkl.entries)) store.pkl.entries = [];
             if (!Array.isArray(store.notes)) store.notes = [];
             if (!store.profile) store.profile = {};
@@ -3347,6 +3664,7 @@
             setText('pkl-info-periode', `Periode: ${periode}`);
             setText('pkl-info-pembimbing', `Pembimbing: ${p.pembimbing || '-'}`);
 
+            renderPklContentStatus();
             const container = document.getElementById('pkl-entry-list');
             if (!container) return;
             if (list.length === 0) {
@@ -3427,116 +3745,829 @@
             notify('Jurnal PKL dihapus');
         }
 
+        // ---- Identitas PKL (lengkap, mengikuti template sekolah) ----
+        const PKL_INFO_FIELDS = [
+            ['pkl-nama', 'nama'], ['pkl-nis', 'nis'], ['pkl-kelas', 'kelas'],
+            ['pkl-sekolah', 'sekolah'], ['pkl-alamat-sekolah', 'alamatSekolah'],
+            ['pkl-telepon-sekolah', 'teleponSekolah'], ['pkl-tempat', 'tempat'],
+            ['pkl-alamat', 'alamat'], ['pkl-berdiri', 'berdiri'], ['pkl-telepon', 'telepon'],
+            ['pkl-pimpinan', 'pimpinan'], ['pkl-divisi', 'divisi'],
+            ['pkl-mulai', 'mulai'], ['pkl-selesai', 'selesai'],
+            ['pkl-pembimbing', 'pembimbing'], ['pkl-guru', 'guru'],
+            ['pkl-lahir', 'lahir'], ['pkl-jenis-kelamin', 'jenisKelamin'],
+            ['pkl-alamat-siswa', 'alamatSiswa'], ['pkl-telepon-siswa', 'teleponSiswa'],
+            ['pkl-gol-darah', 'golDarah'], ['pkl-kesehatan', 'kesehatan'],
+            ['pkl-orang-tua', 'orangTua'], ['pkl-telepon-orang-tua', 'teleponOrangTua'],
+            ['pkl-alamat-orang-tua', 'alamatOrangTua'], ['pkl-kesimpulan', 'kesimpulan'],
+        ];
+
         function openPklInfoSheet() {
-            const p = store.pkl;
-            document.getElementById('pkl-nama').value = p.nama || store.profile.name || '';
-            document.getElementById('pkl-nis').value = p.nis || '';
-            document.getElementById('pkl-kelas').value = p.kelas || '';
-            document.getElementById('pkl-sekolah').value = p.sekolah || '';
-            document.getElementById('pkl-tempat').value = p.tempat || '';
-            document.getElementById('pkl-alamat').value = p.alamat || '';
-            document.getElementById('pkl-mulai').value = p.mulai || '';
-            document.getElementById('pkl-selesai').value = p.selesai || '';
-            document.getElementById('pkl-pembimbing').value = p.pembimbing || '';
-            document.getElementById('pkl-guru').value = p.guru || '';
-            document.getElementById('pkl-kesimpulan').value = p.kesimpulan || '';
+            const p = { ...pklStoreDefaults(), ...store.pkl };
+            if (!p.nama) p.nama = store.profile.name || '';
+            PKL_INFO_FIELDS.forEach(([id, key]) => {
+                const el = document.getElementById(id);
+                if (el) el.value = p[key] || '';
+            });
             document.getElementById('sheet-pkl-info').classList.remove('hidden');
+        }
+
+        function submitPklInfoForm(e) {
+            e.preventDefault();
+            PKL_INFO_FIELDS.forEach(([id, key]) => {
+                const el = document.getElementById(id);
+                if (el) store.pkl[key] = el.value.trim ? el.value.trim() : el.value;
+            });
+            closePklInfoSheet();
+            saveStore();
+            notify('Identitas PKL disimpan');
         }
 
         function closePklInfoSheet() {
             document.getElementById('sheet-pkl-info').classList.add('hidden');
         }
 
-        function submitPklInfoForm(e) {
-            e.preventDefault();
-            store.pkl.nama = document.getElementById('pkl-nama').value.trim();
-            store.pkl.nis = document.getElementById('pkl-nis').value.trim();
-            store.pkl.kelas = document.getElementById('pkl-kelas').value.trim();
-            store.pkl.sekolah = document.getElementById('pkl-sekolah').value.trim();
-            store.pkl.tempat = document.getElementById('pkl-tempat').value.trim();
-            store.pkl.alamat = document.getElementById('pkl-alamat').value.trim();
-            store.pkl.mulai = document.getElementById('pkl-mulai').value;
-            store.pkl.selesai = document.getElementById('pkl-selesai').value;
-            store.pkl.pembimbing = document.getElementById('pkl-pembimbing').value.trim();
-            store.pkl.guru = document.getElementById('pkl-guru').value.trim();
-            store.pkl.kesimpulan = document.getElementById('pkl-kesimpulan').value.trim();
-            closePklInfoSheet();
-            saveStore();
-            notify('Identitas PKL disimpan');
+        // ---- Template laporan (bagian, teks, logo, format) ----
+        function pklToggleHtml(id, label, checked) {
+            return `<label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border border-zinc-200 text-[11px] font-semibold text-zinc-800">
+                <input type="checkbox" data-section="${id}" ${checked ? 'checked' : ''} class="w-3.5 h-3.5 accent-zinc-900">
+                <span class="truncate">${escapeHtml(label)}</span>
+            </label>`;
         }
 
-        // Isi laporan: HTML murni (dipakai untuk pratinjau & cetak PDF).
-        function buildPklReportHtml() {
-            const p = store.pkl;
-            const list = sortedPklEntries();
-            const totalJam = list.reduce((acc, e) => acc + pklDurasi(e.start, e.end), 0);
-            const hariAktif = new Set(list.map(e => e.date).filter(Boolean)).size;
-            const periode = (p.mulai || p.selesai)
-                ? `${formatTanggalIndo(p.mulai)} s.d. ${formatTanggalIndo(p.selesai)}`
-                : '-';
-            const rows = list.map((e, i) => `
-                <tr>
-                    <td style="width:26px;text-align:center">${i + 1}</td>
-                    <td style="width:82px">${formatTanggalIndo(e.date)}</td>
-                    <td style="width:64px">${escapeHtml(e.start || '-')}–${escapeHtml(e.end || '-')}</td>
-                    <td style="width:44px;text-align:center">${formatJam(pklDurasi(e.start, e.end))} j</td>
-                    <td>${escapeHtml(e.activity || '-')}${e.divisi ? `<div style="color:#52525b;font-size:9.5px">Divisi: ${escapeHtml(e.divisi)}</div>` : ''}</td>
-                    <td style="width:170px">${escapeHtml(e.result || '-')}</td>
-                </tr>`).join('');
+        function renderPklTemplateForm() {
+            const t = pklTemplate();
+            const toggles = document.getElementById('pkl-section-toggles');
+            if (toggles) {
+                toggles.innerHTML = PKL_SECTIONS.map(s =>
+                    pklToggleHtml(s.id, s.label, t.sections.includes(s.id))).join('');
+            }
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+            setVal('tpl-tahun', t.tahunAjaran);
+            setVal('tpl-judul', t.judul);
+            setVal('tpl-kepala', t.kepalaSekolah);
+            setVal('tpl-nip-kepala', t.nipKepala);
+            setVal('tpl-nip-guru', t.nipGuru);
+            setVal('tpl-nip-pembimbing', t.nipPembimbing);
+            setVal('tpl-pimpinan', store.pkl.pimpinan);
+            setVal('tpl-nip-pimpinan', t.nipPimpinan);
+            setVal('tpl-font', t.format.font);
+            setVal('tpl-size', t.format.size);
+            setVal('tpl-line', t.format.line);
+            const prev = document.getElementById('tpl-logo-preview');
+            if (prev) {
+                prev.innerHTML = t.logoData
+                    ? `<img src="${t.logoData}" alt="Logo" class="w-full h-full object-contain">`
+                    : 'Logo';
+            }
+        }
 
-            return `
-            <div class="pkl-report">
-                <div style="border-bottom:2px solid #18181b;padding-bottom:8px;margin-bottom:10px">
-                    <h1>Laporan Praktik Kerja Lapangan (PKL)</h1>
-                    <p style="margin:0;color:#52525b">${escapeHtml(p.sekolah || 'Sekolah belum diisi')} · ${escapeHtml(periode)}</p>
-                </div>
+        function openPklTemplateSheet() {
+            renderPklTemplateForm();
+            document.getElementById('sheet-pkl-template').classList.remove('hidden');
+        }
 
-                <table class="meta">
-                    <tr><td>Nama Siswa</td><td>: <strong>${escapeHtml(p.nama || '-')}</strong></td></tr>
-                    <tr><td>NIS / NISN</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
-                    <tr><td>Kelas / Jurusan</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
-                    <tr><td>Instansi / Tempat PKL</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
-                    <tr><td>Alamat Instansi</td><td>: ${escapeHtml(p.alamat || '-')}</td></tr>
-                    <tr><td>Periode PKL</td><td>: ${escapeHtml(periode)}</td></tr>
-                    <tr><td>Pembimbing Instansi</td><td>: ${escapeHtml(p.pembimbing || '-')}</td></tr>
-                    <tr><td>Guru Pembimbing</td><td>: ${escapeHtml(p.guru || '-')}</td></tr>
-                </table>
+        function closePklTemplateSheet() {
+            document.getElementById('sheet-pkl-template').classList.add('hidden');
+        }
 
-                <h2>Rekap Kehadiran &amp; Kegiatan</h2>
-                <table class="meta">
-                    <tr><td>Jumlah jurnal</td><td>: ${list.length} entri</td></tr>
-                    <tr><td>Hari aktif</td><td>: ${hariAktif} hari</td></tr>
-                    <tr><td>Total jam kerja</td><td>: ${formatJam(totalJam)} jam</td></tr>
-                </table>
+        function submitPklTemplateForm(e) {
+            e.preventDefault();
+            const t = pklTemplate();
+            const checked = [...document.querySelectorAll('#pkl-section-toggles input[data-section]')]
+                .filter(el => el.checked).map(el => el.dataset.section);
+            // susun ulang sesuai urutan baku, bukan urutan klik
+            t.sections = PKL_SECTIONS.map(s => s.id).filter(id => checked.includes(id));
+            if (t.sections.length === 0) {
+                notify('Pilih minimal satu bagian laporan');
+                return;
+            }
+            const val = (id) => (document.getElementById(id)?.value || '').trim();
+            t.tahunAjaran = val('tpl-tahun');
+            t.judul = val('tpl-judul') || PKL_TEMPLATE_DEFAULTS.judul;
+            t.kepalaSekolah = val('tpl-kepala');
+            t.nipKepala = val('tpl-nip-kepala');
+            t.nipGuru = val('tpl-nip-guru');
+            t.nipPembimbing = val('tpl-nip-pembimbing');
+            t.nipPimpinan = val('tpl-nip-pimpinan');
+            store.pkl.pimpinan = val('tpl-pimpinan') || store.pkl.pimpinan;
+            t.format = {
+                font: document.getElementById('tpl-font').value,
+                size: document.getElementById('tpl-size').value,
+                line: document.getElementById('tpl-line').value,
+            };
+            closePklTemplateSheet();
+            saveStore();
+            notify('Template laporan disimpan');
+        }
 
-                <h2>Jurnal Harian</h2>
-                ${list.length ? `
-                <table>
-                    <thead>
+        function resetPklTemplate() {
+            if (!confirm('Kembalikan semua teks laporan ke bawaan template? Isian Anda akan hilang.')) return;
+            const logo = pklTemplate().logoData;
+            store.pkl.template = JSON.parse(JSON.stringify(PKL_TEMPLATE_DEFAULTS));
+            store.pkl.template.logoData = logo || null;
+            saveStore();
+            renderPklTemplateForm();
+            notify('Teks laporan dikembalikan ke bawaan');
+        }
+
+        function pickPklLogo() {
+            const input = document.getElementById('tpl-logo-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        async function handlePklLogo(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            if (!String(file.type || '').startsWith('image/')) {
+                notify('Pilih berkas gambar untuk logo');
+                return;
+            }
+            try {
+                const data = await compressProfilePhoto(file, 200, 0.9);
+                pklTemplate().logoData = data;
+                saveStore();
+                renderPklTemplateForm();
+                notify('Logo sekolah disimpan');
+            } catch (e) {
+                notify('Gagal memakai logo: ' + (e.message || 'tidak diketahui'));
+            }
+        }
+
+        function removePklLogo() {
+            pklTemplate().logoData = null;
+            saveStore();
+            renderPklTemplateForm();
+            notify('Logo dihapus');
+        }
+
+        // ---- Isi laporan: tab per bab, tiap tab bisa diedit ----
+        const PKL_CONTENT_TABS = [
+            { id: 'kataPengantar', label: 'Kata Pengantar', fields: [
+                ['pembuka', 'Paragraf pembuka', 'area'],
+                ['kataPengantar', 'Kalimat pengantar terima kasih', 'area'],
+                ['ucapanTerimaKasih', 'Daftar ucapan terima kasih (satu per baris)', 'area'],
+                ['penutupKataPengantar', 'Paragraf penutup', 'area'],
+            ]},
+            { id: 'pendahuluan', label: 'Pendahuluan', fields: [
+                ['latarBelakang', 'Latar belakang', 'area'],
+                ['maksudTujuan', 'Maksud & tujuan (satu per baris)', 'area'],
+                ['waktuTempat', 'Waktu & tempat pelaksanaan', 'area'],
+            ]},
+            { id: 'sekilas', label: 'Sekilas DU/DI', fields: [
+                ['sekilas.sejarah', 'Sejarah berdirinya', 'area'],
+                ['sekilas.visiMisi', 'Visi & misi', 'area'],
+                ['sekilas.struktur', 'Struktur organisasi', 'area'],
+                ['sekilas.produk', 'Produk / jasa', 'area'],
+                ['sekilas.kelebihan', 'Kelebihan perusahaan', 'area'],
+                ['sekilas.galeri', 'Galeri perusahaan (keterangan foto)', 'area'],
+            ]},
+            { id: 'pelaksanaan', label: 'Pelaksanaan', fields: [
+                ['jenisKegiatan', 'Jenis kegiatan yang ada di instansi', 'area'],
+            ]},
+            { id: 'penutup', label: 'Penutup & Lampiran', fields: [
+                ['kesimpulan', 'Kesimpulan', 'area'],
+                ['saranSekolah', 'Saran untuk sekolah', 'area'],
+                ['dokumentasi', 'Dokumentasi PKL (keterangan foto)', 'area'],
+                ['sertifikat', 'Sertifikat PKL (keterangan)', 'area'],
+            ]},
+        ];
+
+        function pklGetPath(obj, path) {
+            return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+        }
+
+        function pklSetPath(obj, path, value) {
+            const parts = path.split('.');
+            let cur = obj;
+            parts.slice(0, -1).forEach(k => {
+                if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};
+                cur = cur[k];
+            });
+            cur[parts[parts.length - 1]] = value;
+        }
+
+        function renderPklContentTab(tabId) {
+            const tab = PKL_CONTENT_TABS.find(t => t.id === tabId) || PKL_CONTENT_TABS[0];
+            document.getElementById('content-section').value = tab.id;
+            document.getElementById('pkl-content-tabs').innerHTML = PKL_CONTENT_TABS.map(t => `
+                <button type="button" onclick="renderPklContentTab('${t.id}')"
+                    class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold ${t.id === tab.id ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600'}">${escapeHtml(t.label)}</button>`).join('');
+            const tpl = pklTemplate();
+            document.getElementById('pkl-content-fields').innerHTML = tab.fields.map(([path, label, type]) => {
+                let value = pklGetPath(tpl, path);
+                if (Array.isArray(value)) value = value.join('\n');
+                return `<div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">${escapeHtml(label)}</label>
+                    <textarea data-path="${path}" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">${escapeHtml(value || '')}</textarea>
+                </div>`;
+            }).join('');
+        }
+
+        function openPklContentSheet() {
+            renderPklContentTab('kataPengantar');
+            document.getElementById('sheet-pkl-content').classList.remove('hidden');
+        }
+
+        function closePklContentSheet() {
+            document.getElementById('sheet-pkl-content').classList.add('hidden');
+        }
+
+        function submitPklContentForm(e) {
+            e.preventDefault();
+            const t = pklTemplate();
+            document.querySelectorAll('#pkl-content-fields textarea[data-path]').forEach(el => {
+                const path = el.dataset.path;
+                let value = el.value.trim();
+                if (path === 'ucapanTerimaKasih' || path === 'maksudTujuan') {
+                    value = value.split('\n').map(v => v.trim()).filter(Boolean);
+                }
+                if (path.startsWith('sekilas.')) {
+                    if (!t.sekilas) t.sekilas = {};
+                    t.sekilas[path.split('.')[1]] = value;
+                } else {
+                    t[path] = value;
+                }
+            });
+            closePklContentSheet();
+            saveStore();
+            notify('Isi laporan disimpan');
+        }
+
+        // ---- Jam kerja mingguan ----
+        function openPklJamKerjaSheet() {
+            const jk = pklJamKerja();
+            document.getElementById('pkl-jamkerja-fields').innerHTML = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(h => `
+                <div class="border border-zinc-200 rounded-xl p-2.5">
+                    <p class="text-[11px] font-bold text-zinc-800 mb-1.5">${h}</p>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="time" data-hari="${h}" data-jam="masuk" value="${escapeHtml(jk[h].masuk || '')}" class="px-2 py-1.5 rounded-lg border border-zinc-200 text-xs">
+                        <input type="time" data-hari="${h}" data-jam="istirahat" value="${escapeHtml(jk[h].istirahat || '')}" class="px-2 py-1.5 rounded-lg border border-zinc-200 text-xs">
+                        <input type="time" data-hari="${h}" data-jam="pulang" value="${escapeHtml(jk[h].pulang || '')}" class="px-2 py-1.5 rounded-lg border border-zinc-200 text-xs">
+                    </div>
+                    <p class="text-[10px] text-zinc-400 mt-1">masuk · istirahat · pulang</p>
+                </div>`).join('');
+            document.getElementById('sheet-pkl-jamkerja').classList.remove('hidden');
+        }
+
+        function closePklJamKerjaSheet() {
+            document.getElementById('sheet-pkl-jamkerja').classList.add('hidden');
+        }
+
+        function savePklJamKerja() {
+            const jk = pklJamKerja();
+            document.querySelectorAll('#pkl-jamkerja-fields input[data-hari]').forEach(el => {
+                const h = el.dataset.hari;
+                if (!jk[h]) jk[h] = { masuk: '', istirahat: '', pulang: '' };
+                jk[h][el.dataset.jam] = el.value;
+            });
+            closePklJamKerjaSheet();
+            saveStore();
+            notify('Jam kerja disimpan');
+        }
+
+        // Status kelengkapan isi laporan pada kartu "Isi Laporan".
+        function renderPklContentStatus() {
+            const el = document.getElementById('pkl-content-status');
+            if (!el) return;
+            const t = pklTemplate();
+            const items = [
+                ['Kata Pengantar', pklGetPath(t, 'pembuka')],
+                ['Pendahuluan', pklGetPath(t, 'latarBelakang')],
+                ['Sekilas DU/DI', pklGetPath(t, 'sekilas.sejarah')],
+                ['Penutup', pklGetPath(t, 'kesimpulan') || store.pkl.kesimpulan],
+                ['Logo', t.logoData],
+            ];
+            el.innerHTML = items.map(([label, v]) => {
+                const ok = !!String(v || '').trim();
+                return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${ok ? '✓' : '•'} ${label}</span>`;
+            }).join('');
+        }
+
+        // ================= TEMPLATE LAPORAN PKL 2024/2025 (mengikuti file .docx sekolah) =================
+        // Struktur bagian laporan; urutannya bisa diubah & tiap bagian bisa dimatikan pengguna.
+        const PKL_SECTIONS = [
+            { id: 'cover', label: 'Sampul Depan' },
+            { id: 'pengesahan_sekolah', label: 'Lembar Pengesahan Sekolah' },
+            { id: 'pengesahan_du', label: 'Pengesahan DU/DI' },
+            { id: 'kata_pengantar', label: 'Kata Pengantar' },
+            { id: 'daftar_isi', label: 'Daftar Isi' },
+            { id: 'identitas', label: 'Identitas Siswa & Instansi' },
+            { id: 'pendahuluan', label: 'BAB I Pendahuluan' },
+            { id: 'sekilas', label: 'BAB II Sekilas DU/DI' },
+            { id: 'pelaksanaan', label: 'BAB III Pelaksanaan' },
+            { id: 'agenda', label: 'Agenda Harian' },
+            { id: 'berkala', label: 'Laporan Berkala' },
+            { id: 'hadir', label: 'Daftar Hadir' },
+            { id: 'jamkerja', label: 'Jam Kerja' },
+            { id: 'penutup', label: 'BAB IV Penutup' },
+        ];
+
+        const PKL_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        const PKL_DEFAULT_JAM_KERJA = {
+            Senin: { masuk: '07:30', istirahat: '12:00', pulang: '16:00' },
+            Selasa: { masuk: '07:30', istirahat: '12:00', pulang: '16:00' },
+            Rabu: { masuk: '07:30', istirahat: '12:00', pulang: '16:00' },
+            Kamis: { masuk: '07:30', istirahat: '12:00', pulang: '16:00' },
+            Jumat: { masuk: '07:30', istirahat: '11:30', pulang: '15:00' },
+            Sabtu: { masuk: '', istirahat: '', pulang: '' },
+            Minggu: { masuk: '', istirahat: '', pulang: '' },
+        };
+
+        // Template teks bawaan (bisa diedit pengguna di sheet Template Laporan).
+        const PKL_TEMPLATE_DEFAULTS = {
+            judul: 'Laporan Pelaksanaan Praktek Kerja Lapangan (PKL)',
+            tahunAjaran: '2024/2025',
+            kepalaSekolah: '',
+            npsn: '',
+            logoData: null,
+            pembuka: 'Puji syukur kami panjatkan ke hadirat Allah SWT atas rahmat dan hidayah-Nya sehingga laporan Praktek Kerja Lapangan (PKL) ini dapat disusun dengan baik. Laporan ini disusun sebagai bukti dan pertanggungjawaban pelaksanaan PKL di dunia usaha/dunia industri (DU/DI).',
+            kataPengantar: 'Terselenggaranya kegiatan PKL tidak lepas dari bantuan berbagai pihak. Oleh karena itu kami mengucapkan terima kasih kepada:',
+            ucapanTerimaKasih: [
+                'Kepala sekolah atas arahan dan dukungannya.',
+                'Wakil kepala sekolah dan guru pembimbing atas bimbingannya.',
+                'Pimpinan dan pembimbing instansi atas kesempatan serta ilmu yang diberikan.',
+                'Orang tua/wali yang selalu mendukung kegiatan PKL.',
+                'Semua pihak yang telah membantu kelancaran kegiatan PKL.',
+            ],
+            penutupKataPengantar: 'Kami menyadari laporan ini masih jauh dari sempurna. Kritik dan saran yang membangun sangat kami harapkan demi perbaikan penyusunan laporan berikutnya.',
+            latarBelakang: 'Praktek Kerja Lapangan (PKL) merupakan bagian dari program sekolah menengah kejuruan yang menghubungkan materi pembelajaran di sekolah dengan dunia kerja (link and match). Melalui PKL, siswa memperoleh pengalaman kerja nyata, kebiasaan kerja yang baik, serta keterampilan sesuai kompetensi keahliannya.',
+            maksudTujuan: [
+                'Mengetahui perkembangan siswa selama mengikuti PKL di DU/DI.',
+                'Melatih kemampuan kerja, disiplin, inisiatif, dan kreativitas siswa.',
+                'Mengetahui penilaian pihak DU/DI terhadap kompetensi siswa.',
+                'Menjadi bukti kegiatan PKL dan lampiran sertifikasi kompetensi.',
+            ],
+            waktuTempat: '',
+            sekilas: {
+                sejarah: '',
+                visiMisi: '',
+                struktur: '',
+                produk: '',
+                kelebihan: '',
+                galeri: '',
+            },
+            jenisKegiatan: '',
+            kesimpulan: 'Selama melaksanakan PKL, penulis memperoleh pengalaman kerja nyata, mampu berkomunikasi dan bekerja sama dengan karyawan, serta memahami alur pekerjaan di instansi.',
+            saranSekolah: '',
+            dokumentasi: '',
+            sertifikat: '',
+            format: { font: 'Times New Roman', size: '11', line: '1.5' },
+            sections: PKL_SECTIONS.map(s => s.id),
+        };
+
+        function pklTemplate() {
+            if (!store.pkl.template || typeof store.pkl.template !== 'object') {
+                store.pkl.template = JSON.parse(JSON.stringify(PKL_TEMPLATE_DEFAULTS));
+            }
+            const t = store.pkl.template;
+            Object.keys(PKL_TEMPLATE_DEFAULTS).forEach(k => {
+                if (t[k] === undefined) t[k] = JSON.parse(JSON.stringify(PKL_TEMPLATE_DEFAULTS[k]));
+            });
+            if (!t.format || typeof t.format !== 'object') t.format = { ...PKL_TEMPLATE_DEFAULTS.format };
+            Object.keys(PKL_TEMPLATE_DEFAULTS.format).forEach(k => {
+                if (!t.format[k]) t.format[k] = PKL_TEMPLATE_DEFAULTS.format[k];
+            });
+            if (!t.sekilas || typeof t.sekilas !== 'object') t.sekilas = { ...PKL_TEMPLATE_DEFAULTS.sekilas };
+            if (!Array.isArray(t.ucapanTerimaKasih)) t.ucapanTerimaKasih = [];
+            if (!Array.isArray(t.maksudTujuan)) t.maksudTujuan = [];
+            if (!Array.isArray(t.sections)) t.sections = PKL_SECTIONS.map(s => s.id);
+            return t;
+        }
+
+        function pklSectionOn(id) {
+            return pklTemplate().sections.includes(id);
+        }
+
+        function hariDariTanggal(dateStr) {
+            if (!dateStr) return '-';
+            const [y, m, d] = String(dateStr).split('-').map(Number);
+            if (!y || !m || !d) return '-';
+            const dt = new Date(y, m - 1, d);
+            return `${PKL_HARI[dt.getDay()]}, ${d} ${PKL_MONTHS[m - 1]} ${y}`;
+        }
+
+        function pklJamKerja() {
+            if (!store.pkl.jamKerja || typeof store.pkl.jamKerja !== 'object') {
+                store.pkl.jamKerja = JSON.parse(JSON.stringify(PKL_DEFAULT_JAM_KERJA));
+            }
+            PKL_HARI.forEach(h => {
+                if (!store.pkl.jamKerja[h]) store.pkl.jamKerja[h] = { masuk: '', istirahat: '', pulang: '' };
+            });
+            return store.pkl.jamKerja;
+        }
+
+        function pklPlaceholder(text) {
+            return `<span class="pkl-dots">${escapeHtml(text || '……………………………………')}</span>`;
+        }
+
+        function pklParagraf(text) {
+            if (!text) return '';
+            return String(text).split(/\n+/).filter(t => t.trim()).map(t => `<p class="pkl-body">${escapeHtml(t)}</p>`).join('');
+        }
+
+        function pklDaftar(items) {
+            const list = (items || []).filter(t => String(t || '').trim());
+            if (!list.length) return '';
+            return `<ol class="pkl-list">${list.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ol>`;
+        }
+
+        // Bagian-bagian laporan. Setiap fungsi mengembalikan HTML satu halaman/bagian.
+        const PKL_BUILDERS = {
+            cover: () => {
+                const p = store.pkl, t = pklTemplate();
+                const logo = t.logoData
+                    ? `<img src="${t.logoData}" alt="Logo sekolah" class="pkl-logo">`
+                    : `<div class="pkl-logo pkl-logo-empty"></div>`;
+                return `
+                <section class="pkl-page pkl-cover">
+                    ${logo}
+                    <p class="pkl-kop">YAYASAN / SEKOLAH</p>
+                    <h1 class="pkl-school">${escapeHtml(p.sekolah || 'NAMA SEKOLAH')}</h1>
+                    <p class="pkl-kop">${escapeHtml(p.alamatSekolah || 'Alamat sekolah — telepon — email')}</p>
+                    <hr class="pkl-rule">
+                    <p class="pkl-cover-pretitle">${escapeHtml(t.judul)}</p>
+                    <h2 class="pkl-cover-title">DI ${escapeHtml((p.tempat || 'NAMA INSTANSI').toUpperCase())}</h2>
+                    <p class="pkl-cover-year">TAHUN PELAJARAN ${escapeHtml(t.tahunAjaran || '-')}</p>
+                    <div class="pkl-cover-card">
+                        <p class="pkl-cover-sub">Disusun Oleh :</p>
+                        <table class="pkl-meta">
+                            <tr><td>Nama</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                            <tr><td>NIS / NISN</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                            <tr><td>Kelas / Jurusan</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                        </table>
+                    </div>
+                    ${p.logoFooterSekolah ? '' : ''}
+                    <p class="pkl-cover-foot">${escapeHtml(p.sekolah || '')}</p>
+                </section>`;
+            },
+
+            pengesahan_sekolah: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">LEMBAR PENGESAHAN UNTUK SEKOLAH</h2>
+                    <p class="pkl-body pkl-center">Laporan ini disusun oleh :</p>
+                    <table class="pkl-meta pkl-meta-wide">
+                        <tr><td>Nama</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                        <tr><td>NIS / NISN</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                        <tr><td>Sekolah</td><td>: ${escapeHtml(p.sekolah || '-')}</td></tr>
+                        <tr><td>Kompetensi Keahlian</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                        <tr><td>Tempat PKL</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                        <tr><td>Periode PKL</td><td>: ${escapeHtml(pklPeriodeText())}</td></tr>
+                    </table>
+                    <p class="pkl-body">Pembimbing Sekolah : ${pklPlaceholder(t.guruPembimbing || p.guru)}</p>
+                    <p class="pkl-body">Tanggal diterima&nbsp;&nbsp;&nbsp;: ${pklPlaceholder('')}</p>
+                    <p class="pkl-body">Tanggal disetujui&nbsp;: ${pklPlaceholder('')}</p>
+                    <table class="pkl-sign">
                         <tr>
-                            <th>No</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Kegiatan / Pekerjaan</th><th>Hasil / Kendala</th>
+                            <td>Siswa,<br><br><br><br><br><strong>${escapeHtml(p.nama || '……………………')}</strong><br>NIS. ${escapeHtml(p.nis || '………………')}</td>
+                            <td>Pembimbing Sekolah,<br><br><br><br><br><strong>${escapeHtml(p.guru || '……………………')}</strong><br>NIP. ${escapeHtml(t.nipGuru || '………………')}</td>
                         </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                </table>` : '<p style="color:#52525b">Belum ada jurnal yang dicatat.</p>'}
+                    </table>
+                    <p class="pkl-body pkl-center pkl-mt">Mengetahui,<br>Kepala ${escapeHtml(p.sekolah || 'Sekolah')}</p>
+                    <p class="pkl-body pkl-center"><br><br><br><strong><u>${escapeHtml(t.kepalaSekolah || '……………………')}</u></strong><br>NIP. ${escapeHtml(t.nipKepala || '………………')}</p>
+                </section>`;
+            },
 
-                ${p.kesimpulan ? `<h2>Kesimpulan</h2><p style="margin:0">${escapeHtml(p.kesimpulan)}</p>` : ''}
+            pengesahan_du: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">HALAMAN PENGESAHAN UNTUK DU/DI</h2>
+                    <p class="pkl-body pkl-center">Laporan ini disusun oleh :</p>
+                    <table class="pkl-meta pkl-meta-wide">
+                        <tr><td>Nama</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                        <tr><td>NIS / NISN</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                        <tr><td>Instansi / DU-DI</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                        <tr><td>Alamat Instansi</td><td>: ${escapeHtml(p.alamat || '-')}</td></tr>
+                        <tr><td>Periode PKL</td><td>: ${escapeHtml(pklPeriodeText())}</td></tr>
+                    </table>
+                    <p class="pkl-body">Laporan disetujui oleh : ${pklPlaceholder(p.pembimbing)}</p>
+                    <table class="pkl-sign">
+                        <tr>
+                            <td>Pembimbing DU/DI,<br><br><br><br><br><strong>${escapeHtml(p.pembimbing || '……………………')}</strong><br>NIP/NIK. ${escapeHtml(t.nipPembimbing || '………………')}</td>
+                            <td>Pimpinan ${escapeHtml(p.tempat || 'Instansi')},<br><br><br><br><br><strong>${escapeHtml(p.pimpinan || '……………………')}</strong><br>NIP/NIK. ${escapeHtml(t.nipPimpinan || '………………')}</td>
+                        </tr>
+                    </table>
+                </section>`;
+            },
 
-                <table class="sign">
+            kata_pengantar: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">KATA PENGANTAR</h2>
+                    <p class="pkl-body">Assalamu'alaikum Wr. Wb.</p>
+                    ${pklParagraf(t.pembuka)}
+                    ${pklParagraf(t.kataPengantar)}
+                    ${pklDaftar(t.ucapanTerimaKasih)}
+                    ${pklParagraf(t.penutupKataPengantar)}
+                    <p class="pkl-body">Wassalamu'alaikum Wr. Wb.</p>
+                    <p class="pkl-body pkl-right pkl-mt">${escapeHtml(p.tempat || '………………')}, ${escapeHtml(formatTanggalIndo(p.selesai || getLocalDateStr()))}<br>Penyusun,<br><br><br><strong><u>${escapeHtml(p.nama || '……………………')}</u></strong><br>NIS. ${escapeHtml(p.nis || '………………')}</p>
+                </section>`;
+            },
+
+            daftar_isi: () => {
+                const rows = PKL_SECTIONS.filter(s => pklSectionOn(s.id) && s.id !== 'daftar_isi')
+                    .map((s, i) => `<tr><td class="pkl-di-no">${i + 1}</td><td>${escapeHtml(s.label)}</td></tr>`).join('');
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">DAFTAR ISI</h2>
+                    <table class="pkl-daftar-isi">
+                        <thead><tr><th>No</th><th>Bagian</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    <p class="pkl-note">Nomor halaman mengikuti hasil cetak (A4). Bagian dapat diatur di menu Template Laporan.</p>
+                </section>`;
+            },
+
+            identitas: () => {
+                const p = store.pkl, t = pklTemplate();
+                const foto = store.profile.photo
+                    ? `<img src="${store.profile.photo}" alt="Foto siswa" class="pkl-foto">`
+                    : `<div class="pkl-foto pkl-foto-empty">Foto<br>3 × 4</div>`;
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">IDENTITAS DUNIA USAHA / INDUSTRI / INSTANSI</h2>
+                    <table class="pkl-meta pkl-meta-wide">
+                        <tr><td>Nama Dunia Usaha / Industri</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                        <tr><td>Tanggal Berdiri Usaha / Instansi</td><td>: ${escapeHtml(p.berdiri || '-')}</td></tr>
+                        <tr><td>Alamat Perusahaan / Instansi</td><td>: ${escapeHtml(p.alamat || '-')}</td></tr>
+                        <tr><td>Nomor Telepon / Fax</td><td>: ${escapeHtml(p.telepon || '-')}</td></tr>
+                        <tr><td>Nama Pimpinan DU/DI</td><td>: ${escapeHtml(p.pimpinan || '-')}</td></tr>
+                        <tr><td>Nama Pembimbing DU/DI</td><td>: ${escapeHtml(p.pembimbing || '-')}</td></tr>
+                        <tr><td>Nama Guru Pembimbing</td><td>: ${escapeHtml(p.guru || '-')}</td></tr>
+                        <tr><td>Nama Bagian / Divisi Siswa Praktik</td><td>: ${escapeHtml(p.divisi || '-')}</td></tr>
+                    </table>
+
+                    <h2 class="pkl-h2 pkl-center pkl-mt">IDENTITAS SISWA</h2>
+                    <div class="pkl-idcard">
+                        <div class="pkl-idcard-photo">${foto}</div>
+                        <table class="pkl-meta pkl-meta-wide">
+                            <tr><td>Nama Siswa</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                            <tr><td>Tempat / Tanggal Lahir</td><td>: ${escapeHtml(p.lahir || '-')}</td></tr>
+                            <tr><td>Nomor Induk Siswa</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                            <tr><td>Kelas / Kompetensi Keahlian</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                            <tr><td>Alamat Siswa</td><td>: ${escapeHtml(p.alamatSiswa || '-')}</td></tr>
+                            <tr><td>Nomor Telepon / HP</td><td>: ${escapeHtml(p.teleponSiswa || '-')}</td></tr>
+                            <tr><td>Jenis Kelamin</td><td>: ${escapeHtml(p.jenisKelamin || '-')}</td></tr>
+                            <tr><td>Golongan Darah</td><td>: ${escapeHtml(p.golDarah || '-')}</td></tr>
+                            <tr><td>Catatan Kesehatan</td><td>: ${escapeHtml(p.kesehatan || '-')}</td></tr>
+                            <tr><td>Nama Orang Tua / Wali</td><td>: ${escapeHtml(p.orangTua || '-')}</td></tr>
+                            <tr><td>Alamat Orang Tua / Wali</td><td>: ${escapeHtml(p.alamatOrangTua || '-')}</td></tr>
+                            <tr><td>Nomor Telepon Orang Tua</td><td>: ${escapeHtml(p.teleponOrangTua || '-')}</td></tr>
+                            <tr><td>Nama Sekolah</td><td>: ${escapeHtml(p.sekolah || '-')}</td></tr>
+                            <tr><td>Alamat Sekolah</td><td>: ${escapeHtml(p.alamatSekolah || '-')}</td></tr>
+                            <tr><td>Telepon Sekolah</td><td>: ${escapeHtml(p.teleponSekolah || '-')}</td></tr>
+                        </table>
+                    </div>
+                </section>`;
+            },
+
+            pendahuluan: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">BAB I<br>PENDAHULUAN</h2>
+                    <h3 class="pkl-h3">A. Latar Belakang</h3>
+                    ${pklParagraf(t.latarBelakang)}
+                    <h3 class="pkl-h3">B. Maksud dan Tujuan PKL</h3>
+                    <p class="pkl-body">Jurnal kegiatan siswa ini bertujuan:</p>
+                    ${pklDaftar(t.maksudTujuan)}
+                    <h3 class="pkl-h3">C. Waktu dan Tempat Pelaksanaan PKL</h3>
+                    ${pklParagraf(t.waktuTempat || `PKL dilaksanakan mulai ${formatTanggalIndo(p.mulai)} sampai ${formatTanggalIndo(p.selesai)} bertempat di ${p.tempat || 'instansi'} yang beralamat di ${p.alamat || 'alamat instansi'}.`)}
+                </section>`;
+            },
+
+            sekilas: () => {
+                const p = store.pkl, t = pklTemplate();
+                const s = t.sekilas || {};
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">BAB II<br>SEKILAS DU/DI INSTANSI</h2>
+                    <h3 class="pkl-h3">A. Sejarah Berdirinya DU/DI</h3>
+                    ${pklParagraf(s.sejarah || `Awal mula berdirinya ${p.tempat || 'instansi'} serta latar belakang perkembangannya.`)}
+                    <h3 class="pkl-h3">B. Visi dan Misi Perusahaan</h3>
+                    ${pklParagraf(s.visiMisi)}
+                    <h3 class="pkl-h3">C. Struktur Organisasi Perusahaan</h3>
+                    ${pklParagraf(s.struktur)}
+                    <h3 class="pkl-h3">D. Produk atau Jasa yang Ditawarkan</h3>
+                    ${pklParagraf(s.produk)}
+                    <h3 class="pkl-h3">E. Kelebihan Perusahaan</h3>
+                    ${pklParagraf(s.kelebihan)}
+                    <h3 class="pkl-h3">F. Galeri Perusahaan</h3>
+                    ${pklParagraf(s.galeri)}
+                </section>`;
+            },
+
+            pelaksanaan: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">BAB III<br>PELAKSANAAN PRAKTEK KERJA LAPANGAN</h2>
+                    ${pklParagraf(t.jenisKegiatan || 'Selama PKL, siswa ditempatkan pada bagian/divisi sesuai arahan pembimbing dan melaksanakan pekerjaan rutin instansi sebagaimana tercatat pada agenda harian.')}
+                    <p class="pkl-note">Rincian kegiatan tersaji pada Agenda Harian, Laporan Berkala, Daftar Hadir, dan Jam Kerja di bagian berikutnya.</p>
+                </section>`;
+            },
+
+            agenda: () => {
+                const p = store.pkl;
+                const list = sortedPklEntries();
+                const rows = list.map((e, i) => `
                     <tr>
-                        <td style="width:50%">
-                            Mengetahui,<br>Pembimbing Instansi<br><br><br><br>
-                            <strong>${escapeHtml(p.pembimbing || '.....................')}</strong>
-                        </td>
-                        <td style="width:50%">
-                            ${escapeHtml(p.tempat || '.....................' )}, ${formatTanggalIndo(p.selesai || getLocalDateStr())}<br>
-                            Siswa PKL<br><br><br><br>
-                            <strong>${escapeHtml(p.nama || '.....................')}</strong>
-                        </td>
-                    </tr>
-                </table>
-                <p style="margin-top:14px;color:#a1a1aa;font-size:9px">Dibuat otomatis dari aplikasi AmanahKu / Syarif Workspace pada ${formatTanggalIndo(getLocalDateStr())}.</p>
-            </div>`;
+                        <td class="pkl-c">${i + 1}</td>
+                        <td>${escapeHtml(hariDariTanggal(e.date))}</td>
+                        <td>${escapeHtml([e.activity, e.result].filter(Boolean).join(' — ') || '-')}</td>
+                        <td>${pklPlaceholder(e.pembimbing || p.pembimbing || '')}</td>
+                        <td class="pkl-paraf"></td>
+                    </tr>`).join('');
+                const kosong = Array.from({ length: Math.max(0, 7 - list.length) }, (_, i) => `
+                    <tr><td class="pkl-c">${list.length + i + 1}</td><td></td><td></td><td></td><td class="pkl-paraf"></td></tr>`).join('');
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">AGENDA HARIAN</h2>
+                    <table class="pkl-meta pkl-meta-wide pkl-mb">
+                        <tr><td>Nama Siswa</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                        <tr><td>Nomor Induk Siswa</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                        <tr><td>Kompetensi Keahlian</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                        <tr><td>Tempat Praktik Kerja</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                    </table>
+                    <table class="pkl-table">
+                        <thead>
+                            <tr>
+                                <th style="width:26px">NO</th>
+                                <th style="width:118px">Hari dan Tanggal</th>
+                                <th>Uraian singkat kegiatan selama praktik kerja</th>
+                                <th style="width:110px" colspan="2">Pembimbing (Nama / Paraf)</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}${kosong}</tbody>
+                    </table>
+                    ${pklTandaTangan('Pembimbing DU/DI', p.pembimbing, pklTemplate().nipPembimbing)}
+                </section>`;
+            },
+
+            berkala: () => {
+                const p = store.pkl;
+                const list = sortedPklEntries();
+                const rows = list.map((e, i) => `
+                    <tr>
+                        <td class="pkl-c">${i + 1}</td>
+                        <td>${escapeHtml(hariDariTanggal(e.date))}</td>
+                        <td>${escapeHtml(e.divisi || p.divisi || '-')}</td>
+                        <td>${escapeHtml(e.activity || '-')}</td>
+                        <td class="pkl-c">${escapeHtml(e.start || '-')}–${escapeHtml(e.end || '-')}</td>
+                        <td class="pkl-paraf"></td>
+                    </tr>`).join('');
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">LAPORAN KERJA SISWA BERKALA</h2>
+                    <table class="pkl-meta pkl-meta-wide pkl-mb">
+                        <tr><td>Nama Siswa</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                        <tr><td>Nomor Induk Siswa</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                        <tr><td>Kompetensi Keahlian</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                        <tr><td>Tempat Praktik Kerja</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                    </table>
+                    <table class="pkl-table">
+                        <thead>
+                            <tr>
+                                <th style="width:26px">NO</th>
+                                <th style="width:110px">Hari dan Tanggal</th>
+                                <th style="width:96px">Divisi / Tempat</th>
+                                <th>Jenis Pekerjaan</th>
+                                <th style="width:78px">Waktu</th>
+                                <th style="width:56px">Paraf</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows || '<tr><td colspan="6" class="pkl-c pkl-note">Belum ada data jurnal.</td></tr>'}</tbody>
+                    </table>
+                    ${pklTandaTangan('Pembimbing DU/DI', p.pembimbing, pklTemplate().nipPembimbing)}
+                </section>`;
+            },
+
+            hadir: () => {
+                const p = store.pkl;
+                const list = sortedPklEntries();
+                const rows = list.map((e, i) => `
+                    <tr>
+                        <td class="pkl-c">${i + 1}</td>
+                        <td>${escapeHtml(hariDariTanggal(e.date))}</td>
+                        <td class="pkl-c">${escapeHtml(e.start || '-')}</td>
+                        <td class="pkl-c">${escapeHtml(e.end || '-')}</td>
+                        <td>${escapeHtml(e.result ? 'Hadir' : 'Hadir')}</td>
+                    </tr>`).join('');
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">DAFTAR HADIR PELAKSANAAN PKL</h2>
+                    <table class="pkl-meta pkl-meta-wide pkl-mb">
+                        <tr><td>Nama Siswa</td><td>: ${escapeHtml(p.nama || '-')}</td></tr>
+                        <tr><td>Nomor Induk Siswa</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                        <tr><td>Kompetensi Keahlian</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                        <tr><td>Tempat Praktik Kerja</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                    </table>
+                    <table class="pkl-table">
+                        <thead>
+                            <tr>
+                                <th style="width:26px" rowspan="2">NO</th>
+                                <th style="width:130px" rowspan="2">Hari dan Tanggal</th>
+                                <th colspan="2">Datang</th>
+                                <th colspan="2">Pulang</th>
+                                <th rowspan="2" style="width:64px">Ket.</th>
+                            </tr>
+                            <tr>
+                                <th style="width:56px">Jam</th><th style="width:44px">Paraf</th>
+                                <th style="width:56px">Jam</th><th style="width:44px">Paraf</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="pkl-sub">
+                                <td colspan="2" class="pkl-c">Jam kerja</td>
+                                <td class="pkl-c">${escapeHtml((pklJamKerja().Senin.masuk || '-'))}</td>
+                                <td></td>
+                                <td class="pkl-c">${escapeHtml((pklJamKerja().Senin.pulang || '-'))}</td>
+                                <td></td><td></td>
+                            </tr>
+                            ${rows || '<tr><td colspan="7" class="pkl-c pkl-note">Belum ada data jurnal.</td></tr>'}
+                        </tbody>
+                    </table>
+                    ${pklTandaTangan('Pembimbing DU/DI', p.pembimbing, pklTemplate().nipPembimbing)}
+                </section>`;
+            },
+
+            jamkerja: () => {
+                const jk = pklJamKerja();
+                const rows = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(h => `
+                    <tr>
+                        <td class="pkl-c"><strong>${h.toUpperCase()}</strong></td>
+                        <td class="pkl-c">${escapeHtml(jk[h].masuk || '-')}</td>
+                        <td class="pkl-c">${escapeHtml(jk[h].istirahat || '-')}</td>
+                        <td class="pkl-c">${escapeHtml(jk[h].pulang || '-')}</td>
+                    </tr>`).join('');
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">JAM KERJA SISWA PKL</h2>
+                    <p class="pkl-body pkl-center">${escapeHtml(store.pkl.tempat || 'Instansi')}</p>
+                    <table class="pkl-table">
+                        <thead>
+                            <tr>
+                                <th style="width:96px" rowspan="2">HARI</th>
+                                <th colspan="1">JAM MASUK</th>
+                                <th>JAM ISTIRAHAT</th>
+                                <th>JAM PULANG</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    <p class="pkl-note">Jam kerja dapat disesuaikan di menu Template Laporan → Jam Kerja.</p>
+                    ${pklTandaTangan('Pembimbing DU/DI', store.pkl.pembimbing, pklTemplate().nipPembimbing)}
+                </section>`;
+            },
+
+            penutup: () => {
+                const p = store.pkl, t = pklTemplate();
+                return `
+                <section class="pkl-page">
+                    <h2 class="pkl-h2 pkl-center">BAB IV<br>PENUTUP DAN LAMPIRAN</h2>
+                    <h3 class="pkl-h3">A. Kesimpulan</h3>
+                    ${pklParagraf((t.kesimpulan || '').trim() || p.kesimpulan || 'Selama melaksanakan PKL, penulis memperoleh pengalaman kerja nyata sesuai kompetensi keahlian.')}
+                    <h3 class="pkl-h3">B. Saran untuk Sekolah</h3>
+                    ${pklParagraf(t.saranSekolah)}
+                    <h3 class="pkl-h3">C. Dokumentasi PKL</h3>
+                    ${pklParagraf(t.dokumentasi)}
+                    <h3 class="pkl-h3">D. Sertifikat PKL</h3>
+                    ${pklParagraf(t.sertifikat)}
+                    <table class="pkl-sign">
+                        <tr>
+                            <td>Mengetahui,<br>Pembimbing DU/DI<br><br><br><br><strong>${escapeHtml(p.pembimbing || '……………………')}</strong></td>
+                            <td>${escapeHtml(p.tempat || '………………')}, ${escapeHtml(formatTanggalIndo(p.selesai || getLocalDateStr()))}<br>Penyusun<br><br><br><br><strong>${escapeHtml(p.nama || '……………………')}</strong></td>
+                        </tr>
+                    </table>
+                </section>`;
+            },
+        };
+
+        function pklPeriodeText() {
+            const p = store.pkl;
+            if (!p.mulai && !p.selesai) return '-';
+            return `${formatTanggalIndo(p.mulai)} s.d. ${formatTanggalIndo(p.selesai)}`;
+        }
+
+        function pklTandaTangan(jabatan, nama, nip) {
+            return `
+            <p class="pkl-body pkl-right pkl-mt">${escapeHtml(store.pkl.tempat || '………………')}, ${escapeHtml(formatTanggalIndo(store.pkl.selesai || getLocalDateStr()))}</p>
+            <p class="pkl-body pkl-right">${escapeHtml(jabatan)},</p>
+            <p class="pkl-body pkl-right pkl-sign-space"><strong><u>${escapeHtml(nama || '………………………………')}</u></strong><br>NIP. ${escapeHtml(nip || '……………………')}</p>`;
+        }
+
+        // Bangun seluruh dokumen laporan sesuai urutan & pilihan di Template Laporan.
+        function buildPklReportHtml() {
+            const t = pklTemplate();
+            const urutan = t.sections.filter(id => PKL_BUILDERS[id]);
+            const html = urutan.map(id => PKL_BUILDERS[id]()).join('\n');
+            const f = t.format || {};
+            return `<div class="pkl-report" style="font-family:'${escapeHtml(f.font || 'Times New Roman')}',serif;font-size:${escapeHtml(f.size || '11')}pt;line-height:${escapeHtml(f.line || '1.5')}">${html}</div>`;
         }
 
         function openPklReportPreview() {

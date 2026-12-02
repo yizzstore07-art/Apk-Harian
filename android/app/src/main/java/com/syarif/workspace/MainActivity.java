@@ -15,12 +15,17 @@ public class MainActivity extends BridgeActivity {
 
     static final String EXTRA_OPEN_TAB = "open_tab";
     static final int REQ_POST_NOTIFICATIONS = 4001;
+    static final int REQ_OPEN_BACKUP = 4002;
+
+    /** Instance aktif, dipakai jembatan untuk mengirim hasil pemilihan berkas cadangan. */
+    static MainActivity current;
 
     private static final String TAG = "MainActivity";
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         attachBridge();
         Notifications.ensureChannels(this);
         // Jadwal dipasang ulang setiap app dibuka: menutup celah bila izin exact alarm baru diberikan,
@@ -43,6 +48,12 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onDestroy() {
+        if (current == this) current = null;
+        super.onDestroy();
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -59,6 +70,31 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         webView.postDelayed(() -> webView.evaluateJavascript(
                 "(function(){try{switchTab('" + tab.replace("'", "") + "');}catch(e){}})();", null), 900);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_OPEN_BACKUP) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null
+                || getBridge() == null || getBridge().getWebView() == null) {
+            AndroidBridge.sendBackupResult("CANCEL");
+            return;
+        }
+        try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+            if (in == null) {
+                AndroidBridge.sendBackupResult("CANCEL");
+                return;
+            }
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            AndroidBridge.sendBackupResult(bos.toString("UTF-8"));
+        } catch (Exception e) {
+            AndroidBridge.sendBackupResult("CANCEL");
+        }
     }
 
     @Override

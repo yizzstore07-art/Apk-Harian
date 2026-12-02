@@ -19,7 +19,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | Nama aplikasi | Syarif Workspace |
 | Capacitor | 6.2.4 (Android) |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
-| APK debug | `apk/SyarifWorkspace-debug.apk` (8,9 MB) · versionCode 3 / versionName 1.2 |
+| APK debug | `apk/SyarifWorkspace-debug.apk` · versionCode 4 / versionName 1.3 |
 | Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
 | SHA-256 APK | `9e862a775085d53064a414cb6ec4665d34c26ff78e9a689d22759398ff3c5951` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
@@ -30,7 +30,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           24 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
+scripts/test-web.js           25 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
 native/java/...               kode native Java (alarm, service, bridge, boot receiver)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/raw/alarm.mp3      nada alarm kegiatan (9 detik, diputar berulang)
@@ -82,10 +82,20 @@ Dua notification channel: **Alarm Kegiatan** (`kegiatan_channel_v1`) dan **Alarm
 
 ## Fitur laporan PKL, foto profil, dan catatan
 
-- **Laporan PKL** (tab **PKL**): isi identitas (nama, NIS, kelas, sekolah, instansi, alamat, periode,
-  pembimbing, guru, kesimpulan) lewat tombol **Identitas**, lalu catat kegiatan harian
+- **Laporan PKL** (tab **PKL**): isi identitas lengkap lewat tombol **Identitas** (siswa, sekolah,
+  instansi, pembimbing, orang tua, foto 3×4 dari foto profil), lalu catat kegiatan harian
   (**+ Jurnal**: tanggal, divisi, jam mulai/selesai, kegiatan, hasil). Rekap jurnal, hari aktif, dan
   total jam dihitung otomatis.
+- **Laporan mengikuti template sekolah** (`TEMPLATE LAPORAN PKL 2024-2025.docx`, lihat
+  `docs/template-pkl-struktur.md`): sampul, lembar pengesahan sekolah & DU/DI, kata pengantar,
+  daftar isi, identitas siswa & instansi, BAB I–IV, agenda harian, laporan berkala, daftar hadir,
+  dan jam kerja — 14 halaman A4, terisi otomatis dari data aplikasi.
+- **Fleksibel**: menu **Template** mengatur bagian mana yang dicetak (bisa dimatikan), nama kepala
+  sekolah + NIP, NIP pembimbing, pimpinan DU/DI, tahun pelajaran, **logo sekolah (foto)**, font
+  (Times New Roman/Arial/Calibri/Cambria), ukuran (10–12 pt), spasi (1,15/1,5/2), dan
+  **jam kerja mingguan**. Menu **Isi Laporan → Tulis** menyunting semua teks bab (kata pengantar,
+  latar belakang, sekilas instansi, penutup, lampiran). Semua tersimpan offline dan bisa
+  dikembalikan ke teks bawaan.
 - **Ekspor PDF**: tombol **Simpan PDF** memanggil `window.Android.exportPdf(html, nama)`
   (`AndroidBridge` → `PrintManager` dengan kertas A4). Di dialog cetak Android pilih
   **Simpan sebagai PDF**; berkas tersimpan di folder Unduhan dengan nama

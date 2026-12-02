@@ -10,7 +10,7 @@
 | 4 | Alarm adzan berbunyi tepat waktu | **Logika terverifikasi otomatis; waktu nyata belum** | `alarmAdzan_memakaiChannelAdzanDanSuaraAdzan` (channel adzan, `res/raw/adzan.mp3`, tanpa tombol tunda), `syncAlarms_memasangExactAlarmAllowWhileIdle` (memakai `setExactAndAllowWhileIdle`). Ketepatan waktu di HP **harus dicek** (langkah D). |
 | 5 | Alarm jalan saat internet mati | **Terverifikasi otomatis** | Uji web `Tidak ada fitur yang butuh internet` (0 URL jaringan, 0 `fetch()`, 0 GPS di halaman), `HTML tidak memuat Tailwind CDN / Google Fonts`, `Jadwal sholat tetap tampil dari data lokal`, `Tanpa internet halaman tetap berjalan`. Alarm native memakai `AlarmManager` (tanpa jaringan). Uji mode pesawat di HP: langkah E. |
 | 6 | Data keuangan, tabungan, agenda, pengaturan tetap ada setelah app ditutup & dibuka | **Terverifikasi otomatis (simulasi reload)** | Uji web `Persistence: …` (2 pemeriksaan): data ditulis ke `localStorage['syarif_workspace_v2']` dan setelah halaman dibuat ulang dengan storage yang sama semua data kembali. Uji dengan app benar-benar ditutup di HP: langkah F. |
-| 7 | Laporan PKL + ekspor PDF satu tombol | **Logika & dokumen terverifikasi otomatis; dialog cetak Android belum** | Uji web `Laporan PKL: …` (jurnal tersimpan, rekap jam/hari benar 14,5 jam, dokumen laporan memuat identitas+jurnal+kesimpulan, `window.Android.exportPdf` dipanggil dengan nama `Laporan-PKL-<nama>-<tanggal>`), uji native `bridge_mengeksporLaporanPdfLewatPrintManager` (nama berkas dibersihkan, `PrintManager` tersedia). Menyimpan PDF di HP: langkah G. |
+| 7 | Laporan PKL sesuai template sekolah (dapat disesuaikan) + ekspor PDF satu tombol | **Logika & dokumen terverifikasi otomatis; dialog cetak Android belum** | Uji web `Laporan PKL: …` (jurnal tersimpan, rekap jam/hari benar 14,5 jam, dokumen laporan memuat identitas+jurnal+kesimpulan, `window.Android.exportPdf` dipanggil dengan nama `Laporan-PKL-<nama>-<tanggal>`), uji native `bridge_mengeksporLaporanPdfLewatPrintManager` (nama berkas dibersihkan, `PrintManager` tersedia). Menyimpan PDF di HP: langkah G. |
 | 8 | Foto profil & catatan | **Terverifikasi otomatis** | Uji web `Foto profil: …` (foto tampil di top bar & kartu profil, hapus mengembalikan inisial, foto tersimpan di store) dan `Catatan: …` (tambah, cari, sematkan, ubah, hapus). |
 | 10 | APK bisa dipasang / diperbarui (bukan "Aplikasi tidak terpasang") | **Terverifikasi otomatis (manifest & sertifikat); pemasangan di HP belum** | Sebelum v1.2: tiap build ditandatangani `debug.keystore` baru (sertifikat `95:A1:17…` vs `AD:CA:D2…` pada APK sebelumnya) sehingga update ditolak Android. Sekarang `signingConfigs.syarif` memakai `keystore/release.p12` untuk **debug & release**, CI memeriksa `apksigner verify --print-certs` = `keystore/FINGERPRINT.txt` dan menolak build `testOnly`. Pemasangan sesungguhnya: langkah H. |
 | 9 | Suara pengingat sholat memakai azan | **Terverifikasi otomatis (logika); bunyi di HP belum** | Uji web `Suara pengingat sholat memakai adzan (adzan.mp3 tertanam)` (5 alarm Subuh..Isya `soundType: 'adzan'`, pengingat persiapan tetap nada biasa, `res/raw/adzan.mp3` ikut dipaket di `www/`), uji native `alarmAdzan_memakaiChannelAdzanDanSuaraAdzan`. Bunyi azan dari speaker: langkah D. |
@@ -30,7 +30,7 @@ Workflow `Build APK` (GitHub Actions) run `46993614939`, commit `3cec8f5` branch
 
 ```
 node scripts/prepare-web.js     → www/ siap: 207 KB HTML, 25 KB CSS (tailwind lokal) + res/raw/adzan.mp3 & alarm.mp3
-node scripts/test-web.js        → Total 24 pemeriksaan web, 0 gagal
+node scripts/test-web.js        → Total 25 pemeriksaan web, 0 gagal
 :app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=19 failures=0 errors=0
                                   com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0
 ./gradlew assembleDebug         → app-debug.apk (8,9 MB) + SHA-256
@@ -70,9 +70,9 @@ Daftar 19 unit test native (`native/test/.../AlarmFlowTest.java`):
 [LULUS] bridge_memilihBerkasCadanganTanpaCrash
 ```
 
-Daftar 24 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
+Daftar 25 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
 data awal, navigasi 7 tab, **laporan PKL + ekspor PDF**, **catatan**, **foto profil**,
-**suara pengingat sholat memakai adzan**, **cadangan data (simpan/pulihkan)**, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
+**suara pengingat sholat memakai adzan**, **cadangan data (simpan/pulihkan)**, **template laporan PKL fleksibel**, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
 kontrak `syncAlarms` (field + `soundType` adzan/standard), sinkronisasi mengganti seluruh jadwal,
 persistence (2), **fitur AI Gemini & API key sudah dihapus**, status izin di menu Pengaturan,
 `requestNotificationPermission`, `sendSystemNotification`, **0 URL jaringan / fetch hanya berkas lokal / 0 GPS**,
@@ -125,6 +125,9 @@ Isi 1 transaksi, 1 tabungan, 1 agenda, 1 jurnal PKL, 1 catatan, ganti foto profi
 
 **G. Laporan PKL → PDF**
 1. Tab **PKL** → **Identitas** (isi nama, sekolah, instansi, periode, pembimbing) → Simpan.
+   Lengkapi juga **Template** (kepala sekolah, NIP, logo sekolah, jam kerja) dan
+   **Isi Laporan → Tulis** (kata pengantar, sekilas instansi, penutup).
+   Cocokkan dengan file `TEMPLATE LAPORAN PKL 2024-2025.docx`.
 2. **+ Jurnal** beberapa kali (tanggal, jam mulai/selesai, kegiatan, hasil).
 3. Cek rekap (jumlah jurnal, hari aktif, total jam) lalu **Pratinjau Laporan**.
 4. Ketuk **Simpan PDF** → dialog cetak Android muncul → pilih **Simpan sebagai PDF** →

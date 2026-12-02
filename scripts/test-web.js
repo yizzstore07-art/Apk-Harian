@@ -315,14 +315,42 @@ async function main() {
     assert(ev('store.pkl.entries[2].activity') === 'Input data', 'isi jurnal baru salah');
     assert(ev('document.getElementById("sheet-pkl-entry").classList.contains("hidden")'), 'sheet jurnal tidak tertutup');
 
-    // laporan & ekspor PDF
+    // laporan mengikuti template sekolah (sampul → pengesahan → bab → lampiran)
     const report = ev('buildPklReportHtml()');
-    assert(report.includes('Laporan Praktik Kerja Lapangan'), 'judul laporan hilang');
+    const wajib = [
+      'Laporan Pelaksanaan Praktek Kerja Lapangan',
+      'LEMBAR PENGESAHAN UNTUK SEKOLAH',
+      'HALAMAN PENGESAHAN UNTUK DU/DI',
+      'KATA PENGANTAR',
+      'DAFTAR ISI',
+      'IDENTITAS DUNIA USAHA / INDUSTRI / INSTANSI',
+      'IDENTITAS SISWA',
+      'BAB I',
+      'BAB II',
+      'BAB III',
+      'AGENDA HARIAN',
+      'LAPORAN KERJA SISWA BERKALA',
+      'DAFTAR HADIR PELAKSANAAN PKL',
+      'JAM KERJA SISWA PKL',
+      'BAB IV',
+    ];
+    for (const bagian of wajib) {
+      assert(report.includes(bagian), 'bagian laporan hilang: ' + bagian);
+    }
     assert(report.includes('SMK Uji') && report.includes('Toko Uji') && report.includes('Pak Uji'), 'identitas tidak masuk laporan');
-    assert(report.includes('Cek stok') && report.includes('Rekap penjualan'), 'jurnal tidak masuk laporan');
-    assert(report.includes('12,5 jam') === false, 'total jam seharusnya dihitung ulang (14,5)');
-    assert(report.includes('14,5 jam'), 'total jam laporan salah');
-    assert(report.includes('Kesimpulan'), 'kesimpulan hilang');
+    assert(report.includes('Cek stok') && report.includes('Rekap penjualan'), 'jurnal tidak masuk agenda harian');
+    assert(report.includes('Minggu, 2 Juli 2026') || report.includes('Kamis, 2 Juli 2026'), 'hari & tanggal tidak dihitung');
+    assert(report.includes('A. Kesimpulan'), 'bab penutup/kesimpulan hilang');
+    // isi kesimpulan memakai teks template bila sudah diisi, selain itu data identitas;
+    // keduanya harus bisa diubah pengguna lewat sheet Isi Laporan.
+    ev("pklTemplate().kesimpulan = ''; store.pkl.kesimpulan = 'Ringkasan khusus uji'; saveStore();");
+    assert(ev('buildPklReportHtml()').includes('Ringkasan khusus uji'), 'kesimpulan identitas tidak dipakai saat template kosong');
+    ev("pklTemplate().kesimpulan = 'Teks template kesimpulan'; saveStore();");
+    assert(ev('buildPklReportHtml()').includes('Teks template kesimpulan'), 'kesimpulan template tidak dipakai');
+    assert(report.includes('TAHUN PELAJARAN 2024/2025'), 'tahun pelajaran default hilang');
+    // tiap bagian dibungkus halaman terpisah (page-break saat cetak)
+    const halaman = (report.match(/class="pkl-page/g) || []).length;
+    assert(halaman === 14, 'harus 14 halaman laporan, dapat: ' + halaman);
 
     nativeCalls.length = 0;
     win.exportPklPdf();
@@ -330,13 +358,81 @@ async function main() {
     assert(call, 'window.Android.exportPdf tidak dipanggil');
     assert(/Laporan-PKL-Uji-Siswa-/.test(call.fileName), 'nama file PDF salah: ' + call.fileName);
     assert(call.doc.includes('<style id') === false && call.doc.includes('@page'), 'dokumen PDF tanpa CSS cetak');
-    assert(call.doc.includes('Cek stok'), 'dokumen PDF tanpa isi jurnal');
+    assert(call.doc.includes('AGENDA HARIAN') && call.doc.includes('Cek stok'), 'dokumen PDF tanpa isi laporan');
+    assert(call.doc.includes('Times New Roman'), 'font template tidak dipakai di PDF');
 
     // hapus jurnal -> rekap ikut turun
     win.confirm = () => true;
     win.deletePklEntry('J2');
     assert(ev('store.pkl.entries.length') === 2, 'jurnal tidak terhapus');
     return '3 jurnal → rekap 14,5 jam, PDF Laporan-PKL-Uji-Siswa';
+  });
+
+  await check('Template laporan fleksibel: bagian bisa dimatikan, isi & format diubah', () => {
+    // 1. matikan beberapa bagian lewat form template (seperti pengguna mencentang)
+    ev('openPklTemplateSheet()');
+    ev(`(function(){
+        const t = pklTemplate();
+        t.sections = t.sections.filter(id => !['daftar_isi','hadir','jamkerja'].includes(id));
+        document.getElementById('tpl-tahun').value = '2025/2026';
+        document.getElementById('tpl-kepala').value = 'Drs. Kepala Uji';
+        document.getElementById('tpl-font').value = 'Arial';
+        document.getElementById('tpl-size').value = '12';
+        document.getElementById('tpl-line').value = '1.15';
+        // centang bagian yang tersisa seperti yang dirender di sheet
+        document.querySelectorAll('#pkl-section-toggles input[data-section]').forEach(el => {
+            el.checked = t.sections.includes(el.dataset.section);
+        });
+        submitPklTemplateForm({ preventDefault(){} });
+    })()`);
+    assert(ev('document.getElementById("sheet-pkl-template").classList.contains("hidden")'), 'sheet template tidak tertutup');
+    const rep = ev('buildPklReportHtml()');
+    assert(!rep.includes('DAFTAR ISI'), 'bagian daftar isi masih dicetak');
+    assert(!rep.includes('DAFTAR HADIR PELAKSANAAN PKL'), 'bagian daftar hadir masih dicetak');
+    assert(!rep.includes('JAM KERJA SISWA PKL'), 'bagian jam kerja masih dicetak');
+    assert(rep.includes('AGENDA HARIAN'), 'bagian agenda hilang padahal dipilih');
+    assert(rep.includes('TAHUN PELAJARAN 2025/2026'), 'tahun pelajaran tidak berubah');
+    assert(rep.includes('Drs. Kepala Uji'), 'nama kepala sekolah tidak masuk pengesahan');
+    assert(rep.includes("font-family:'Arial'") && rep.includes('12pt') && rep.includes('1.15'), 'format font tidak dipakai');
+
+    // 2. isi bab (kata pengantar / sekilas / penutup) lewat sheet isi laporan
+    ev('openPklContentSheet()');
+    ev(`(function(){
+        renderPklContentTab('sekilas');
+        document.querySelector('#pkl-content-fields textarea[data-path="sekilas.sejarah"]').value = 'Berdiri sejak 2004 di Cirebon.';
+        submitPklContentForm({ preventDefault(){} });
+        renderPklContentTab('penutup');
+        document.querySelector('#pkl-content-fields textarea[data-path="saranSekolah"]').value = 'Tambah jam praktik.';
+        submitPklContentForm({ preventDefault(){} });
+    })()`);
+    const rep2 = ev('buildPklReportHtml()');
+    assert(rep2.includes('Berdiri sejak 2004 di Cirebon.'), 'isi sekilas instansi tidak masuk laporan');
+    assert(rep2.includes('Tambah jam praktik.'), 'saran untuk sekolah tidak masuk laporan');
+    assert(ev('store.pkl.template.sekilas.sejarah') === 'Berdiri sejak 2004 di Cirebon.', 'isi tidak tersimpan di store');
+
+    // 3. jam kerja mingguan bisa diatur dan muncul di laporan
+    ev('openPklJamKerjaSheet()');
+    ev(`(function(){
+        document.querySelector('#pkl-jamkerja-fields input[data-hari="Senin"][data-jam="masuk"]').value = '08:00';
+        document.querySelector('#pkl-jamkerja-fields input[data-hari="Senin"][data-jam="pulang"]').value = '17:00';
+        savePklJamKerja();
+    })()`);
+    assert(ev('store.pkl.jamKerja.Senin.masuk') === '08:00', 'jam kerja tidak tersimpan');
+    assert(ev('buildPklReportHtml()').includes('08:00'), 'jam kerja tidak dipakai di laporan');
+
+    // 4. logo sekolah ikut tersimpan (data URL) dan tampil di sampul
+    ev("pklTemplate().logoData = 'data:image/png;base64,iVBORw0KGgo='; saveStore();");
+    assert(ev('buildPklReportHtml()').includes('<img src="data:image/png;base64'), 'logo tidak tampil di sampul');
+    ev('removePklLogo()');
+    assert(ev('pklTemplate().logoData') === null, 'logo tidak bisa dihapus');
+
+    // 5. kembali ke bawaan
+    win.confirm = () => true;
+    ev('resetPklTemplate()');
+    assert(ev('pklTemplate().tahunAjaran') === '2024/2025', 'reset template gagal');
+    assert(ev('pklTemplate().sections.length') === 14, 'urutan/bagian bawaan tidak pulih');
+    win.closePklReportPreview();
+    return '14 halaman default, 3 bagian dimatikan, isi & font diubah, logo + jam kerja tersimpan';
   });
 
   await check('Catatan: tambah, cari, sematkan, ubah, dan hapus', () => {

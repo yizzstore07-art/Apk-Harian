@@ -295,10 +295,10 @@ def patch_signing() -> None:
         x = x.replace("        release {\n",
                       "        release {\n            signingConfig signingConfigs.syarif\n", 1)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 3", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.2"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 4", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.3"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + versionCode 3 / versionName 1.2")
+    print("  app/build.gradle: signing tetap + versionCode 4 / versionName 1.3")
 
 
 def main() -> int:
