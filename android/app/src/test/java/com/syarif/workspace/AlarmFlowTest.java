@@ -284,6 +284,8 @@ public class AlarmFlowTest {
         long before = System.currentTimeMillis();
         seedAlarmFromStore(before + 30_000L, "Rekap kas", "standard");
         assertEquals(1, shadowAlarm.getScheduledAlarms().size());
+        // Sistem mencabut alarm begitu berbunyi; shadow AlarmManager tidak melakukannya otomatis.
+        shadowAlarm.getScheduledAlarms().clear();
 
         Intent ring = new Intent(context, AlarmReceiver.class)
                 .putExtra(AlarmScheduler.EXTRA_ID, 7001)

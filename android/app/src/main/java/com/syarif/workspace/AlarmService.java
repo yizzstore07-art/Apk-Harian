@@ -110,7 +110,8 @@ public class AlarmService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
-            stopRinging(NotificationManager.IMPORTANCE_DEFAULT);
+            // Pengguna menekan "Matikan": suara berhenti dan notifikasi alarm dihapus.
+            stopRinging(-1);
             return START_NOT_STICKY;
         }
         if (ACTION_SNOOZE.equals(action)) {

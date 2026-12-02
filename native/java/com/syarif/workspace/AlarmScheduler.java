@@ -114,7 +114,9 @@ final class AlarmScheduler {
      */
     static synchronized int replaceAll(Context c, JSONArray schedules) {
         if (schedules == null) return -1;
-        cancelAll(c);
+        // Hanya jadwal dari HTML yang dibatalkan; alarm "Tunda 5 menit" yang sedang berjalan
+        // tetap dipertahankan supaya tidak hilang saat pengguna mengedit data lain.
+        cancelSynced(c);
         JSONArray future = new JSONArray();
         long now = System.currentTimeMillis();
         for (int i = 0; i < schedules.length(); i++) {
@@ -142,19 +144,26 @@ final class AlarmScheduler {
         return SOUND_ADZAN.equalsIgnoreCase(sound) ? SOUND_ADZAN : SOUND_STANDARD;
     }
 
-    /** Membatalkan semua jadwal milik aplikasi (alarm tersinkron maupun alarm tunda). */
-    static synchronized void cancelAll(Context c) {
-        Set<String> registered = registeredIds(c);
-        for (String s : registered) {
+    /** Membatalkan semua alarm hasil sinkronisasi HTML. */
+    static synchronized void cancelSynced(Context c) {
+        for (String s : registeredIds(c)) {
             try {
                 cancelId(c, Integer.parseInt(s));
             } catch (NumberFormatException ignored) {
             }
         }
-        SharedPreferences.Editor e = prefs(c).edit();
-        e.putStringSet(K_REGISTERED, new HashSet<String>());
-        e.putString(K_SNOOZE, "[]");
-        e.apply();
+        prefs(c).edit().putStringSet(K_REGISTERED, new HashSet<String>()).apply();
+    }
+
+    /** Membatalkan seluruh jadwal milik aplikasi (alarm tersinkron maupun alarm tunda). */
+    static synchronized void cancelAll(Context c) {
+        cancelSynced(c);
+        JSONArray snoozed = readArray(c, K_SNOOZE);
+        for (int i = 0; i < snoozed.length(); i++) {
+            JSONObject o = snoozed.optJSONObject(i);
+            if (o != null) cancelId(c, o.optInt(EXTRA_ID, -1));
+        }
+        prefs(c).edit().putString(K_SNOOZE, "[]").apply();
     }
 
     private static void cancelId(Context c, int id) {
@@ -196,7 +205,7 @@ final class AlarmScheduler {
             JSONObject o = all.optJSONObject(i);
             if (o == null) continue;
             long at = o.optLong(EXTRA_AT, 0L);
-            if (at <= now) continue;
+            if (at <= now) continue; // jadwal yang sudah lewat dibuang
             boolean isSnooze = o.optBoolean("snooze", false);
             if (isSnooze) stillSnoozed.put(o);
             scheduleOne(c,
@@ -204,7 +213,8 @@ final class AlarmScheduler {
                     o.optString(EXTRA_TITLE, "Pengingat"),
                     o.optString(EXTRA_BODY, ""),
                     at,
-                    normalizeSound(o.optString(EXTRA_SOUND, SOUND_STANDARD)));
+                    normalizeSound(o.optString(EXTRA_SOUND, SOUND_STANDARD)),
+                    !isSnooze);
             scheduled++;
         }
         prefs(c).edit().putString(K_SNOOZE, stillSnoozed.toString()).apply();
@@ -221,10 +231,15 @@ final class AlarmScheduler {
 
     /** Memasang satu alarm memakai setExactAndAllowWhileIdle (fallback bila izin exact belum ada). */
     static void scheduleOne(Context c, int id, String title, String body, long at, String sound) {
+        scheduleOne(c, id, title, body, at, sound, true);
+    }
+
+    private static void scheduleOne(Context c, int id, String title, String body, long at,
+                                    String sound, boolean trackAsSynced) {
         AlarmManager m = am(c);
         if (m == null) return;
         PendingIntent pi = pendingFor(c, id, title, body, at, normalizeSound(sound), false);
-        markRegistered(c, id);
+        if (trackAsSynced) markRegistered(c, id);
         try {
             if (canScheduleExact(c)) {
                 m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
