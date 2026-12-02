@@ -187,7 +187,7 @@ public class AndroidBridge {
     @JavascriptInterface
     public String exportPdf(String html, String fileName) {
         try {
-            final String name = sanitizeFileName(fileName);
+            final String name = safeFileName(fileName);
             final String doc = html == null ? "<html><body></body></html>" : html;
             activity.runOnUiThread(() -> {
                 try {
@@ -261,10 +261,10 @@ public class AndroidBridge {
      */
     @JavascriptInterface
     public String saveDataFile(String json, String fileName) {
+        String name = safeFileName(fileName);
+        if (!name.toLowerCase().endsWith(".json")) name += ".json";
+        byte[] bytes = (json == null ? "{}" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try {
-            String name = sanitizeFileName(fileName);
-            if (!name.toLowerCase().endsWith(".json")) name += ".json";
-            byte[] bytes = (json == null ? "{}" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             if (Build.VERSION.SDK_INT >= 29) {
                 android.content.ContentValues cv = new android.content.ContentValues();
                 cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -273,24 +273,52 @@ public class AndroidBridge {
                         android.os.Environment.DIRECTORY_DOWNLOADS);
                 android.net.Uri uri = activity.getContentResolver()
                         .insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri == null) return "ERROR";
-                java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri);
-                if (out == null) return "ERROR";
-                out.write(bytes);
-                out.close();
+                if (uri != null) {
+                    java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri);
+                    if (out != null) {
+                        out.write(bytes);
+                        out.close();
+                        return name;
+                    }
+                }
             } else {
                 java.io.File dir = android.os.Environment
                         .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
-                if (!dir.exists()) dir.mkdirs();
-                java.io.File f = new java.io.File(dir, name);
-                java.io.FileOutputStream out = new java.io.FileOutputStream(f);
-                out.write(bytes);
-                out.close();
+                writeFile(dir.getAbsolutePath(), name, bytes);
+                return name;
             }
+        } catch (Exception ignored) {
+            // jatuh ke penyimpanan aplikasi di bawah
+        }
+        // Cadangan: folder Unduhan milik app (tidak butuh izin, tetap terlihat di Files).
+        try {
+            java.io.File dir = activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+            String path = dir != null ? dir.getAbsolutePath()
+                    : new java.io.File(activity.getFilesDir(), "cadangan").getAbsolutePath();
+            writeFile(path, name, bytes);
             return name;
         } catch (Exception e) {
             return "ERROR";
         }
+    }
+
+    /** Tulis berkas (membuat folder bila perlu). */
+    static java.io.File writeFile(String dirPath, String name, byte[] bytes) throws java.io.IOException {
+        if (dirPath == null || dirPath.trim().isEmpty()) {
+            throw new java.io.IOException("folder tidak tersedia");
+        }
+        java.io.File dir = new java.io.File(dirPath);
+        if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
+            throw new java.io.IOException("folder tidak bisa dibuat: " + dirPath);
+        }
+        java.io.File target = new java.io.File(dir, name);
+        java.io.FileOutputStream out = new java.io.FileOutputStream(target);
+        try {
+            out.write(bytes);
+        } finally {
+            out.close();
+        }
+        return target;
     }
 
     /** Pilih berkas cadangan .json dari penyimpanan HP. Hasil dikirim ke HTML lewat callback. */
@@ -335,7 +363,7 @@ public class AndroidBridge {
     }
 
     /** Nama berkas aman: tanpa karakter terlarang / path. */
-    private static String sanitizeFileName(String raw) {
+    static String safeFileName(String raw) {
         String base = raw == null ? "" : raw.trim();
         if (base.isEmpty()) base = "Laporan";
         base = base.replaceAll("[\\\\/:*?\"<>|]", "-").replaceAll("\\s+", "-");
