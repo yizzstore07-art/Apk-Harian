@@ -17,7 +17,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | Capacitor | 6.2.4 (Android) |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/SyarifWorkspace-debug.apk` (6,3 MB) |
-| SHA-256 APK | `ed55a203b5d523f29d11e58abe056b8eec8f51859b55208594ac29cde5f24bbe` |
+| SHA-256 APK | `564e7e9ef2cd1ed574fe41b5b64a8b1acd6156d29ebc8ca9461480e9f8d2315f` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
 
 ## Isi repositori
