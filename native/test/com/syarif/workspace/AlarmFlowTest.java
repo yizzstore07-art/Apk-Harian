@@ -50,6 +50,10 @@ public class AlarmFlowTest {
     @Before
     public void setUp() {
         context = ApplicationProvider.getApplicationContext();
+        // Android 12+ butuh izin "Alarm & pengingat"; di perangkat nyata pengguna memberikannya
+        // lewat tombol izin di app. Di sini disimulasikan sudah diberikan.
+        Shadows.shadowOf((AlarmManager) context.getSystemService(Context.ALARM_SERVICE))
+                .setCanScheduleExactAlarms(true);
         shadowAlarm = Shadows.shadowOf((AlarmManager) context.getSystemService(Context.ALARM_SERVICE));
         shadowAlarm.getScheduledAlarms().clear();
         AlarmScheduler.cancelAll(context);
@@ -83,6 +87,20 @@ public class AlarmFlowTest {
             throw new RuntimeException(e);
         }
         return arr.toString();
+    }
+
+    /** Menempatkan satu alarm PendingIntent milik jadwal tersimpan ke shadow AlarmManager. */
+    private void seedAlarmFromStore(long triggerAt, String title, String sound) {
+        int id = 4242;
+        Intent i = new Intent(context, AlarmReceiver.class)
+                .putExtra(AlarmScheduler.EXTRA_ID, id)
+                .putExtra(AlarmScheduler.EXTRA_TITLE, title)
+                .putExtra(AlarmScheduler.EXTRA_BODY, "uji")
+                .putExtra(AlarmScheduler.EXTRA_SOUND, sound);
+        PendingIntent pi = PendingIntent.getBroadcast(context, id, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        ((AlarmManager) context.getSystemService(Context.ALARM_SERVICE))
+                .setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
     }
 
     private ShadowApplication shadowApp() {
@@ -264,8 +282,8 @@ public class AlarmFlowTest {
     public void aksiTunda5Menit_memasangAlarmBaruLimaMenitKemudian() {
         prepareMediaPlayer();
         long before = System.currentTimeMillis();
-        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, before + 30_000L})));
-        shadowAlarm.getScheduledAlarms().clear();
+        seedAlarmFromStore(before + 30_000L, "Rekap kas", "standard");
+        assertEquals(1, shadowAlarm.getScheduledAlarms().size());
 
         Intent ring = new Intent(context, AlarmReceiver.class)
                 .putExtra(AlarmScheduler.EXTRA_ID, 7001)
@@ -294,26 +312,27 @@ public class AlarmFlowTest {
     public void aksiTunda_tidakHilangSaatHtmlSinkronisasiLagi() {
         prepareMediaPlayer();
         long now = System.currentTimeMillis();
-        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, now + 60_000L})));
+        AlarmScheduler.replaceAll(context, new JSONArray()); // belum ada jadwal tersinkron
         AlarmScheduler.snooze(context, 1, "Rekap kas", "", "standard", 5 * 60_000L);
         assertEquals(1, AlarmScheduler.scheduledCount(context));
 
-        // HTML mengirim jadwal baru (mis. habis edit kegiatan) -> alarm tunda tetap ada.
+        // HTML mengirim jadwal baru (mis. habis edit kegiatan) -> alarm tunda TIDAK hilang.
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{2, now + 120_000L})));
         assertEquals(2, AlarmScheduler.scheduledCount(context));
         assertEquals(2, shadowAlarm.getScheduledAlarms().size());
 
-        // Sinkronisasi berikutnya setelah alarm tunda lewat -> alarm tunda dibersihkan.
+        // Alarm tunda yang waktunya sudah lewat dibersihkan saat sinkronisasi berikutnya.
         AlarmScheduler.snooze(context, 2, "Lain", "", "standard", 1L);
+        Thread.sleep(60);
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{3, now + 180_000L})));
-        assertTrue(AlarmScheduler.scheduledCount(context) <= 2);
+        assertEquals(1, AlarmScheduler.scheduledCount(context));
     }
 
     @Test
     public void aksiMatikan_menghentikanSuaraDanMenghapusNotifikasi() {
         prepareMediaPlayer();
         long at = System.currentTimeMillis() + 30_000L;
-        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, at})));
+        seedAlarmFromStore(at, "Rekap kas", "standard");
 
         Intent ring = new Intent(context, AlarmReceiver.class)
                 .putExtra(AlarmScheduler.EXTRA_ID, 7100)
