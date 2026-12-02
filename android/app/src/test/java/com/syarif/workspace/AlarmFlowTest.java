@@ -89,9 +89,9 @@ public class AlarmFlowTest {
         return arr.toString();
     }
 
-    /** Jumlah alarm di AlarmManager yang waktunya masih > 3 menit dari sekarang (alarm tunda/jadwal). */
+    /** Jumlah alarm di AlarmManager yang waktunya masih > 1 menit dari sekarang. */
     private int futureAlarmCount() {
-        long threshold = System.currentTimeMillis() + 3 * 60_000L;
+        long threshold = System.currentTimeMillis() + 60_000L;
         int n = 0;
         for (ShadowAlarmManager.ScheduledAlarm a : shadowAlarm.getScheduledAlarms()) {
             if (a.triggerAtTime > threshold) n++;
