@@ -24,8 +24,8 @@ notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `46985650801`, commit `4798be4` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/SyarifWorkspace-debug.apk`, 8,9 MB, SHA-256 `b4077e57...37bf50`):
+Workflow `Build APK` (GitHub Actions) run `46986190786`, commit `e458427` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/SyarifWorkspace-debug.apk`, 8,9 MB, SHA-256 `62c5460f...59947d`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 207 KB HTML, 25 KB CSS (tailwind lokal) + res/raw/adzan.mp3 & alarm.mp3
