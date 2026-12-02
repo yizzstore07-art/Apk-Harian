@@ -8,7 +8,10 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 3. **Fitur daring dihapus** (versi offline): Asisten AI Gemini + API key, jadwal sholat daring
    (`api.aladhan.com`, `nominatim`), streaming adzan (islamcan / qurancentral), dan deteksi lokasi GPS.
    Jadwal sholat tetap ada dari data kota bawaan + perhitungan astronomi lokal (Kemenag RI),
-   dan suara adzan tetap ada dari `adzan.mp3` / nada offline di dalam app.
+   dan suara adzan tetap ada dari `adzan.mp3` di dalam app.
+4. **Fitur baru (versi ini):** laporan PKL (jurnal harian + identitas + rekap) dengan **ekspor PDF**
+   satu tombol, **foto profil** (dikompres lalu disimpan offline), dan **catatan** (cari, tag, sematkan).
+   Suara pengingat sholat memakai **azan asli** (`res/raw/adzan.mp3`).
 
 | Item | Nilai |
 |---|---|
@@ -26,11 +29,11 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           19 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
+scripts/test-web.js           23 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
 native/java/...               kode native Java (alarm, service, bridge, boot receiver)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/raw/alarm.mp3      nada alarm kegiatan (9 detik, diputar berulang)
-native/test/...               14 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot
+native/test/...               17 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot, PDF
 .github/workflows/build-apk.yml  build APK + jalankan semua tes
 TESTING.md                    cara uji + hasil apa adanya (termasuk yang belum bisa diuji di sini)
 PERMISSIONS.md                petunjuk izin yang wajib diberikan setelah instal
@@ -76,14 +79,45 @@ cd android && ./gradlew :app:testDebugUnitTest assembleDebug
 
 Dua notification channel: **Alarm Kegiatan** (`kegiatan_channel_v1`) dan **Alarm Adzan** (`adzan_channel_v1`).
 
+## Fitur laporan PKL, foto profil, dan catatan
+
+- **Laporan PKL** (tab **PKL**): isi identitas (nama, NIS, kelas, sekolah, instansi, alamat, periode,
+  pembimbing, guru, kesimpulan) lewat tombol **Identitas**, lalu catat kegiatan harian
+  (**+ Jurnal**: tanggal, divisi, jam mulai/selesai, kegiatan, hasil). Rekap jurnal, hari aktif, dan
+  total jam dihitung otomatis.
+- **Ekspor PDF**: tombol **Simpan PDF** memanggil `window.Android.exportPdf(html, nama)`
+  (`AndroidBridge` → `PrintManager` dengan kertas A4). Di dialog cetak Android pilih
+  **Simpan sebagai PDF**; berkas tersimpan di folder Unduhan dengan nama
+  `Laporan-PKL-<nama>-<tanggal>.pdf`. Tanpa internet dan tanpa aplikasi tambahan.
+  Pratinjau laporan bisa dibuka lebih dulu (**Pratinjau Laporan**), termasuk tombol **Cetak**.
+- **Foto profil**: ketuk avatar di kartu profil (ikon kamera) atau **Ganti Foto**. Gambar dikecilkan
+  ke 320×320 JPEG (±30 KB) lalu disimpan di `store.profile.photo` sehingga tetap ada setelah app ditutup.
+  **Hapus Foto** mengembalikan avatar inisial.
+- **Catatan** (tab **Catatan**): judul, isi, tag (umum/PKL/usaha/pribadi), dan sematkan (pin).
+  Ada pencarian langsung; catatan yang disematkan tampil paling atas.
+- Semua data baru ikut di key `localStorage['syarif_workspace_v2']`, jadi tetap ada setelah app
+  ditutup dan ikut tersimpan pada cadangan JSON.
+
+## Suara pengingat sholat = azan
+
+- Jadwal sholat dikirim ke native dengan `soundType: 'adzan'`; `AlarmService` memutar
+  `android.resource://com.syarif.workspace/res/raw/adzan.mp3` sekali sampai selesai
+  (maksimal 5 menit) pada channel **Alarm Adzan**, dengan getaran dan notifikasi layar penuh.
+- Pengingat persiapan sebelum sholat (`prayerPreMinutes`) memakai nada alarm biasa (`res/raw/alarm.mp3`),
+  sehingga azan hanya berbunyi tepat waktu sholat.
+- Di WebView/browser (tombol **Tes Adzan**), `adzan.mp3` yang sama diputar lewat Web Audio
+  (`fetch('res/raw/adzan.mp3')` → berkas lokal, bukan jaringan); melodi offline hanya dipakai
+  sebagai cadangan bila berkas gagal dimuat.
+
 ## Data & penyimpanan
 
 - Semua data (keuangan, tabungan, agenda, pengaturan) tetap di `localStorage` key
   `syarif_workspace_v2` di dalam WebView app — sama seperti HTML asli, dan tidak dihapus saat app ditutup.
 - Tidak ada API key atau kredensial apa pun di dalam app. Kunci lama di
   `localStorage['amanahku_gemini_key_v1']` otomatis dihapus saat app dibuka.
-- Tidak ada permintaan jaringan sama sekali (0 URL, 0 `fetch()`), jadi seluruh fitur berjalan
-  dengan internet mati / mode pesawat.
+- Tidak ada permintaan jaringan sama sekali (0 URL jaringan; satu-satunya `fetch()` membaca berkas
+  suara lokal `res/raw/adzan.mp3`), jadi seluruh fitur berjalan dengan internet mati / mode pesawat.
+- Data baru: `store.pkl` (identitas + jurnal), `store.notes` (catatan), `store.profile.photo` (foto profil).
 
 ## Izin wajib setelah instal
 

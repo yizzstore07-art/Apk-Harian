@@ -5,12 +5,19 @@ import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -161,6 +168,76 @@ public class AndroidBridge {
             } catch (Exception ignored) {
             }
         });
+    }
+
+    /**
+     * Ekspor laporan (PKL) menjadi PDF lewat dialog cetak Android: pengguna memilih
+     * "Simpan sebagai PDF" lalu berkas tersimpan di folder Unduhan.
+     *
+     * <p>Dokumen cetak dirender di WebView tersembunyi (lepas dari tampilan app) lalu
+     * diserahkan ke PrintManager, sehingga hasilnya rapi A4 dan sepenuhnya offline.
+     *
+     * @param html     dokumen HTML lengkap (sudah termasuk CSS)
+     * @param fileName nama berkas tanpa ekstensi
+     * @return nama berkas bila dialog dibuka, atau "ERROR"
+     */
+    @JavascriptInterface
+    public String exportPdf(String html, String fileName) {
+        try {
+            final String name = sanitizeFileName(fileName);
+            final String doc = html == null ? "<html><body></body></html>" : html;
+            activity.runOnUiThread(() -> {
+                try {
+                    final WebView printer = new WebView(activity);
+                    printer.getSettings().setJavaScriptEnabled(false);
+                    printer.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            try {
+                                PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+                                if (pm == null) return;
+                                String jobName = name + ".pdf";
+                                PrintDocumentAdapter adapter = Build.VERSION.SDK_INT >= 21
+                                        ? view.createPrintDocumentAdapter(jobName)
+                                        : view.createPrintDocumentAdapter();
+                                PrintAttributes attrs = new PrintAttributes.Builder()
+                                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                                        .build();
+                                pm.print(jobName, adapter, attrs);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    });
+                    printer.loadDataWithBaseURL(null, doc, "text/html", "UTF-8", null);
+                } catch (Exception ignored) {
+                }
+            });
+            return name;
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /** Salin teks (dipakai tombol "Salin" / bagikan cepat tanpa internet). */
+    @JavascriptInterface
+    public void copyText(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            cm.setPrimaryClip(ClipData.newPlainText("AmanahKu", text == null ? "" : text));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Nama berkas aman: tanpa karakter terlarang / path. */
+    private static String sanitizeFileName(String raw) {
+        String base = raw == null ? "" : raw.trim();
+        if (base.isEmpty()) base = "Laporan";
+        base = base.replaceAll("[\\\\/:*?\"<>|]", "-").replaceAll("\\s+", "-");
+        if (base.length() > 80) base = base.substring(0, 80);
+        return base;
     }
 
     /** Status izin + alarm berikutnya, dipakai label di menu Pengaturan. */

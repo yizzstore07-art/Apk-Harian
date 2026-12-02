@@ -81,6 +81,31 @@
             transition: transform 0.1s ease;
         }
 
+        /* ===== LAPORAN PKL: pratinjau & cetak PDF ===== */
+        .pkl-report {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #111827;
+            background: #ffffff;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+        .pkl-report h1 { font-size: 17px; margin: 0 0 2px; font-weight: 800; }
+        .pkl-report h2 { font-size: 12px; margin: 14px 0 6px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+        .pkl-report table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+        .pkl-report th, .pkl-report td { border: 1px solid #d4d4d8; padding: 4px 6px; text-align: left; vertical-align: top; }
+        .pkl-report th { background: #f4f4f5; font-weight: 700; }
+        .pkl-report .meta td { border: none; padding: 1px 0; }
+        .pkl-report .meta td:first-child { width: 120px; color: #52525b; }
+        .pkl-report .sign { margin-top: 22px; width: 100%; }
+        .pkl-report .sign td { border: none; text-align: center; padding-top: 4px; }
+        @media print {
+            body * { visibility: hidden; }
+            #pkl-report-sheet, #pkl-report-sheet * { visibility: visible; }
+            #pkl-report-sheet { position: absolute; inset: 0; overflow: visible; background: #fff; }
+            .no-print { display: none !important; }
+            @page { size: A4; margin: 14mm; }
+        }
+
         /* Safe Area Padding untuk Android/iOS */
         .pb-safe {
             padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 76px);
@@ -92,10 +117,31 @@
 </head>
 <body class="selection:bg-zinc-900 selection:text-white">
 
+    <!-- Style dokumen laporan yang dikirim ke pencetak / PrintManager (dokumen cetak mandiri).
+         Diletakkan di body agar tidak ikut memengaruhi tampilan aplikasi. -->
+    <style id="pkl-print-style" media="print">
+        @page { size: A4; margin: 14mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 0; background: #ffffff; color: #111827;
+               font-family: 'Plus Jakarta Sans', Roboto, Helvetica, Arial, sans-serif; }
+        .pkl-report { font-size: 11px; line-height: 1.5; color: #111827; }
+        .pkl-report h1 { font-size: 17px; margin: 0 0 2px; font-weight: 800; }
+        .pkl-report h2 { font-size: 12px; margin: 14px 0 6px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+        .pkl-report table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+        .pkl-report th, .pkl-report td { border: 1px solid #d4d4d8; padding: 4px 6px; text-align: left; vertical-align: top; }
+        .pkl-report th { background: #f4f4f5; font-weight: 700; }
+        .pkl-report .meta td { border: none; padding: 1px 0; }
+        .pkl-report .meta td:first-child { width: 150px; color: #52525b; }
+        .pkl-report .sign { margin-top: 22px; }
+        .pkl-report .sign td { border: none; text-align: center; padding-top: 4px; }
+        .pkl-report thead { display: table-header-group; }
+        .pkl-report tr { page-break-inside: avoid; }
+    </style>
+
     <!-- ================= TOP BAR MINIMALIS (STICKY FULL WIDTH) ================= -->
     <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 px-5 py-3.5 flex items-center justify-between">
         <div class="flex items-center gap-3 cursor-pointer tap-scale" onclick="switchTab('profil')">
-            <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-900 text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0">
+            <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-900 text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0 overflow-hidden">
                 MS
             </div>
             <div>
@@ -490,13 +536,108 @@
         </section>
 
         <!-- ==================== 5. TAB PROFIL SAYA ==================== -->
+        <!-- ==================== 5. TAB LAPORAN PKL ==================== -->
+        <section id="view-pkl" class="view-section hidden space-y-5">
+
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Laporan PKL</h2>
+                    <p class="text-xs text-zinc-500">Jurnal harian &amp; laporan akhir, siap ekspor PDF</p>
+                </div>
+                <button onclick="exportPklPdf()" class="inline-flex items-center gap-1.5 bg-zinc-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl hover:bg-zinc-800 transition tap-scale shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    PDF
+                </button>
+            </div>
+
+            <!-- Ringkasan -->
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                    <p class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wide">Jurnal</p>
+                    <p class="text-base font-extrabold text-zinc-900 tabular-nums mt-0.5" id="pkl-stat-jurnal">0</p>
+                </div>
+                <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                    <p class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wide">Jam Kerja</p>
+                    <p class="text-base font-extrabold text-zinc-900 tabular-nums mt-0.5" id="pkl-stat-jam">0</p>
+                </div>
+                <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                    <p class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wide">Hari Aktif</p>
+                    <p class="text-base font-extrabold text-zinc-900 tabular-nums mt-0.5" id="pkl-stat-hari">0</p>
+                </div>
+            </div>
+
+            <!-- Identitas & periode PKL -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-bold text-zinc-900">Identitas PKL</h3>
+                    <button onclick="openPklInfoSheet()" class="text-[11px] font-bold text-zinc-600 hover:text-zinc-900">Ubah</button>
+                </div>
+                <div class="space-y-1 text-xs text-zinc-600">
+                    <p><span class="font-semibold text-zinc-900" id="pkl-info-nama">-</span> · <span id="pkl-info-nis">-</span></p>
+                    <p id="pkl-info-tempat">Instansi: -</p>
+                    <p id="pkl-info-periode">Periode: -</p>
+                    <p id="pkl-info-pembimbing">Pembimbing: -</p>
+                </div>
+            </div>
+
+            <!-- Jurnal harian -->
+            <div class="flex items-center justify-between pt-1">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Jurnal Harian</h3>
+                <button onclick="openPklEntrySheet()" class="inline-flex items-center gap-1 bg-zinc-900 text-white text-[11px] font-semibold px-3 py-2 rounded-xl hover:bg-zinc-800 transition tap-scale">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Jurnal
+                </button>
+            </div>
+            <div id="pkl-entry-list" class="space-y-2.5">
+                <!-- Diisi via JS -->
+            </div>
+
+            <!-- Aksi laporan -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-2.5">
+                <h3 class="text-sm font-bold text-zinc-900">Ekspor Laporan</h3>
+                <p class="text-xs text-zinc-500">Pratinjau laporan lengkap, lalu simpan sebagai PDF (tanpa internet).</p>
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button onclick="openPklReportPreview()" class="py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">Pratinjau</button>
+                    <button onclick="exportPklPdf()" class="py-2.5 px-3 rounded-xl bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition tap-scale">Ekspor PDF</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 6. TAB CATATAN ==================== -->
+        <section id="view-catatan" class="view-section hidden space-y-5">
+
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Catatan</h2>
+                    <p class="text-xs text-zinc-500">Catatan bebas: ide, tugas, atau hal penting</p>
+                </div>
+                <button onclick="openNoteSheet()" class="inline-flex items-center gap-1.5 bg-zinc-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl hover:bg-zinc-800 transition tap-scale shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Catatan
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <input type="text" id="note-search" oninput="renderNotes()" placeholder="Cari catatan..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs text-zinc-900 focus:outline-none focus:border-zinc-900">
+            </div>
+
+            <div id="notes-list" class="space-y-2.5">
+                <!-- Diisi via JS -->
+            </div>
+        </section>
+
         <section id="view-profil" class="view-section hidden space-y-5">
             
             <!-- Kartu Identitas -->
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 flex items-center gap-4">
-                <div id="profile-badge" class="w-14 h-14 rounded-full bg-zinc-900 text-white flex items-center justify-center text-lg font-extrabold tracking-wider shrink-0">
-                    MS
-                </div>
+                <button type="button" onclick="pickProfilePhoto()" title="Ganti foto profil" class="relative shrink-0 group">
+                    <div id="profile-badge" class="w-14 h-14 rounded-full bg-zinc-900 text-white flex items-center justify-center text-lg font-extrabold tracking-wider overflow-hidden">
+                        MS
+                    </div>
+                    <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white border border-zinc-200 flex items-center justify-center shadow-2xs">
+                        <svg class="w-3 h-3 text-zinc-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    </span>
+                </button>
                 <div class="min-w-0 flex-1">
                     <h2 class="text-base font-extrabold text-zinc-900 truncate" id="profile-name-display">Muhammad Syarif</h2>
                     <p class="text-xs text-zinc-500 mt-0.5 line-clamp-2" id="profile-bio-display">Mengelola usaha, catatan harian, dan ibadah dengan teratur.</p>
@@ -506,6 +647,9 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Foto profil -->
+            <input type="file" id="profile-photo-input" accept="image/*" class="hidden" onchange="handleProfilePhoto(event)">
 
             <!-- Form Edit Profil -->
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-4">
@@ -534,6 +678,10 @@
                     <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3 rounded-xl text-sm transition tap-scale">
                         Simpan Profil
                     </button>
+                    <div class="grid grid-cols-2 gap-2.5" id="profile-photo-actions">
+                        <button type="button" onclick="pickProfilePhoto()" class="py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">Ganti Foto</button>
+                        <button type="button" onclick="removeProfilePhoto()" class="py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">Hapus Foto</button>
+                    </div>
                 </form>
             </div>
 
@@ -562,27 +710,37 @@
 
     <!-- ================= BOTTOM NAVIGATION BAR (FIXED FULL WIDTH) ================= -->
     <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-2 pt-2 nav-safe flex justify-around items-center">
-        <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-900 transition tap-scale">
+        <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-900 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="text-[10px] font-bold">Beranda</span>
         </button>
 
-        <button onclick="switchTab('keuangan')" id="tab-btn-keuangan" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('keuangan')" id="tab-btn-keuangan" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             <span class="text-[10px] font-medium">Keuangan</span>
         </button>
 
-        <button onclick="switchTab('sholat')" id="tab-btn-sholat" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('sholat')" id="tab-btn-sholat" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             <span class="text-[10px] font-medium">Sholat</span>
         </button>
 
-        <button onclick="switchTab('agenda')" id="tab-btn-agenda" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('agenda')" id="tab-btn-agenda" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             <span class="text-[10px] font-medium">Agenda</span>
         </button>
 
-        <button onclick="switchTab('profil')" id="tab-btn-profil" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('pkl')" id="tab-btn-pkl" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="text-[10px] font-medium">PKL</span>
+        </button>
+
+        <button onclick="switchTab('catatan')" id="tab-btn-catatan" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/></svg>
+            <span class="text-[10px] font-medium">Catatan</span>
+        </button>
+
+        <button onclick="switchTab('profil')" id="tab-btn-profil" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span class="text-[10px] font-medium">Profil</span>
         </button>
@@ -906,6 +1064,181 @@
         </div>
     </div>
 
+    <!-- ================= BOTTOM SHEET: JURNAL PKL ================= -->
+    <div id="sheet-pkl-entry" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900" id="sheet-pkl-entry-title">Jurnal PKL</h3>
+                <button onclick="closePklEntrySheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form onsubmit="submitPklEntryForm(event)" class="space-y-3.5">
+                <input type="hidden" id="pkl-entry-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Tanggal</label>
+                        <input type="date" id="pkl-entry-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Divisi / Bagian</label>
+                        <input type="text" id="pkl-entry-divisi" placeholder="Contoh: Operasional" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Jam Mulai</label>
+                        <input type="time" id="pkl-entry-start" value="08:00" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Jam Selesai</label>
+                        <input type="time" id="pkl-entry-end" value="16:00" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Kegiatan / Pekerjaan</label>
+                    <textarea id="pkl-entry-activity" rows="3" required placeholder="Contoh: Input data stok masuk, cek fisik barang, rekap surat jalan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Hasil / Kendala</label>
+                    <textarea id="pkl-entry-result" rows="2" placeholder="Hasil pekerjaan, kendala, atau solusi" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                </div>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Jurnal</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: IDENTITAS PKL ================= -->
+    <div id="sheet-pkl-info" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900">Identitas &amp; Periode PKL</h3>
+                <button onclick="closePklInfoSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form onsubmit="submitPklInfoForm(event)" class="space-y-3.5">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Siswa</label>
+                        <input type="text" id="pkl-nama" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">NIS / NISN</label>
+                        <input type="text" id="pkl-nis" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Kelas / Jurusan</label>
+                    <input type="text" id="pkl-kelas" placeholder="Contoh: XII RPL 1" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Sekolah</label>
+                    <input type="text" id="pkl-sekolah" placeholder="Contoh: SMK Negeri 1 Cirebon" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Instansi / Tempat PKL</label>
+                    <input type="text" id="pkl-tempat" placeholder="Contoh: CV Syarif Jaya" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Alamat Instansi</label>
+                    <input type="text" id="pkl-alamat" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Mulai PKL</label>
+                        <input type="date" id="pkl-mulai" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Selesai PKL</label>
+                        <input type="date" id="pkl-selesai" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Pembimbing Instansi</label>
+                        <input type="text" id="pkl-pembimbing" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Guru Pembimbing</label>
+                        <input type="text" id="pkl-guru" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Kesimpulan / Catatan Akhir</label>
+                    <textarea id="pkl-kesimpulan" rows="2" placeholder="Ringkasan hasil PKL (opsional)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                </div>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Identitas</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= FULL SCREEN: PRATINJAU & CETAK LAPORAN PKL ================= -->
+    <div id="pkl-report-sheet" class="fixed inset-0 z-50 bg-white hidden flex flex-col w-full h-[100dvh]">
+        <div class="no-print px-4 py-3 border-b border-zinc-200 flex items-center justify-between bg-white shrink-0">
+            <h3 class="text-sm font-extrabold text-zinc-900">Pratinjau Laporan PKL</h3>
+            <div class="flex items-center gap-2">
+                <button onclick="exportPklPdf()" class="px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold tap-scale">Simpan PDF</button>
+                <button onclick="closePklReportPreview()" class="p-2 rounded-xl bg-zinc-100 text-zinc-600 tap-scale">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+        <div class="flex-1 overflow-y-auto bg-zinc-100 p-3">
+            <div class="flex items-center gap-2 mb-3 no-print">
+                <button onclick="exportPklPdf()" class="flex-1 bg-zinc-900 text-white font-bold py-2.5 rounded-xl text-xs tap-scale">Simpan PDF</button>
+                <button onclick="printPklReport()" class="px-3 py-2.5 rounded-xl border border-zinc-300 text-xs font-bold text-zinc-800 bg-white tap-scale">Cetak</button>
+            </div>
+            <div id="pkl-report-body" class="pkl-report bg-white mx-auto max-w-[820px] p-6 rounded-xl shadow-sm">
+                <!-- Diisi via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: CATATAN ================= -->
+    <div id="sheet-note" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900" id="sheet-note-title">Catatan Baru</h3>
+                <button onclick="closeNoteSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <form onsubmit="submitNoteForm(event)" class="space-y-3.5">
+                <input type="hidden" id="note-id">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Judul</label>
+                    <input type="text" id="note-title" required placeholder="Contoh: Ide perbaikan stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Isi Catatan</label>
+                    <textarea id="note-body" rows="6" placeholder="Tulis catatan..." class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Kategori</label>
+                        <select id="note-tag" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="umum">Umum</option>
+                            <option value="pkl">PKL</option>
+                            <option value="usaha">Usaha</option>
+                            <option value="pribadi">Pribadi</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end pb-1">
+                        <label class="flex items-center gap-2 text-xs font-semibold text-zinc-700">
+                            <input type="checkbox" id="note-pin" class="w-4 h-4 accent-zinc-900 rounded">
+                            Sematkan di atas
+                        </label>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Simpan Catatan</button>
+            </form>
+        </div>
+    </div>
+
     <!-- ================= JAVASCRIPT LOGIC ================= -->
     <script>
         // --- 1. DATA JADWAL SHOLAT & KOORDINAT PER KOTA ---
@@ -947,7 +1280,8 @@
                 useGps: false,
                 gpsCoords: null,
                 gpsAreaName: "",
-                gpsPrayerCache: null
+                gpsPrayerCache: null,
+                photo: null
             },
             settings: {
                 prayerAlarm: true,
@@ -1012,8 +1346,41 @@
                     deadline: "2026-12-15",
                     note: "Ekspansi barang laris"
                 }
-            ]
+            ],
+            // Laporan PKL (jurnal harian + identitas)
+            pkl: {
+                nama: "Muhammad Syarif",
+                nis: "",
+                kelas: "",
+                sekolah: "",
+                tempat: "",
+                alamat: "",
+                mulai: "",
+                selesai: "",
+                pembimbing: "",
+                guru: "",
+                kesimpulan: "",
+                entries: []
+            },
+            // Catatan bebas
+            notes: []
         };
+
+        // Pastikan struktur baru selalu ada walau localStorage lama belum punya.
+        function ensureNewSections() {
+            if (!store.pkl || typeof store.pkl !== 'object') store.pkl = {};
+            const pklDefaults = {
+                nama: store.profile?.name || "Muhammad Syarif",
+                nis: "", kelas: "", sekolah: "", tempat: "", alamat: "",
+                mulai: "", selesai: "", pembimbing: "", guru: "", kesimpulan: "",
+                entries: []
+            };
+            store.pkl = { ...pklDefaults, ...store.pkl };
+            if (!Array.isArray(store.pkl.entries)) store.pkl.entries = [];
+            if (!Array.isArray(store.notes)) store.notes = [];
+            if (!store.profile) store.profile = {};
+            if (typeof store.profile.photo !== 'string') store.profile.photo = null;
+        }
 
         let finFilter = 'all';
         let finSubTab = 'transaksi';
@@ -1049,6 +1416,7 @@
                         gpsCoords: null,
                         gpsAreaName: "",
                         gpsPrayerCache: null,
+                        photo: parsed.profile && parsed.profile.photo ? parsed.profile.photo : null,
                         ...(parsed.profile || {})
                     };
                     store.settings = {
@@ -1078,9 +1446,11 @@
             } catch (err) {
                 console.error(err);
             }
+            ensureNewSections();
         }
 
         function saveStore() {
+            ensureNewSections();
             localStorage.setItem('syarif_workspace_v2', JSON.stringify(store));
             syncAllNativeAlarms(false);
             renderAll();
@@ -1470,12 +1840,17 @@
             document.getElementById('topbar-city').textContent = activeSched.label;
 
             const topAvatar = document.getElementById('topbar-avatar');
-            topAvatar.textContent = initials;
-            topAvatar.className = `w-9 h-9 rounded-full ${bgClass} text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0`;
-
             const profBadge = document.getElementById('profile-badge');
-            profBadge.textContent = initials;
-            profBadge.className = `w-14 h-14 rounded-full ${bgClass} text-white flex items-center justify-center text-lg font-extrabold tracking-wider shrink-0`;
+            const photo = store.profile.photo;
+            const photoEl = photo
+                ? `<img src="${photo}" alt="Foto profil" class="w-full h-full object-cover">`
+                : initials;
+            topAvatar.className = `w-9 h-9 rounded-full ${bgClass} text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0 overflow-hidden`;
+            topAvatar.innerHTML = photoEl;
+            profBadge.className = `w-14 h-14 rounded-full ${bgClass} text-white flex items-center justify-center text-lg font-extrabold tracking-wider overflow-hidden`;
+            profBadge.innerHTML = photoEl;
+            const removePhotoBtn = document.querySelector('#profile-photo-actions button:nth-child(2)');
+            if (removePhotoBtn) removePhotoBtn.style.display = photo ? '' : 'none';
 
             document.getElementById('profile-name-display').textContent = name;
             document.getElementById('profile-bio-display').textContent = bio || '-';
@@ -2523,15 +2898,88 @@
             } catch (e) {}
         }
 
-        // --- PEMUTAR ADZAN OFFLINE (tanpa streaming) ---
-        // Suara adzan asli diputar oleh native (res/raw/adzan.mp3) saat alarm berbunyi.
-        // Di JS (browser / tombol tes) dipakai melodi adzan offline.
+        // --- PEMUTAR ADZAN OFFLINE (file adzan.mp3, tanpa streaming) ---
+        // Di APK suara adzan diputar native (res/raw/adzan.mp3) lewat AlarmService.
+        // Di browser / tombol tes, adzan.mp3 yang sama diputar lewat Web Audio (offline).
+        // Bila berkas belum bisa dimuat, dipakai melodi adzan offline sebagai cadangan.
+        let adzanBuffer = null;
+        let adzanBufferPromise = null;
+        let adzanSource = null;
+
+        function loadAdzanBuffer() {
+            if (adzanBuffer || typeof fetch !== 'function') return Promise.resolve(adzanBuffer);
+            if (!adzanBufferPromise) {
+                adzanBufferPromise = fetch('res/raw/adzan.mp3')
+                    .then(r => {
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        return r.arrayBuffer();
+                    })
+                    .then(buf => new Promise((resolve, reject) => {
+                        // decodeAudioData butuh konteks; buat sekali saja.
+                        unlockAudioEngine();
+                        const ctx = sharedAudioCtx;
+                        if (!ctx) throw new Error('AudioContext tidak tersedia');
+                        const done = data => { adzanBuffer = data; resolve(data); };
+                        const fail = err => reject(err);
+                        try {
+                            const maybe = ctx.decodeAudioData(buf, done, fail);
+                            if (maybe && typeof maybe.then === 'function') maybe.then(done).catch(fail);
+                        } catch (e) { fail(e); }
+                    }))
+                    .catch(() => null);
+            }
+            return adzanBufferPromise;
+        }
+
         function playAdzanPrayerAudio() {
             if (!store.settings.soundEnabled) return;
             stopAlarmRinging();
+            if (adzanBuffer) {
+                playAdzanFile();
+                return;
+            }
+            // Putar cadangan dulu supaya tidak senyap, lalu coba berkas aslinya.
             playAdzanSynthSequence();
             if ((store.settings.alarmRepeat || 'loop') === 'loop') {
                 activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
+            }
+            loadAdzanBuffer().then(buf => {
+                if (!buf || !currentActiveAlarmPayload || currentActiveAlarmPayload.soundType !== 'adzan') return;
+                stopAlarmRinging();
+                playAdzanFile();
+            });
+        }
+
+        function playAdzanFile() {
+            try {
+                unlockAudioEngine();
+                const ctx = sharedAudioCtx;
+                if (!ctx || !adzanBuffer) return;
+                stopAdzanSource();
+                const src = ctx.createBufferSource();
+                const gain = ctx.createGain();
+                src.buffer = adzanBuffer;
+                gain.gain.value = 1;
+                src.connect(gain);
+                gain.connect(ctx.destination);
+                src.onended = () => {
+                    adzanSource = null;
+                    // Ulangi adzan sampai pengguna menekan Matikan (mode loop).
+                    if ((store.settings.alarmRepeat || 'loop') === 'loop' && currentActiveAlarmPayload && currentActiveAlarmPayload.soundType === 'adzan') {
+                        activeAlarmInterval = setInterval(playAdzanFile, Math.max(1000, adzanBuffer.duration * 1000));
+                    }
+                };
+                src.start(0);
+                adzanSource = src;
+            } catch (e) {
+                playAdzanSynthSequence();
+            }
+        }
+
+        function stopAdzanSource() {
+            if (adzanSource) {
+                try { adzanSource.onended = null; adzanSource.stop(0); } catch (e) {}
+                adzanSource = null;
             }
         }
 
@@ -2562,6 +3010,7 @@
         }
 
         function stopAlarmRinging() {
+            stopAdzanSource();
             if (activeAlarmInterval) {
                 clearInterval(activeAlarmInterval);
                 activeAlarmInterval = null;
@@ -2712,6 +3161,458 @@
             }
         }
 
+        // --- 11. FOTO PROFIL (disimpan sebagai data URL di localStorage) ---
+        function pickProfilePhoto() {
+            const input = document.getElementById('profile-photo-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        // Kecilkan gambar jadi maks 320px (persegi tengah) agar hemat memori & tetap tajam.
+        function compressProfilePhoto(file, maxSize = 320, quality = 0.82) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Gagal membaca file'));
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+                    img.onload = () => {
+                        const side = Math.min(img.width, img.height);
+                        const sx = (img.width - side) / 2;
+                        const sy = (img.height - side) / 2;
+                        const out = Math.min(maxSize, side);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = out;
+                        canvas.height = out;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.src = reader.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleProfilePhoto(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            if (!String(file.type || '').startsWith('image/')) {
+                notify('Pilih file gambar (JPG/PNG)');
+                return;
+            }
+            try {
+                store.profile.photo = await compressProfilePhoto(file);
+                saveStore();
+                notify('Foto profil diperbarui');
+            } catch (e) {
+                notify('Gagal memakai foto: ' + (e.message || 'tidak diketahui'));
+            }
+        }
+
+        function removeProfilePhoto() {
+            if (!store.profile.photo) return;
+            store.profile.photo = null;
+            saveStore();
+            notify('Foto profil dihapus');
+        }
+
+        // --- 12. LAPORAN PKL (jurnal harian + ekspor PDF) ---
+        const PKL_MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+        function formatTanggalIndo(dateStr) {
+            if (!dateStr) return '-';
+            const [y, m, d] = String(dateStr).split('-').map(Number);
+            if (!y || !m || !d) return dateStr;
+            return `${d} ${PKL_MONTHS[m - 1]} ${y}`;
+        }
+
+        function pklDurasi(start, end) {
+            if (!start || !end) return 0;
+            const [sh, sm] = String(start).split(':').map(Number);
+            const [eh, em] = String(end).split(':').map(Number);
+            let mins = (eh * 60 + em) - (sh * 60 + sm);
+            if (mins < 0) mins += 24 * 60; // shift lewat tengah malam
+            return Math.round((mins / 60) * 100) / 100;
+        }
+
+        function formatJam(num) {
+            return String(Math.round(num * 100) / 100).replace('.', ',');
+        }
+
+        function sortedPklEntries() {
+            return [...store.pkl.entries].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.start || '').localeCompare(b.start || ''));
+        }
+
+        function renderPkl() {
+            const list = sortedPklEntries();
+            const totalJam = list.reduce((acc, e) => acc + pklDurasi(e.start, e.end), 0);
+            const hariAktif = new Set(list.map(e => e.date).filter(Boolean)).size;
+
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+            setText('pkl-stat-jurnal', list.length);
+            setText('pkl-stat-jam', formatJam(totalJam));
+            setText('pkl-stat-hari', hariAktif);
+
+            const p = store.pkl;
+            setText('pkl-info-nama', p.nama || '-');
+            setText('pkl-info-nis', p.nis ? `NIS ${p.nis}` : 'NIS -');
+            setText('pkl-info-tempat', `Instansi: ${p.tempat || '-'}`);
+            const periode = (p.mulai || p.selesai)
+                ? `${formatTanggalIndo(p.mulai)} – ${formatTanggalIndo(p.selesai)}`
+                : '-';
+            setText('pkl-info-periode', `Periode: ${periode}`);
+            setText('pkl-info-pembimbing', `Pembimbing: ${p.pembimbing || '-'}`);
+
+            const container = document.getElementById('pkl-entry-list');
+            if (!container) return;
+            if (list.length === 0) {
+                container.innerHTML = `
+                <div class="bg-white border border-dashed border-zinc-300 rounded-2xl p-6 text-center">
+                    <p class="text-sm font-bold text-zinc-800">Belum ada jurnal</p>
+                    <p class="text-xs text-zinc-500 mt-1">Ketuk tombol <strong>+ Jurnal</strong> untuk mencatat kegiatan PKL hari ini.</p>
+                </div>`;
+                return;
+            }
+            container.innerHTML = list.slice().reverse().map(e => `
+                <div class="bg-white border border-zinc-200/90 rounded-xl p-3.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold text-zinc-500">${formatTanggalIndo(e.date)}${e.divisi ? ' · ' + e.divisi : ''}</p>
+                            <p class="text-sm font-bold text-zinc-900 mt-0.5 break-words">${escapeHtml(e.activity || '-')}</p>
+                        </div>
+                        <span class="text-[10px] font-bold bg-zinc-100 text-zinc-700 px-2 py-0.5 rounded-md shrink-0 tabular-nums">${e.start || '-'}–${e.end || '-'} · ${formatJam(pklDurasi(e.start, e.end))} jam</span>
+                    </div>
+                    ${e.result ? `<p class="text-xs text-zinc-600 mt-1.5 leading-relaxed break-words">${escapeHtml(e.result)}</p>` : ''}
+                    <div class="flex items-center gap-3 mt-2 pt-2 border-t border-zinc-100">
+                        <button onclick="openPklEntrySheet('${e.id}')" class="text-[11px] font-bold text-zinc-700 hover:text-zinc-900">Ubah</button>
+                        <button onclick="deletePklEntry('${e.id}')" class="text-[11px] font-bold text-rose-600 hover:text-rose-700">Hapus</button>
+                    </div>
+                </div>`).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function openPklEntrySheet(id = null) {
+            const entry = id ? store.pkl.entries.find(e => String(e.id) === String(id)) : null;
+            document.getElementById('sheet-pkl-entry-title').textContent = entry ? 'Ubah Jurnal PKL' : 'Jurnal PKL Baru';
+            document.getElementById('pkl-entry-id').value = entry ? entry.id : '';
+            document.getElementById('pkl-entry-date').value = entry ? entry.date : getLocalDateStr();
+            document.getElementById('pkl-entry-divisi').value = entry ? (entry.divisi || '') : '';
+            document.getElementById('pkl-entry-start').value = entry ? (entry.start || '08:00') : '08:00';
+            document.getElementById('pkl-entry-end').value = entry ? (entry.end || '16:00') : '16:00';
+            document.getElementById('pkl-entry-activity').value = entry ? (entry.activity || '') : '';
+            document.getElementById('pkl-entry-result').value = entry ? (entry.result || '') : '';
+            document.getElementById('sheet-pkl-entry').classList.remove('hidden');
+        }
+
+        function closePklEntrySheet() {
+            document.getElementById('sheet-pkl-entry').classList.add('hidden');
+        }
+
+        function submitPklEntryForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('pkl-entry-id').value;
+            const payload = {
+                date: document.getElementById('pkl-entry-date').value,
+                divisi: document.getElementById('pkl-entry-divisi').value.trim(),
+                start: document.getElementById('pkl-entry-start').value,
+                end: document.getElementById('pkl-entry-end').value,
+                activity: document.getElementById('pkl-entry-activity').value.trim(),
+                result: document.getElementById('pkl-entry-result').value.trim()
+            };
+            if (id) {
+                const idx = store.pkl.entries.findIndex(en => String(en.id) === String(id));
+                if (idx !== -1) store.pkl.entries[idx] = { ...store.pkl.entries[idx], ...payload };
+                notify('Jurnal PKL diperbarui');
+            } else {
+                store.pkl.entries.push({ id: String(Date.now()), ...payload });
+                notify('Jurnal PKL ditambahkan');
+            }
+            closePklEntrySheet();
+            saveStore();
+        }
+
+        function deletePklEntry(id) {
+            if (!confirm('Hapus jurnal ini?')) return;
+            store.pkl.entries = store.pkl.entries.filter(e => String(e.id) !== String(id));
+            saveStore();
+            notify('Jurnal PKL dihapus');
+        }
+
+        function openPklInfoSheet() {
+            const p = store.pkl;
+            document.getElementById('pkl-nama').value = p.nama || store.profile.name || '';
+            document.getElementById('pkl-nis').value = p.nis || '';
+            document.getElementById('pkl-kelas').value = p.kelas || '';
+            document.getElementById('pkl-sekolah').value = p.sekolah || '';
+            document.getElementById('pkl-tempat').value = p.tempat || '';
+            document.getElementById('pkl-alamat').value = p.alamat || '';
+            document.getElementById('pkl-mulai').value = p.mulai || '';
+            document.getElementById('pkl-selesai').value = p.selesai || '';
+            document.getElementById('pkl-pembimbing').value = p.pembimbing || '';
+            document.getElementById('pkl-guru').value = p.guru || '';
+            document.getElementById('pkl-kesimpulan').value = p.kesimpulan || '';
+            document.getElementById('sheet-pkl-info').classList.remove('hidden');
+        }
+
+        function closePklInfoSheet() {
+            document.getElementById('sheet-pkl-info').classList.add('hidden');
+        }
+
+        function submitPklInfoForm(e) {
+            e.preventDefault();
+            store.pkl.nama = document.getElementById('pkl-nama').value.trim();
+            store.pkl.nis = document.getElementById('pkl-nis').value.trim();
+            store.pkl.kelas = document.getElementById('pkl-kelas').value.trim();
+            store.pkl.sekolah = document.getElementById('pkl-sekolah').value.trim();
+            store.pkl.tempat = document.getElementById('pkl-tempat').value.trim();
+            store.pkl.alamat = document.getElementById('pkl-alamat').value.trim();
+            store.pkl.mulai = document.getElementById('pkl-mulai').value;
+            store.pkl.selesai = document.getElementById('pkl-selesai').value;
+            store.pkl.pembimbing = document.getElementById('pkl-pembimbing').value.trim();
+            store.pkl.guru = document.getElementById('pkl-guru').value.trim();
+            store.pkl.kesimpulan = document.getElementById('pkl-kesimpulan').value.trim();
+            closePklInfoSheet();
+            saveStore();
+            notify('Identitas PKL disimpan');
+        }
+
+        // Isi laporan: HTML murni (dipakai untuk pratinjau & cetak PDF).
+        function buildPklReportHtml() {
+            const p = store.pkl;
+            const list = sortedPklEntries();
+            const totalJam = list.reduce((acc, e) => acc + pklDurasi(e.start, e.end), 0);
+            const hariAktif = new Set(list.map(e => e.date).filter(Boolean)).size;
+            const periode = (p.mulai || p.selesai)
+                ? `${formatTanggalIndo(p.mulai)} s.d. ${formatTanggalIndo(p.selesai)}`
+                : '-';
+            const rows = list.map((e, i) => `
+                <tr>
+                    <td style="width:26px;text-align:center">${i + 1}</td>
+                    <td style="width:82px">${formatTanggalIndo(e.date)}</td>
+                    <td style="width:64px">${escapeHtml(e.start || '-')}–${escapeHtml(e.end || '-')}</td>
+                    <td style="width:44px;text-align:center">${formatJam(pklDurasi(e.start, e.end))} j</td>
+                    <td>${escapeHtml(e.activity || '-')}${e.divisi ? `<div style="color:#52525b;font-size:9.5px">Divisi: ${escapeHtml(e.divisi)}</div>` : ''}</td>
+                    <td style="width:170px">${escapeHtml(e.result || '-')}</td>
+                </tr>`).join('');
+
+            return `
+            <div class="pkl-report">
+                <div style="border-bottom:2px solid #18181b;padding-bottom:8px;margin-bottom:10px">
+                    <h1>Laporan Praktik Kerja Lapangan (PKL)</h1>
+                    <p style="margin:0;color:#52525b">${escapeHtml(p.sekolah || 'Sekolah belum diisi')} · ${escapeHtml(periode)}</p>
+                </div>
+
+                <table class="meta">
+                    <tr><td>Nama Siswa</td><td>: <strong>${escapeHtml(p.nama || '-')}</strong></td></tr>
+                    <tr><td>NIS / NISN</td><td>: ${escapeHtml(p.nis || '-')}</td></tr>
+                    <tr><td>Kelas / Jurusan</td><td>: ${escapeHtml(p.kelas || '-')}</td></tr>
+                    <tr><td>Instansi / Tempat PKL</td><td>: ${escapeHtml(p.tempat || '-')}</td></tr>
+                    <tr><td>Alamat Instansi</td><td>: ${escapeHtml(p.alamat || '-')}</td></tr>
+                    <tr><td>Periode PKL</td><td>: ${escapeHtml(periode)}</td></tr>
+                    <tr><td>Pembimbing Instansi</td><td>: ${escapeHtml(p.pembimbing || '-')}</td></tr>
+                    <tr><td>Guru Pembimbing</td><td>: ${escapeHtml(p.guru || '-')}</td></tr>
+                </table>
+
+                <h2>Rekap Kehadiran &amp; Kegiatan</h2>
+                <table class="meta">
+                    <tr><td>Jumlah jurnal</td><td>: ${list.length} entri</td></tr>
+                    <tr><td>Hari aktif</td><td>: ${hariAktif} hari</td></tr>
+                    <tr><td>Total jam kerja</td><td>: ${formatJam(totalJam)} jam</td></tr>
+                </table>
+
+                <h2>Jurnal Harian</h2>
+                ${list.length ? `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>No</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Kegiatan / Pekerjaan</th><th>Hasil / Kendala</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>` : '<p style="color:#52525b">Belum ada jurnal yang dicatat.</p>'}
+
+                ${p.kesimpulan ? `<h2>Kesimpulan</h2><p style="margin:0">${escapeHtml(p.kesimpulan)}</p>` : ''}
+
+                <table class="sign">
+                    <tr>
+                        <td style="width:50%">
+                            Mengetahui,<br>Pembimbing Instansi<br><br><br><br>
+                            <strong>${escapeHtml(p.pembimbing || '.....................')}</strong>
+                        </td>
+                        <td style="width:50%">
+                            ${escapeHtml(p.tempat || '.....................' )}, ${formatTanggalIndo(p.selesai || getLocalDateStr())}<br>
+                            Siswa PKL<br><br><br><br>
+                            <strong>${escapeHtml(p.nama || '.....................')}</strong>
+                        </td>
+                    </tr>
+                </table>
+                <p style="margin-top:14px;color:#a1a1aa;font-size:9px">Dibuat otomatis dari aplikasi AmanahKu / Syarif Workspace pada ${formatTanggalIndo(getLocalDateStr())}.</p>
+            </div>`;
+        }
+
+        function openPklReportPreview() {
+            document.getElementById('pkl-report-body').innerHTML = buildPklReportHtml();
+            document.getElementById('pkl-report-sheet').classList.remove('hidden');
+        }
+
+        function closePklReportPreview() {
+            document.getElementById('pkl-report-sheet').classList.add('hidden');
+        }
+
+        // Cetak langsung pratinjau yang sedang tampil (tanpa membuka jendela baru).
+        function printPklReport() {
+            if (!document.getElementById('pkl-report-body').innerHTML.trim()) {
+                document.getElementById('pkl-report-body').innerHTML = buildPklReportHtml();
+            }
+            document.getElementById('pkl-report-sheet').classList.remove('hidden');
+            try {
+                window.print();
+            } catch (e) {
+                notify('Perangkat tidak mendukung cetak langsung, gunakan Simpan PDF');
+            }
+        }
+
+        function pklPdfFileName() {
+            const nama = (store.pkl.nama || store.profile.name || 'Siswa').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            return `Laporan-PKL-${nama}-${getLocalDateStr()}`;
+        }
+
+        // Ekspor PDF: dalam APK memakai Android.Print (PrintManager -> "Simpan sebagai PDF"),
+        // di browser memakai dialog cetak bawaan. Tanpa internet.
+        function exportPklPdf() {
+            const body = buildPklReportHtml();
+            const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>${escapeHtml(pklPdfFileName())}</title>
+                <style>${(document.getElementById('pkl-print-style')?.textContent || '')}</style>
+                </head><body>${body}</body></html>`;
+
+            try {
+                if (window.Android && window.Android.exportPdf) {
+                    const result = window.Android.exportPdf(html, pklPdfFileName());
+                    if (result && result !== 'ERROR') {
+                        notify('Pilih "Simpan sebagai PDF" lalu simpan');
+                        return;
+                    }
+                    notify('Fitur cetak tidak tersedia di perangkat ini');
+                    return;
+                }
+            } catch (e) {}
+
+            // Browser: buka jendela cetak (bisa "Save as PDF").
+            const win = window.open('', '_blank');
+            if (win) {
+                win.document.write(html);
+                win.document.close();
+                win.focus();
+                setTimeout(() => { try { win.print(); } catch (e) {} }, 350);
+                return;
+            }
+            openPklReportPreview();
+            notify('Gunakan menu cetak browser untuk menyimpan PDF');
+        }
+
+        // --- 13. CATATAN ---
+        function renderNotes() {
+            const container = document.getElementById('notes-list');
+            if (!container) return;
+            const keyword = (document.getElementById('note-search')?.value || '').toLowerCase().trim();
+            const list = [...store.notes]
+                .filter(n => {
+                    if (!keyword) return true;
+                    return `${n.title || ''} ${n.body || ''} ${n.tag || ''}`.toLowerCase().includes(keyword);
+                })
+                .sort((a, b) => (Number(b.pinned || 0) - Number(a.pinned || 0)) || (b.updatedAt || 0) - (a.updatedAt || 0));
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                <div class="bg-white border border-dashed border-zinc-300 rounded-2xl p-6 text-center">
+                    <p class="text-sm font-bold text-zinc-800">${keyword ? 'Catatan tidak ditemukan' : 'Belum ada catatan'}</p>
+                    <p class="text-xs text-zinc-500 mt-1">${keyword ? 'Coba kata kunci lain.' : 'Ketuk <strong>+ Catatan</strong> untuk menulis catatan pertama.'}</p>
+                </div>`;
+                return;
+            }
+            const tagStyle = {
+                umum: 'bg-zinc-100 text-zinc-700',
+                pkl: 'bg-emerald-50 text-emerald-700',
+                usaha: 'bg-amber-50 text-amber-700',
+                pribadi: 'bg-indigo-50 text-indigo-700'
+            };
+            container.innerHTML = list.map(n => `
+                <div class="bg-white border border-zinc-200/90 rounded-xl p-3.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="text-sm font-bold text-zinc-900 break-words">${n.pinned ? '<span class="text-amber-500">📌</span> ' : ''}${escapeHtml(n.title || 'Tanpa judul')}</p>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${tagStyle[n.tag] || tagStyle.umum}">${escapeHtml(n.tag || 'umum')}</span>
+                    </div>
+                    ${n.body ? `<p class="text-xs text-zinc-600 mt-1 whitespace-pre-line break-words line-clamp-6">${escapeHtml(n.body)}</p>` : ''}
+                    <div class="flex items-center gap-3 mt-2 pt-2 border-t border-zinc-100">
+                        <span class="text-[10px] text-zinc-400 tabular-nums">${formatTanggalIndo(n.createdDate || '')}</span>
+                        <button onclick="openNoteSheet('${n.id}')" class="text-[11px] font-bold text-zinc-700 hover:text-zinc-900">Ubah</button>
+                        <button onclick="deleteNote('${n.id}')" class="text-[11px] font-bold text-rose-600 hover:text-rose-700">Hapus</button>
+                    </div>
+                </div>`).join('');
+        }
+
+        function openNoteSheet(id = null) {
+            const note = id ? store.notes.find(n => String(n.id) === String(id)) : null;
+            document.getElementById('sheet-note-title').textContent = note ? 'Ubah Catatan' : 'Catatan Baru';
+            document.getElementById('note-id').value = note ? note.id : '';
+            document.getElementById('note-title').value = note ? (note.title || '') : '';
+            document.getElementById('note-body').value = note ? (note.body || '') : '';
+            document.getElementById('note-tag').value = note ? (note.tag || 'umum') : 'umum';
+            document.getElementById('note-pin').checked = !!(note && note.pinned);
+            document.getElementById('sheet-note').classList.remove('hidden');
+        }
+
+        function closeNoteSheet() {
+            document.getElementById('sheet-note').classList.add('hidden');
+        }
+
+        function submitNoteForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('note-id').value;
+            const payload = {
+                title: document.getElementById('note-title').value.trim(),
+                body: document.getElementById('note-body').value.trim(),
+                tag: document.getElementById('note-tag').value,
+                pinned: document.getElementById('note-pin').checked,
+                updatedAt: Date.now()
+            };
+            if (id) {
+                const idx = store.notes.findIndex(n => String(n.id) === String(id));
+                if (idx !== -1) store.notes[idx] = { ...store.notes[idx], ...payload };
+                notify('Catatan diperbarui');
+            } else {
+                store.notes.push({ id: String(Date.now()), createdDate: getLocalDateStr(), ...payload });
+                notify('Catatan ditambahkan');
+            }
+            closeNoteSheet();
+            saveStore();
+        }
+
+        function deleteNote(id) {
+            if (!confirm('Hapus catatan ini?')) return;
+            store.notes = store.notes.filter(n => String(n.id) !== String(id));
+            saveStore();
+            notify('Catatan dihapus');
+        }
+
+        // Muat adzan.mp3 lebih awal agar alarm adzan langsung berbunyi tanpa jeda.
+        // (Di APK berkas ini sudah tertanam di res/raw/adzan.mp3.)
+        function warmUpAlarmSounds() {
+            loadAdzanBuffer();
+        }
+
         // --- 10. JADWAL SHOLAT REALTIME ---
         function tickPrayerTimes() {
             const activeSched = getActivePrayerSchedule();
@@ -2733,7 +3634,6 @@
             if (methodBadgeEl) methodBadgeEl.textContent = activeSched.source;
             updateQiblaDisplay(activeSched.lat, activeSched.lng, activeSched.label);
 
-            // Cek apakah ada alarm kegiatan / adzan sholat yang jatuh tempo detik ini
             checkScheduledAlarms(now, list, activeSched.label);
 
             let next = null;
@@ -2792,6 +3692,8 @@
             renderFinance();
             renderSavings();
             renderActivities();
+            renderPkl();
+            renderNotes();
             tickPrayerTimes();
         }
 
@@ -2800,6 +3702,7 @@
             populateCities();
             renderAll();
             syncAllNativeAlarms(false);
+            warmUpAlarmSounds();
             setInterval(tickPrayerTimes, 1000);
         };
     </script>

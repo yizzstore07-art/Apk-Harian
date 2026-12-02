@@ -10,24 +10,27 @@
 | 4 | Alarm adzan berbunyi tepat waktu | **Logika terverifikasi otomatis; waktu nyata belum** | `alarmAdzan_memakaiChannelAdzanDanSuaraAdzan` (channel adzan, `res/raw/adzan.mp3`, tanpa tombol tunda), `syncAlarms_memasangExactAlarmAllowWhileIdle` (memakai `setExactAndAllowWhileIdle`). Ketepatan waktu di HP **harus dicek** (langkah D). |
 | 5 | Alarm jalan saat internet mati | **Terverifikasi otomatis** | Uji web `Tidak ada fitur yang butuh internet` (0 URL jaringan, 0 `fetch()`, 0 GPS di halaman), `HTML tidak memuat Tailwind CDN / Google Fonts`, `Jadwal sholat tetap tampil dari data lokal`, `Tanpa internet halaman tetap berjalan`. Alarm native memakai `AlarmManager` (tanpa jaringan). Uji mode pesawat di HP: langkah E. |
 | 6 | Data keuangan, tabungan, agenda, pengaturan tetap ada setelah app ditutup & dibuka | **Terverifikasi otomatis (simulasi reload)** | Uji web `Persistence: …` (2 pemeriksaan): data ditulis ke `localStorage['syarif_workspace_v2']` dan setelah halaman dibuat ulang dengan storage yang sama semua data kembali. Uji dengan app benar-benar ditutup di HP: langkah F. |
+| 7 | Laporan PKL + ekspor PDF satu tombol | **Logika & dokumen terverifikasi otomatis; dialog cetak Android belum** | Uji web `Laporan PKL: …` (jurnal tersimpan, rekap jam/hari benar 14,5 jam, dokumen laporan memuat identitas+jurnal+kesimpulan, `window.Android.exportPdf` dipanggil dengan nama `Laporan-PKL-<nama>-<tanggal>`), uji native `bridge_mengeksporLaporanPdfLewatPrintManager` (nama berkas dibersihkan, `PrintManager` tersedia). Menyimpan PDF di HP: langkah G. |
+| 8 | Foto profil & catatan | **Terverifikasi otomatis** | Uji web `Foto profil: …` (foto tampil di top bar & kartu profil, hapus mengembalikan inisial, foto tersimpan di store) dan `Catatan: …` (tambah, cari, sematkan, ubah, hapus). |
+| 9 | Suara pengingat sholat memakai azan | **Terverifikasi otomatis (logika); bunyi di HP belum** | Uji web `Suara pengingat sholat memakai adzan (adzan.mp3 tertanam)` (5 alarm Subuh..Isya `soundType: 'adzan'`, pengingat persiapan tetap nada biasa, `res/raw/adzan.mp3` ikut dipaket di `www/`), uji native `alarmAdzan_memakaiChannelAdzanDanSuaraAdzan`. Bunyi azan dari speaker: langkah D. |
 
 **Kenapa tidak bisa diuji di perangkat dari sini:** lingkungan kerja ini tidak punya Android SDK,
 emulator, maupun `/dev/kvm` (virtualisasi), dan tidak ada HP yang terhubung. Kompilasi Gradle
 dijalankan di runner GitHub Actions (Ubuntu + JDK 17 + Android SDK 34). Karena itu semua pengujian
-di atas adalah **eksekusi nyata** dari kode: 14 unit test native di JVM (Robolectric menyimulasikan
-`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`) dan 19 pemeriksaan
+di atas adalah **eksekusi nyata** dari kode: 17 unit test native di JVM (Robolectric menyimulasikan
+`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`, `PrintManager`) dan 23 pemeriksaan
 integrasi HTML di Node/jsdom. Yang **tidak** bisa dibuktikan otomatis: suara keluar dari speaker,
 notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `46911047333`, commit `2a9a6ac` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/SyarifWorkspace-debug.apk`, SHA-256 `ed55a203...f24bbe`):
+Workflow `Build APK` (GitHub Actions) run `46978546786`, commit `9a5906c` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/SyarifWorkspace-debug.apk`, SHA-256 `564e7e9e...2315f`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 186 KB HTML, 25 KB CSS (tailwind lokal)
-node scripts/test-web.js        → Total 19 pemeriksaan web, 0 gagal
-:app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=14 failures=0 errors=0
+node scripts/test-web.js        → Total 23 pemeriksaan web, 0 gagal
+:app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=17 failures=0 errors=0
                                   com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0
 ./gradlew assembleDebug         → app-debug.apk (6,6 MB) + SHA-256
 Isi APK diverifikasi: package com.syarif.workspace, targetSdk 34,
@@ -35,12 +38,12 @@ Isi APK diverifikasi: package com.syarif.workspace, targetSdk 34,
   RECEIVE_BOOT_COMPLETED / FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK / WAKE_LOCK /
   VIBRATE / USE_FULL_SCREEN_INTENT / REQUEST_IGNORE_BATTERY_OPTIMIZATIONS / INTERNET
   (izin lokasi GPS sudah dihapus),
-  assets/public/index.html di dalam APK: 0 `fetch(`, 0 `http`, tanpa chat AI,
+  assets/public/index.html di dalam APK: 0 URL jaringan (fetch hanya berkas lokal adzan.mp3), tanpa chat AI,
   service AlarmService (mediaPlayback), receiver AlarmReceiver + BootReceiver,
   res/raw/adzan.mp3 + res/raw/alarm.mp3, assets/public/index.html + tailwind.css + font.
 ```
 
-Daftar 14 unit test native (`native/test/.../AlarmFlowTest.java`):
+Daftar 17 unit test native (`native/test/.../AlarmFlowTest.java`):
 
 ```
 [LULUS] syncAlarms_memasangExactAlarmAllowWhileIdle
@@ -57,13 +60,17 @@ Daftar 14 unit test native (`native/test/.../AlarmFlowTest.java`):
 [LULUS] klikNotifikasi_membukaTabTerkait
 [LULUS] appDibuka_memasangUlangJadwalTersimpan
 [LULUS] statusIzin_danChannelDibuat
+[LULUS] bridge_mengeksporLaporanPdfLewatPrintManager
+[LULUS] bridge_salinTeks
+[LULUS] bridge_statusMenyertakanJumlahJadwal
 ```
 
-Daftar 19 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
-data awal, navigasi 5 tab, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
+Daftar 23 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
+data awal, navigasi 7 tab, **laporan PKL + ekspor PDF**, **catatan**, **foto profil**,
+**suara pengingat sholat memakai adzan**, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
 kontrak `syncAlarms` (field + `soundType` adzan/standard), sinkronisasi mengganti seluruh jadwal,
 persistence (2), **fitur AI Gemini & API key sudah dihapus**, status izin di menu Pengaturan,
-`requestNotificationPermission`, `sendSystemNotification`, **0 URL jaringan / 0 fetch / 0 GPS**,
+`requestNotificationPermission`, `sendSystemNotification`, **0 URL jaringan / fetch hanya berkas lokal / 0 GPS**,
 jadwal sholat dari data lokal, offline.
 
 ## Langkah uji manual di HP (wajib dilengkapi pemilik app)
@@ -108,8 +115,17 @@ Aktifkan mode pesawat → buka app (semua tab & jadwal sholat harus tetap tampil
 memakai jaringan sama sekali.
 
 **F. Data tetap ada**
-Isi 1 transaksi, 1 tabungan, 1 agenda, ubah 1 pengaturan → `adb shell am force-stop com.syarif.workspace`
+Isi 1 transaksi, 1 tabungan, 1 agenda, 1 jurnal PKL, 1 catatan, ganti foto profil → `adb shell am force-stop com.syarif.workspace`
 → buka lagi: semua data dan pengaturan masih ada.
+
+**G. Laporan PKL → PDF**
+1. Tab **PKL** → **Identitas** (isi nama, sekolah, instansi, periode, pembimbing) → Simpan.
+2. **+ Jurnal** beberapa kali (tanggal, jam mulai/selesai, kegiatan, hasil).
+3. Cek rekap (jumlah jurnal, hari aktif, total jam) lalu **Pratinjau Laporan**.
+4. Ketuk **Simpan PDF** → dialog cetak Android muncul → pilih **Simpan sebagai PDF** →
+   berkas `Laporan-PKL-<nama>-<tanggal>.pdf` tersimpan di **Unduhan** (buka lewat Files/Drive).
+5. Buka PDF: kop laporan, tabel jurnal, kolom tanda tangan, dan kesimpulan harus lengkap
+   dan tidak terpotong di kertas A4.
 
 ## Yang belum / tidak bisa diverifikasi di sesi ini
 
@@ -119,3 +135,6 @@ Isi 1 transaksi, 1 tabungan, 1 agenda, ubah 1 pengaturan → `adb shell am force
 - Ketepatan waktu adzan terhadap jadwal sholat nyata (bergantung jam HP & jadwal kota yang dipilih;
   jadwal kota memakai tabel statis, sedangkan lokasi kustom memakai perhitungan astronomi lokal).
 - APK release/Play Store: yang disediakan adalah **debug APK** (dapat dipasang langsung, bukan untuk Play).
+- Dialog cetak Android & hasil PDF yang benar-benar tersimpan di folder Unduhan (butuh perangkat;
+  di sandbox tidak ada `PrintManager`/layanan cetak).
+- Kualitas foto profil setelah dikompres di HP nyata, dan bunyi azan penuh dari speaker.

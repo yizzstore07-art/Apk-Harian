@@ -18,7 +18,7 @@ async function check(name, fn) {
     const detail = await fn();
     results.push({ ok: true, name, detail: detail === undefined ? '' : String(detail) });
   } catch (e) {
-    results.push({ ok: false, name, detail: e.message });
+    results.push({ ok: false, name, detail: e.message + (process.env.DEBUG_TEST ? '\n' + e.stack : '') });
   }
 }
 function assert(cond, msg) {
@@ -79,6 +79,11 @@ async function main() {
         openExactAlarmSettings: () => nativeCalls.push({ type: 'exactAlarmSettings' }),
         requestIgnoreBatteryOptimizations: () => nativeCalls.push({ type: 'battery' }),
         getStatus: () => JSON.stringify({ exactAlarm: true, notifications: true }),
+        exportPdf: (doc, fileName) => {
+          nativeCalls.push({ type: 'exportPdf', doc, fileName });
+          return fileName;
+        },
+        copyText: (text) => nativeCalls.push({ type: 'copyText', text }),
       };
       // tanpa jaringan: seperti HP dengan internet mati
       win.fetch = () => Promise.reject(new Error('offline'));
@@ -108,9 +113,9 @@ async function main() {
     return ev('store.activities.length') + ' kegiatan, ' + ev('store.transactions.length') + ' transaksi';
   });
 
-  await check('Navigasi switchTab() untuk 5 tab berfungsi', () => {
+  await check('Navigasi switchTab() untuk 7 tab berfungsi', () => {
     const out = [];
-    for (const tab of ['agenda', 'sholat', 'beranda', 'keuangan', 'profil']) {
+    for (const tab of ['agenda', 'pkl', 'catatan', 'sholat', 'beranda', 'keuangan', 'profil']) {
       win.switchTab(tab);
       const view = win.document.getElementById('view-' + tab);
       assert(view, 'view-' + tab + ' tidak ada');
@@ -274,6 +279,149 @@ async function main() {
     return 'judul & isi diteruskan';
   });
 
+  await check('Laporan PKL: jurnal tersimpan, direkap, dan bisa diekspor PDF', () => {
+    win.switchTab('pkl');
+    // isi identitas PKL
+    ev(`store.pkl.nama='Uji Siswa'; store.pkl.nis='12345'; store.pkl.sekolah='SMK Uji';
+        store.pkl.tempat='Toko Uji'; store.pkl.mulai='2026-07-01'; store.pkl.selesai='2026-09-30';
+        store.pkl.pembimbing='Pak Uji'; store.pkl.kesimpulan='Selesai dengan baik';`);
+    // dua jurnal (08:00-16:00 = 8 jam, 08:00-12:30 = 4,5 jam)
+    ev(`store.pkl.entries = [
+        { id: 'J1', date: '2026-07-02', divisi: 'Gudang', start: '08:00', end: '16:00', activity: 'Cek stok', result: 'Stok sesuai' },
+        { id: 'J2', date: '2026-07-03', divisi: 'Kasir', start: '08:00', end: '12:30', activity: 'Rekap penjualan', result: '' }
+    ]; saveStore();`);
+    assert(ev('document.getElementById("pkl-stat-jurnal").textContent') === '2', 'statistik jurnal salah');
+    assert(ev('document.getElementById("pkl-stat-jam").textContent') === '12,5', 'total jam salah');
+    assert(ev('document.getElementById("pkl-stat-hari").textContent') === '2', 'hari aktif salah');
+    assert(ev('document.getElementById("pkl-info-nama").textContent') === 'Uji Siswa', 'identitas tidak tampil');
+
+    // form jurnal baru lewat handler yang dipakai tombol simpan
+    ev(`(function(){
+        openPklEntrySheet();
+        document.getElementById('pkl-entry-date').value='2026-07-04';
+        document.getElementById('pkl-entry-divisi').value='Administrasi';
+        document.getElementById('pkl-entry-start').value='09:00';
+        document.getElementById('pkl-entry-end').value='11:00';
+        document.getElementById('pkl-entry-activity').value='Input data';
+        document.getElementById('pkl-entry-result').value='Data rapi';
+        submitPklEntryForm({ preventDefault(){} });
+    })()`);
+    assert(ev('store.pkl.entries.length') === 3, 'jurnal baru tidak tersimpan');
+    assert(ev('store.pkl.entries[2].activity') === 'Input data', 'isi jurnal baru salah');
+    assert(ev('document.getElementById("sheet-pkl-entry").classList.contains("hidden")'), 'sheet jurnal tidak tertutup');
+
+    // laporan & ekspor PDF
+    const report = ev('buildPklReportHtml()');
+    assert(report.includes('Laporan Praktik Kerja Lapangan'), 'judul laporan hilang');
+    assert(report.includes('SMK Uji') && report.includes('Toko Uji') && report.includes('Pak Uji'), 'identitas tidak masuk laporan');
+    assert(report.includes('Cek stok') && report.includes('Rekap penjualan'), 'jurnal tidak masuk laporan');
+    assert(report.includes('12,5 jam') === false, 'total jam seharusnya dihitung ulang (14,5)');
+    assert(report.includes('14,5 jam'), 'total jam laporan salah');
+    assert(report.includes('Kesimpulan'), 'kesimpulan hilang');
+
+    nativeCalls.length = 0;
+    win.exportPklPdf();
+    const call = nativeCalls.filter((c) => c.type === 'exportPdf').pop();
+    assert(call, 'window.Android.exportPdf tidak dipanggil');
+    assert(/Laporan-PKL-Uji-Siswa-/.test(call.fileName), 'nama file PDF salah: ' + call.fileName);
+    assert(call.doc.includes('<style id') === false && call.doc.includes('@page'), 'dokumen PDF tanpa CSS cetak');
+    assert(call.doc.includes('Cek stok'), 'dokumen PDF tanpa isi jurnal');
+
+    // hapus jurnal -> rekap ikut turun
+    win.confirm = () => true;
+    win.deletePklEntry('J2');
+    assert(ev('store.pkl.entries.length') === 2, 'jurnal tidak terhapus');
+    return '3 jurnal → rekap 14,5 jam, PDF Laporan-PKL-Uji-Siswa';
+  });
+
+  await check('Catatan: tambah, cari, sematkan, ubah, dan hapus', () => {
+    win.switchTab('catatan');
+    ev(`(function(){
+        openNoteSheet();
+        document.getElementById('note-title').value='Belanja bahan';
+        document.getElementById('note-body').value='Beras 5kg, gula 2kg';
+        document.getElementById('note-tag').value='usaha';
+        document.getElementById('note-pin').checked=true;
+        submitNoteForm({ preventDefault(){} });
+        openNoteSheet();
+        document.getElementById('note-title').value='Ide promo';
+        document.getElementById('note-body').value='Diskon akhir bulan';
+        document.getElementById('note-tag').value='umum';
+        submitNoteForm({ preventDefault(){} });
+    })()`);
+    assert(ev('store.notes.length') === 2, 'catatan tidak tersimpan');
+    assert(ev('document.getElementById("notes-list").textContent.includes("Belanja bahan")'), 'catatan tidak tampil');
+
+    // pencarian
+    ev(`document.getElementById('note-search').value='promo'; renderNotes();`);
+    let txt = ev('document.getElementById("notes-list").textContent');
+    assert(txt.includes('Ide promo') && !txt.includes('Belanja bahan'), 'pencarian catatan gagal');
+    ev(`document.getElementById('note-search').value=''; renderNotes();`);
+
+    // catatan disematkan tampil lebih dulu
+    txt = ev('document.getElementById("notes-list").textContent');
+    assert(txt.indexOf('Belanja bahan') < txt.indexOf('Ide promo'), 'catatan disematkan tidak di atas');
+
+    // ubah + hapus
+    const id = ev('store.notes[0].id');
+    ev(`(function(){
+        openNoteSheet('${id}');
+        document.getElementById('note-body').value='Beras 10kg';
+        submitNoteForm({ preventDefault(){} });
+    })()`);
+    assert(ev(`store.notes.find(n=>String(n.id)==='${id}').body`) === 'Beras 10kg', 'ubah catatan gagal');
+    win.confirm = () => true;
+    win.deleteNote(id);
+    assert(ev('store.notes.length') === 1, 'hapus catatan gagal');
+    return '2 catatan → cari/pin/ubah/hapus berfungsi';
+  });
+
+  await check('Foto profil: disimpan, tampil di avatar, dan bisa dihapus', async () => {
+    // Gambar 1x1 PNG asli → jalur kompresi (canvas) diganti stub karena jsdom tanpa canvas.
+    const dataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAA==';
+    ev(`store.profile.photo = null; renderProfile();`);
+    assert(!ev('document.getElementById("profile-badge").innerHTML.includes("<img")'), 'avatar sudah berisi gambar');
+    assert(ev('document.getElementById("profile-badge").textContent') === 'MS', 'inisial tidak tampil');
+
+    ev(`store.profile.photo = '${dataUrl}'; saveStore();`);
+    assert(ev('document.getElementById("profile-badge").innerHTML.includes("<img")'), 'foto tidak tampil di kartu profil');
+    assert(ev('document.getElementById("topbar-avatar").innerHTML.includes("<img")'), 'foto tidak tampil di top bar');
+    assert(ev('document.getElementById("topbar-avatar").textContent') === '', 'foto + inisial tampil bersamaan');
+
+    win.removeProfilePhoto();
+    assert(ev('store.profile.photo') === null, 'foto tidak terhapus');
+    assert(ev('document.getElementById("profile-badge").textContent') === 'MS', 'inisial tidak kembali');
+
+    // jalur pemilih berkas memakai input file tersembunyi
+    assert(ev('typeof pickProfilePhoto') === 'function', 'pickProfilePhoto hilang');
+    assert(ev('!!document.getElementById("profile-photo-input")'), 'input file foto hilang');
+    return 'avatar top bar + kartu profil, hapus mengembalikan inisial';
+  });
+
+  await check('Suara pengingat sholat memakai adzan (adzan.mp3 tertanam)', async () => {
+    // Berkas suara harus ikut dipaket ke www/ agar HTML bisa memutarnya saat offline.
+    for (const sound of ['adzan.mp3', 'alarm.mp3']) {
+      const f = path.join(wwwDir, 'res', 'raw', sound);
+      assert(fs.existsSync(f), 'berkas suara hilang: res/raw/' + sound);
+      assert(fs.statSync(f).size > 1000, 'berkas suara kosong: ' + sound);
+    }
+    assert(ev('typeof loadAdzanBuffer') === 'function', 'pemuat adzan.mp3 hilang');
+    assert(ev('store.settings.adzanVoice') === 'adzan', 'suara adzan bukan mode adzan');
+    // jadwal sholat memakai soundType 'adzan'
+    nativeCalls.length = 0;
+    ev('renderAll(); syncAllNativeAlarms(false);');
+    const arr = JSON.parse(nativeCalls.filter((c) => c.type === 'syncAlarms').pop().json);
+    const adzan = arr.filter((x) => x.soundType === 'adzan');
+    assert(adzan.length >= 5, 'alarm adzan kurang dari 5 waktu sholat: ' + adzan.length);
+    assert(adzan.every((x) => /^Adzan (Subuh|Dzuhur|Ashar|Maghrib|Isya)$/.test(x.title)), 'judul alarm adzan salah');
+    assert(!arr.some((x) => x.soundType === 'adzan' && /Persiapan/.test(x.title)), 'pengingat persiapan memakai suara adzan');
+    // pemutaran di JS memakai berkas adzan.mp3, bukan melodi synth
+    const html4 = fs.readFileSync(htmlPath, 'utf8');
+    assert(/fetch\('res\/raw\/adzan\.mp3'\)/.test(html4), 'JS tidak memuat res/raw/adzan.mp3');
+    assert(/playAdzanFile/.test(html4), 'pemutar adzan.mp3 tidak ada');
+    return adzan.length + ' alarm adzan (Subuh..Isya) memakai adzan.mp3';
+  });
+
   await check('Tidak ada fitur yang butuh internet (URL jaringan/GPS dihapus)', () => {
     // komentar (HTML & baris //) dibuang dulu: dokumentasi boleh menyebut nama API yang dihapus
     const html3 = fs.readFileSync(htmlPath, 'utf8')
@@ -282,12 +430,16 @@ async function main() {
     const urls = html3.match(/https?:\/\/[^"'\s)]+/g) || [];
     const external = urls.filter((u) => !/^https?:\/\/www\.w3\.org/.test(u));
     assert(external.length === 0, 'masih ada URL jaringan: ' + external.slice(0, 3).join(', '));
-    assert(!/fetch\(/.test(html3), 'masih ada pemanggilan fetch()');
+    // fetch() hanya boleh dipakai untuk membaca berkas suara lokal (res/raw/adzan.mp3),
+    // tidak untuk API jaringan. Semua pemanggilan fetch harus menunjuk aset lokal.
+    const fetchCalls = html3.match(/fetch\([^)]*\)/g) || [];
+    const remoteFetch = fetchCalls.filter((c) => /https?:|\/\//.test(c));
+    assert(remoteFetch.length === 0, 'masih ada fetch() ke jaringan: ' + remoteFetch.slice(0, 2).join(', '));
     assert(!/navigator\.geolocation/.test(html3), 'masih ada GPS');
     assert(!/aladhan|nominatim|openstreetmap|islamcan|qurancentral/.test(html3), 'masih ada API/streaming daring');
     assert(typeof win.detectGpsLocation === 'undefined', 'fungsi GPS masih ada');
     assert(!win.document.getElementById('btn-gps-detect'), 'tombol GPS masih ada');
-    return '0 URL jaringan, 0 fetch, 0 GPS';
+    return `0 URL jaringan, 0 fetch jaringan (${fetchCalls.length} fetch lokal), 0 GPS`;
   });
 
   await check('Jadwal sholat tetap tampil dari data lokal (kota & astronomi)', () => {
