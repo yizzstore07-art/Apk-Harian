@@ -396,7 +396,6 @@ public class AlarmFlowTest {
         int resId = context.getResources().getIdentifier(rawName, "raw", context.getPackageName());
         assertTrue("res/raw/" + rawName + " harus ikut terpaket", resId != 0);
         android.net.Uri uri = android.net.Uri.parse("android.resource://com.syarif.workspace/" + resId);
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(uri), new MediaInfo(durationMs, 0));
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(context, uri), new MediaInfo(durationMs, 0));
     }
 }
