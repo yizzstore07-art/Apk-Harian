@@ -284,8 +284,6 @@ public class AlarmFlowTest {
         long before = System.currentTimeMillis();
         seedAlarmFromStore(before + 30_000L, "Rekap kas", "standard");
         assertEquals(1, shadowAlarm.getScheduledAlarms().size());
-        // Sistem mencabut alarm begitu berbunyi; shadow AlarmManager tidak melakukannya otomatis.
-        shadowAlarm.getScheduledAlarms().clear();
 
         Intent ring = new Intent(context, AlarmReceiver.class)
                 .putExtra(AlarmScheduler.EXTRA_ID, 7001)
@@ -304,7 +302,12 @@ public class AlarmFlowTest {
                 .putExtra(AlarmScheduler.EXTRA_SOUND, "standard");
         service.onStartCommand(snooze, 0, 0);
 
-        // Alarm asli (yang tadi berbunyi) sudah tercabut, tersisa tepat satu alarm tunda.
+        // Alarm asli (yang tadi berbunyi) sudah tercabut sistem, tersisa tepat satu alarm tunda
+        // sekitar 5 menit ke depan.
+        System.out.println("DEBUG alarm count=" + shadowAlarm.getScheduledAlarms().size());
+        for (ShadowAlarmManager.ScheduledAlarm a : shadowAlarm.getScheduledAlarms()) {
+            System.out.println("DEBUG alarm at=" + a.triggerAtTime + " op=" + a.operation);
+        }
         assertEquals(1, shadowAlarm.getScheduledAlarms().size());
         long triggerAt = shadowAlarm.getScheduledAlarms().get(0).triggerAtTime;
         long delta = triggerAt - System.currentTimeMillis();
