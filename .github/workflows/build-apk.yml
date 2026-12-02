@@ -75,6 +75,7 @@ jobs:
           print(f"Total {total} tes, {fails} gagal")
           raise SystemExit(1 if fails or total == 0 else 0)
           PY
+          cp test.log 2>/dev/null || true
 
       - name: Simpan laporan unit test
         if: always()
@@ -124,6 +125,41 @@ jobs:
 
       # APK juga dipublikasikan ke branch `ci-artifact` supaya bisa diunduh langsung
       # (artifact GitHub memakai domain blob yang tidak selalu bisa diakses).
+      - name: Kumpulkan hasil test untuk dipublikasikan
+        if: always()
+        working-directory: android
+        run: |
+          mkdir -p /tmp/pub
+          python3 - <<'PY' > /tmp/pub/unit-test-summary.txt 2>&1
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob('app/build/test-results/testDebugUnitTest/*.xml')
+          if not files:
+              print('Tidak ada hasil test (test gagal dikompilasi / tidak dijalankan).')
+          for f in sorted(files):
+              root = ET.parse(f).getroot()
+              print(f"{root.get('name')}: tests={root.get('tests')} failures={root.get('failures')} errors={root.get('errors')} time={root.get('time')}s")
+              for case in root.iter('testcase'):
+                  bad = case.find('failure') if case.find('failure') is not None else case.find('error')
+                  status = 'FAIL' if bad is not None else 'LULUS'
+                  print(f"  [{status}] {case.get('classname').split('.')[-1]}.{case.get('name')}")
+                  if bad is not None:
+                      print('    ' + (bad.get('message') or '').replace('\n', '\n    ')[:1500])
+                      print('    ' + (bad.text or '')[:2500].replace('\n', '\n    '))
+          PY
+          [ -f test.log ] && grep -nE "error:|FAILED|What went wrong|Caused by|expected:" -A3 test.log | head -200 >> /tmp/pub/unit-test-summary.txt || true
+          cat /tmp/pub/unit-test-summary.txt
+
+      - name: Publikasikan hasil test ke branch ci-artifact
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd /tmp/pub
+          git init -q -b ci-artifact
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Hasil test ${GITHUB_SHA}" || true
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-artifact
+
       - name: Publikasikan APK ke branch ci-artifact
         if: success()
         env:
