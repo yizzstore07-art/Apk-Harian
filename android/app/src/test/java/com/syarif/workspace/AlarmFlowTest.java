@@ -309,7 +309,7 @@ public class AlarmFlowTest {
     }
 
     @Test
-    public void aksiTunda_tidakHilangSaatHtmlSinkronisasiLagi() {
+    public void aksiTunda_tidakHilangSaatHtmlSinkronisasiLagi() throws Exception {
         prepareMediaPlayer();
         long now = System.currentTimeMillis();
         AlarmScheduler.replaceAll(context, new JSONArray()); // belum ada jadwal tersinkron
