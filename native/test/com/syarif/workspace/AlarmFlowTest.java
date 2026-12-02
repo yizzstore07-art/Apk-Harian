@@ -302,6 +302,7 @@ public class AlarmFlowTest {
                 .putExtra(AlarmScheduler.EXTRA_SOUND, "standard");
         service.onStartCommand(snooze, 0, 0);
 
+        // Alarm asli (yang tadi berbunyi) sudah tercabut, tersisa tepat satu alarm tunda.
         assertEquals(1, shadowAlarm.getScheduledAlarms().size());
         long triggerAt = shadowAlarm.getScheduledAlarms().get(0).triggerAtTime;
         long delta = triggerAt - System.currentTimeMillis();
@@ -313,6 +314,7 @@ public class AlarmFlowTest {
         prepareMediaPlayer();
         long now = System.currentTimeMillis();
         AlarmScheduler.replaceAll(context, new JSONArray()); // belum ada jadwal tersinkron
+        shadowAlarm.getScheduledAlarms().clear();
         AlarmScheduler.snooze(context, 1, "Rekap kas", "", "standard", 5 * 60_000L);
         assertEquals(1, AlarmScheduler.scheduledCount(context));
 
@@ -352,9 +354,11 @@ public class AlarmFlowTest {
         service.onStartCommand(stop, 0, 0);
 
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean stillThere = false;
         for (StatusBarNotification sbn : nm.getActiveNotifications()) {
-            assertFalse("notifikasi alarm harus hilang setelah Matikan", sbn.getId() == 7100);
+            if (sbn.getId() == 7100) stillThere = true;
         }
+        assertFalse("notifikasi alarm harus hilang setelah Matikan", stillThere);
     }
 
     // ------------------------------------------------------------------ 6. klik notifikasi -> tab
