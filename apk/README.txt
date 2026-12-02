@@ -1,11 +1,11 @@
 SyarifWorkspace-debug.apk
 ========================
 Paket            : com.syarif.workspace
-Versi            : 1.0 (versionCode 1)
-Ukuran           : 9.326.249 byte (8,9 MB)
-SHA-256          : 204d858357788f616a719216748cafaef8b21f03f27e3a25b07518b8e044d76c
-Build            : GitHub Actions run 46986626741 (workflow "Build APK"), dihasilkan dari commit branch
-                   arena/f547f01e-apk-harian; semua unit test native (17) + pemeriksaan web (23) lulus
+Versi            : 1.2 (versionCode 3)
+Ukuran           : 9.329.865 byte (8,9 MB)
+SHA-256          : 9e862a775085d53064a414cb6ec4665d34c26ff78e9a689d22759398ff3c5951
+Build            : GitHub Actions run 46993614939 (workflow "Build APK"), dihasilkan dari commit branch
+                   arena/f547f01e-apk-harian; semua unit test native (19) + pemeriksaan web (24) lulus
                    sebelum APK dibuat.
 
 Cara pasang (BACA DULU kalau muncul "Aplikasi tidak terpasang"):
