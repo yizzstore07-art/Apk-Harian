@@ -122,6 +122,13 @@ def patch_gradle() -> None:
             "    testOptions {\n"
             "        unitTests {\n"
             "            includeAndroidResources = true\n"
+            "            all {\n"
+            "                testLogging {\n"
+            "                    events 'passed', 'failed', 'skipped'\n"
+            "                    showStandardStreams = true\n"
+            "                    exceptionFormat = 'full'\n"
+            "                }\n"
+            "            }\n"
             "        }\n"
             "    }\n"
             "    buildTypes {",
