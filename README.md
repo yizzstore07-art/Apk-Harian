@@ -11,7 +11,7 @@ menjadi aset lokal, plus penambahan jembatan native untuk alarm.
 | Capacitor | 6.2.4 (Android) |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/SyarifWorkspace-debug.apk` (6,3 MB) |
-| SHA-256 APK | `13ac4f5b070606578c1d2070f3e2c65ae79203e7c48c169e729eb0af2757ced1` |
+| SHA-256 APK | `ed55a203b5d523f29d11e58abe056b8eec8f51859b55208594ac29cde5f24bbe` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
 
 ## Isi repositori
