@@ -346,8 +346,9 @@ public class AlarmFlowTest {
         AlarmScheduler.snooze(context, 2, "Lain", "", "standard", 1L);
         Thread.sleep(60);
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{3, now + 180_000L})));
-        assertEquals(1, AlarmScheduler.scheduledCount(context));
-        assertEquals(1, futureAlarmCount());
+        // Tersisa jadwal baru + alarm tunda yang masih 5 menit; tunda yang sudah lewat dibuang.
+        assertEquals(2, AlarmScheduler.scheduledCount(context));
+        assertEquals(2, futureAlarmCount());
     }
 
     @Test

@@ -205,8 +205,12 @@ final class AlarmScheduler {
             JSONObject o = all.optJSONObject(i);
             if (o == null) continue;
             long at = o.optLong(EXTRA_AT, 0L);
-            if (at <= now) continue; // jadwal yang sudah lewat dibuang
             boolean isSnooze = o.optBoolean("snooze", false);
+            if (at <= now) {
+                // Jadwal yang sudah lewat dibuang; sisa PendingIntent alarm tunda ikut dicabut.
+                if (isSnooze) cancelId(c, o.optInt(EXTRA_ID, -1));
+                continue;
+            }
             if (isSnooze) stillSnoozed.put(o);
             scheduleOne(c,
                     o.optInt(EXTRA_ID, 1000 + i),
