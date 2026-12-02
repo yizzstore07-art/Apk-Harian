@@ -1,0 +1,3350 @@
+<!DOCTYPE html>
+<!--
+  AmanahKu / Syarif Workspace — HTML asli (desain tidak diubah).
+  Penyesuaian untuk APK Capacitor 6 (lihat scripts/prepare-web.js):
+  1. Tailwind CDN + Google Fonts diganti aset lokal (tailwind.css, fonts/) agar offline.
+  2. triggerReminderAlert() melewati alarm nyata saat engine native aktif (cegah alarm ganda);
+     key berawalan "test-" tetap diputar di JS.
+  3. API key Gemini tidak lagi ditanam di file; diisi pengguna lewat menu Pengaturan
+     (localStorage "amanahku_gemini_key_v1" / settings.geminiKey).
+-->
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#FFFFFF">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>AmanahKu — Muhammad Syarif</title>
+    <!-- Tailwind CSS lokal (hasil compile, bukan CDN) agar UI tetap benar saat offline -->
+    <link rel="stylesheet" href="tailwind.css">
+    
+    <style>
+        /* Font lokal (Plus Jakarta Sans variable) supaya tampilan tetap sama tanpa internet */
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            src: url('fonts/PlusJakartaSans.ttf') format('truetype');
+            font-weight: 200 800;
+            font-style: normal;
+            font-display: swap;
+        }
+        /* Reset Full-Screen Edge-to-Edge */
+        html, body {
+            width: 100%;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 0;
+            background-color: #FAFAFA;
+            color: #09090B;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Angka keuangan sejajar presisi */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Sembunyikan scrollbar */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Animasi Halaman Halus */
+        .view-section {
+            animation: fadeSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Animasi Bottom Sheet */
+        .sheet-panel {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        /* Efek Tekan Minimalis */
+        .tap-scale:active {
+            transform: scale(0.97);
+            transition: transform 0.1s ease;
+        }
+
+        /* Animasi Titik Mengetik AI */
+        .typing-dot {
+            animation: typingBounce 1.4s infinite ease-in-out both;
+        }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typingBounce {
+            0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Safe Area Padding untuk Android/iOS */
+        .pb-safe {
+            padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 76px);
+        }
+        .nav-safe {
+            padding-bottom: max(env(safe-area-inset-bottom, 8px), 10px);
+        }
+    </style>
+</head>
+<body class="selection:bg-zinc-900 selection:text-white">
+
+    <!-- ================= TOP BAR MINIMALIS (STICKY FULL WIDTH) ================= -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 px-5 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-3 cursor-pointer tap-scale" onclick="switchTab('profil')">
+            <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-900 text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0">
+                MS
+            </div>
+            <div>
+                <p class="text-[11px] font-medium text-zinc-500 leading-none" id="topbar-date">Kamis, 26 Nov</p>
+                <h1 class="text-sm font-bold text-zinc-900 mt-1 leading-none" id="topbar-name">Muhammad Syarif</h1>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button onclick="switchTab('sholat')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 text-xs font-semibold transition tap-scale max-w-[115px]">
+                <svg class="w-3.5 h-3.5 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                <span id="topbar-city" class="truncate">Cirebon</span>
+            </button>
+            <button onclick="openChatSheet()" aria-label="Asisten AI" class="p-2 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 transition tap-scale flex items-center gap-1.5 px-2.5">
+                <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
+                <span class="text-[11px] font-bold">AI</span>
+            </button>
+            <button onclick="openSettingsSheet()" aria-label="Pengaturan" class="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 transition tap-scale relative">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span id="alarm-active-dot" class="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= BANNER ALARM / PENGINGAT AKTIF ================= -->
+    <div id="alarm-banner" class="fixed top-4 left-4 right-4 z-50 bg-zinc-900 text-white p-4 rounded-2xl shadow-2xl border border-zinc-700 hidden transition-all">
+        <div class="flex flex-col gap-3">
+            <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5 animate-pulse">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <span id="alarm-banner-tag" class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Pengingat Waktu</span>
+                    <h4 id="alarm-banner-title" class="text-sm font-extrabold text-white mt-0.5">Judul Pengingat</h4>
+                    <p id="alarm-banner-desc" class="text-xs text-zinc-300 mt-0.5 leading-relaxed">Keterangan pengingat</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="snoozeAlarmBanner()" class="py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-bold tap-scale">
+                    Tunda 5 Menit
+                </button>
+                <button onclick="dismissAlarmBanner()" class="py-2 px-3 rounded-xl bg-white hover:bg-zinc-100 text-zinc-900 text-xs font-extrabold tap-scale">
+                    Matikan Alarm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TOAST NOTIFIKASI MINIMALIS ================= -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 text-white px-4 py-2.5 rounded-full text-xs font-medium shadow-lg flex items-center gap-2 transition-all duration-200 opacity-0 pointer-events-none whitespace-nowrap">
+        <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="toast-message">Tersimpan</span>
+    </div>
+
+    <!-- ================= KONTEN UTAMA (100% FULL WIDTH) ================= -->
+    <main class="w-full px-5 pt-5 pb-safe space-y-6">
+
+        <!-- ==================== 1. TAB BERANDA ==================== -->
+        <section id="view-beranda" class="view-section space-y-6">
+            
+            <!-- Ringkasan Saldo Bersih -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-zinc-500">Saldo Bersih</span>
+                    <button onclick="openFinanceSheet()" class="inline-flex items-center gap-1 text-xs font-semibold bg-zinc-900 text-white px-3 py-1.5 rounded-lg hover:bg-zinc-800 transition tap-scale">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Catat
+                    </button>
+                </div>
+                <div class="mt-2 mb-5">
+                    <h2 class="text-3xl font-extrabold tracking-tight text-zinc-900 tabular-nums" id="dash-balance">Rp 0</h2>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-4 border-t border-zinc-100">
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-medium text-zinc-500">Pemasok / Masuk</p>
+                            <p class="text-sm font-bold text-zinc-900 tabular-nums truncate mt-0.5" id="dash-income">Rp 0</p>
+                        </div>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-medium text-zinc-500">Pengeluaran</p>
+                            <p class="text-sm font-bold text-zinc-900 tabular-nums truncate mt-0.5" id="dash-expense">Rp 0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ringkasan Tabungan & Jalan Pintas AI di Beranda -->
+                <div class="grid grid-cols-2 gap-2.5 mt-4 pt-3.5 border-t border-zinc-100">
+                    <div onclick="openSavingsFromDash()" class="p-3 rounded-xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-200/60 cursor-pointer transition tap-scale">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-zinc-500">Total Tabungan</span>
+                            <svg class="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/></svg>
+                        </div>
+                        <p class="text-sm font-extrabold text-zinc-900 tabular-nums truncate mt-1" id="dash-savings-total">Rp 0</p>
+                    </div>
+                    <div onclick="openChatSheet()" class="p-3 rounded-xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-200/60 cursor-pointer transition tap-scale">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-zinc-500">Asisten AI</span>
+                            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
+                        </div>
+                        <p class="text-xs font-bold text-zinc-800 truncate mt-1.5">Tanya Kondisi Kas &rarr;</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kartu Sholat Berikutnya (Sleek Dark Card) -->
+            <div onclick="switchTab('sholat')" class="bg-zinc-900 text-white rounded-2xl p-5 flex items-center justify-between cursor-pointer tap-scale">
+                <div class="min-w-0 pr-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Sholat Berikutnya</span>
+                    </div>
+                    <h3 class="text-2xl font-extrabold mt-1" id="dash-prayer-name">Dzuhur</h3>
+                    <p class="text-xs text-zinc-400 mt-0.5 tabular-nums truncate" id="dash-prayer-time">11:44 WIB</p>
+                </div>
+                <div class="text-right shrink-0">
+                    <div class="bg-zinc-800 border border-zinc-700 px-3.5 py-2.5 rounded-xl font-mono text-base font-bold tabular-nums" id="dash-prayer-countdown">
+                        00:00:00
+                    </div>
+                    <p class="text-[10px] text-zinc-400 mt-1.5">Jadwal & Kiblat &rarr;</p>
+                </div>
+            </div>
+
+            <!-- Agenda Hari Ini (Ringkas) -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-zinc-900">Agenda Hari Ini</h3>
+                        <p class="text-[11px] text-zinc-500" id="dash-agenda-progress">0 dari 0 selesai</p>
+                    </div>
+                    <button onclick="openActivitySheet()" class="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200/70 px-3 py-1.5 rounded-lg transition tap-scale">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Tambah
+                    </button>
+                </div>
+                <div id="dash-agenda-list" class="space-y-2">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+
+            <!-- Mutasi Keuangan Terakhir -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-zinc-900">Mutasi Terakhir</h3>
+                    <button onclick="switchTab('keuangan')" class="text-xs font-semibold text-zinc-500 hover:text-zinc-900">Semua &rarr;</button>
+                </div>
+                <div id="dash-tx-list" class="bg-white border border-zinc-200/90 rounded-2xl divide-y divide-zinc-100 overflow-hidden">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== 2. TAB KEUANGAN & TABUNGAN ==================== -->
+        <section id="view-keuangan" class="view-section hidden space-y-5">
+            
+            <!-- Sub-Tab Switcher Utama: Transaksi vs Tabungan -->
+            <div class="grid grid-cols-2 p-1 bg-zinc-200/80 rounded-2xl text-xs font-bold">
+                <button onclick="switchFinanceSubTab('transaksi')" id="subtab-transaksi" class="py-2.5 rounded-xl bg-white text-zinc-900 shadow-2xs transition">
+                    Transaksi Kas
+                </button>
+                <button onclick="switchFinanceSubTab('tabungan')" id="subtab-tabungan" class="py-2.5 rounded-xl text-zinc-600 transition">
+                    Tabungan & Target
+                </button>
+            </div>
+
+            <!-- SUB-VIEW A: TRANSAKSI KAS -->
+            <div id="fin-subview-transaksi" class="space-y-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Keuangan & Pemasok</h2>
+                        <p class="text-xs text-zinc-500">Catat arus masuk pemasok dan pengeluaran</p>
+                    </div>
+                    <button onclick="openFinanceSheet()" class="inline-flex items-center gap-1.5 bg-zinc-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl hover:bg-zinc-800 transition tap-scale">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Transaksi
+                    </button>
+                </div>
+
+                <!-- Ringkasan 3 Kolom -->
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                        <p class="text-[11px] font-medium text-zinc-500">Pemasok/Masuk</p>
+                        <p class="text-xs sm:text-sm font-bold text-emerald-600 tabular-nums mt-1 truncate" id="fin-summary-in">Rp 0</p>
+                    </div>
+                    <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                        <p class="text-[11px] font-medium text-zinc-500">Pengeluaran</p>
+                        <p class="text-xs sm:text-sm font-bold text-rose-600 tabular-nums mt-1 truncate" id="fin-summary-out">Rp 0</p>
+                    </div>
+                    <div class="bg-white border border-zinc-200/90 rounded-xl p-3">
+                        <p class="text-[11px] font-medium text-zinc-500">Saldo</p>
+                        <p class="text-xs sm:text-sm font-bold text-zinc-900 tabular-nums mt-1 truncate" id="fin-summary-bal">Rp 0</p>
+                    </div>
+                </div>
+
+                <!-- Segmented Filter Control -->
+                <div class="grid grid-cols-3 p-1 bg-zinc-200/70 rounded-xl text-xs font-semibold">
+                    <button onclick="setFinanceFilter('all')" id="seg-all" class="seg-btn py-2 rounded-lg bg-white text-zinc-900 shadow-2xs transition">Semua</button>
+                    <button onclick="setFinanceFilter('in')" id="seg-in" class="seg-btn py-2 rounded-lg text-zinc-600 transition">Pemasok/Masuk</button>
+                    <button onclick="setFinanceFilter('out')" id="seg-out" class="seg-btn py-2 rounded-lg text-zinc-600 transition">Pengeluaran</button>
+                </div>
+
+                <!-- Daftar Transaksi Lengkap -->
+                <div id="fin-full-list" class="space-y-2.5">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+
+            <!-- SUB-VIEW B: TABUNGAN & TARGET IMPIAN -->
+            <div id="fin-subview-tabungan" class="hidden space-y-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Tabungan & Target</h2>
+                        <p class="text-xs text-zinc-500">Sisihkan dana usaha, darurat, & impian</p>
+                    </div>
+                    <button onclick="openSavingsGoalSheet()" class="inline-flex items-center gap-1.5 bg-zinc-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl hover:bg-zinc-800 transition tap-scale">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        Target Baru
+                    </button>
+                </div>
+
+                <!-- Kartu Total Dana Tersimpan -->
+                <div class="bg-zinc-900 text-white rounded-2xl p-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-zinc-400">Total Dana Tersimpan</span>
+                        <span class="text-[11px] font-bold bg-emerald-500/20 text-emerald-400 px-2.5 py-0.5 rounded-full" id="sav-goal-count">0 Target</span>
+                    </div>
+                    <h3 class="text-3xl font-extrabold tracking-tight text-white tabular-nums mt-2" id="sav-total-amount">Rp 0</h3>
+                    <p class="text-[11px] text-zinc-400 mt-1.5" id="sav-total-target-info">Dari total target Rp 0</p>
+                </div>
+
+                <!-- Daftar Kartu Target Tabungan -->
+                <div id="savings-list" class="space-y-3">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== 3. TAB JADWAL SHOLAT & KIBLAT ==================== -->
+        <section id="view-sholat" class="view-section hidden space-y-5">
+            
+            <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Jadwal Sholat & Kiblat</h2>
+                    <p class="text-xs text-zinc-500 truncate" id="prayer-full-date">Hari ini</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="detectGpsLocation(true)" id="btn-gps-detect" title="Deteksi Lokasi GPS Sekarang" class="p-2 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 transition tap-scale flex items-center gap-1 text-xs font-semibold px-2.5">
+                        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+                        <span>GPS</span>
+                    </button>
+                    <select id="prayer-city-dropdown" onchange="handleCityChange(this.value)" class="bg-white border border-zinc-200 text-zinc-900 text-xs font-semibold px-2.5 py-2 rounded-xl focus:outline-none focus:border-zinc-900 max-w-[130px]">
+                        <!-- Diisi via JS -->
+                    </select>
+                </div>
+            </div>
+
+            <!-- Info Sumber Lokasi Presisi -->
+            <div class="bg-white border border-zinc-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="prayer-source-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span id="prayer-location-detail" class="font-semibold text-zinc-700 truncate">Wilayah: Cirebon</span>
+                </div>
+                <span id="prayer-method-badge" class="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md shrink-0">Kemenag RI</span>
+            </div>
+
+            <!-- Highlight Waktu Berikutnya -->
+            <div class="bg-zinc-900 text-white rounded-2xl p-5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Menuju Waktu Sholat (Adzan)</span>
+                        <h3 class="text-2xl font-extrabold mt-1" id="prayer-highlight-name">Dzuhur</h3>
+                        <p class="text-xs text-zinc-400 mt-0.5 tabular-nums" id="prayer-highlight-clock">Pukul 11:44 WIB</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="bg-zinc-800 border border-zinc-700 px-3.5 py-2.5 rounded-xl font-mono text-lg font-bold tabular-nums" id="prayer-highlight-timer">
+                            00:00:00
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- List 5 Waktu Sholat -->
+            <div id="prayer-times-list" class="bg-white border border-zinc-200/90 rounded-2xl divide-y divide-zinc-100 overflow-hidden">
+                <!-- Diisi via JS -->
+            </div>
+
+            <!-- Kartu Kompas Arah Kiblat -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-zinc-900">Arah Kiblat (Ka'bah)</h3>
+                        <p class="text-[11px] text-zinc-500" id="qibla-coords-label">Berdasarkan lokasi aktif Anda</p>
+                    </div>
+                    <button onclick="enableCompassSensor()" id="btn-compass-sensor" class="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-bold transition tap-scale">
+                        Aktifkan Sensor
+                    </button>
+                </div>
+
+                <!-- Piringan Kompas Interaktif -->
+                <div class="flex flex-col items-center justify-center py-2">
+                    <div class="relative w-48 h-48 rounded-full border-4 border-zinc-100 bg-zinc-50/80 shadow-inner flex items-center justify-center">
+                        <!-- Piringan Mata Angin yang berputar sesuai arah HP -->
+                        <div id="compass-dial" class="absolute inset-0 transition-transform duration-150 ease-out">
+                            <span class="absolute top-2 left-1/2 -translate-x-1/2 text-[11px] font-extrabold text-rose-600">U</span>
+                            <span class="absolute bottom-2 left-1/2 -translate-x-1/2 text-[11px] font-bold text-zinc-400">S</span>
+                            <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-zinc-400">T</span>
+                            <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-zinc-400">B</span>
+
+                            <!-- Jarum Kiblat di dalam piringan -->
+                            <div id="qibla-needle" class="absolute inset-0 flex items-center justify-center" style="transform: rotate(295deg);">
+                                <div class="w-1 h-36 relative flex flex-col items-center">
+                                    <!-- Ikon Ka'bah / Penunjuk Kiblat -->
+                                    <div class="w-6 h-6 -mt-1 rounded-lg bg-zinc-900 text-amber-400 border border-amber-400/50 flex items-center justify-center shadow-md">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.5 8 12 11.7 5.5 8 12 4.3z"/></svg>
+                                    </div>
+                                    <div class="w-1 flex-1 bg-gradient-to-b from-emerald-500 to-transparent rounded-full"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Titik Tengah Kompas -->
+                        <div class="w-14 h-14 rounded-full bg-white border border-zinc-200 shadow-sm z-10 flex flex-col items-center justify-center">
+                            <span id="qibla-degree-text" class="text-sm font-extrabold text-zinc-900 tabular-nums">295°</span>
+                            <span class="text-[9px] font-bold text-zinc-400 uppercase">Kiblat</span>
+                        </div>
+                    </div>
+
+                    <p id="compass-status-text" class="text-[11px] text-zinc-500 text-center mt-3 leading-relaxed">
+                        Arah Kiblat <strong id="qibla-direction-desc" class="text-zinc-800">295° Barat Laut</strong> dari Utara sejati.
+                    </p>
+                    <p id="compass-debug-heading" class="text-[10px] font-mono text-zinc-400 text-center mt-1">
+                        Menunggu sensor magnetik HP...
+                    </p>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== 4. TAB AGENDA / KEGIATAN HARIAN ==================== -->
+        <section id="view-agenda" class="view-section hidden space-y-5">
+            
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-extrabold text-zinc-900 tracking-tight">Kalender & Kegiatan</h2>
+                    <p class="text-xs text-zinc-500">Pilih tanggal dan atur alarm pengingat</p>
+                </div>
+                <button onclick="openActivitySheet()" class="inline-flex items-center gap-1.5 bg-zinc-900 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl hover:bg-zinc-800 transition tap-scale">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Kegiatan
+                </button>
+            </div>
+
+            <!-- Kalender Bulanan Minimalis -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <button onclick="changeCalendarMonth(-1)" aria-label="Bulan Sebelumnya" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-600 tap-scale">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <h3 id="cal-month-label" class="text-sm font-extrabold text-zinc-900">November 2026</h3>
+                        <button onclick="jumpToToday()" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 hover:bg-zinc-200">Hari Ini</button>
+                    </div>
+                    <button onclick="changeCalendarMonth(1)" aria-label="Bulan Berikutnya" class="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-600 tap-scale">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </div>
+
+                <!-- Header Nama Hari -->
+                <div class="grid grid-cols-7 text-center text-[10px] font-bold text-zinc-400 mb-1.5">
+                    <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+                </div>
+
+                <!-- Grid Tanggal -->
+                <div id="cal-days-grid" class="grid grid-cols-7 gap-1 text-center">
+                    <!-- Diisi via JS -->
+                </div>
+            </div>
+
+            <!-- Label Tanggal Terpilih -->
+            <div class="flex items-center justify-between pt-1">
+                <h3 id="selected-date-label" class="text-xs font-bold uppercase tracking-wider text-zinc-500">Agenda Tanggal Terpilih</h3>
+                <span id="selected-date-count" class="text-xs font-semibold text-zinc-400">0 kegiatan</span>
+            </div>
+
+            <!-- Daftar Kegiatan -->
+            <div id="agenda-full-list" class="space-y-2.5">
+                <!-- Diisi via JS -->
+            </div>
+
+        </section>
+
+        <!-- ==================== 5. TAB PROFIL SAYA ==================== -->
+        <section id="view-profil" class="view-section hidden space-y-5">
+            
+            <!-- Kartu Identitas -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 flex items-center gap-4">
+                <div id="profile-badge" class="w-14 h-14 rounded-full bg-zinc-900 text-white flex items-center justify-center text-lg font-extrabold tracking-wider shrink-0">
+                    MS
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h2 class="text-base font-extrabold text-zinc-900 truncate" id="profile-name-display">Muhammad Syarif</h2>
+                    <p class="text-xs text-zinc-500 mt-0.5 line-clamp-2" id="profile-bio-display">Mengelola usaha, catatan harian, dan ibadah dengan teratur.</p>
+                    <div class="inline-flex items-center gap-1 mt-2 text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-2.5 py-0.5 rounded-md max-w-full">
+                        <svg class="w-3 h-3 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                        <span id="profile-city-display" class="truncate">Cirebon</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Form Edit Profil -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-4">
+                <h3 class="text-sm font-bold text-zinc-900">Edit Profil Pribadi</h3>
+                <form onsubmit="saveProfileForm(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Warna Avatar</label>
+                        <div class="flex items-center gap-2.5" id="color-picker-list">
+                            <!-- Diisi via JS -->
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Nama Lengkap</label>
+                        <input type="text" id="input-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Bio / Catatan Singkat</label>
+                        <input type="text" id="input-bio" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Lokasi Jadwal Sholat & Kiblat</label>
+                        <div class="flex gap-2">
+                            <select id="input-city" class="flex-1 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                                <!-- Diisi via JS -->
+                            </select>
+                            <button type="button" onclick="detectGpsLocation(true)" class="px-3.5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold shrink-0 tap-scale">
+                                Pakai GPS
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3 rounded-xl text-sm transition tap-scale">
+                        Simpan Profil
+                    </button>
+                </form>
+            </div>
+
+            <!-- Manajemen Data -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-zinc-900">Data & Cadangan</h3>
+                <p class="text-xs text-zinc-500">Semua catatan tersimpan otomatis di memori HP Anda.</p>
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <button onclick="exportBackup()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Unduh JSON
+                    </button>
+                    <button onclick="openInstallHint()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                        Layar Utama
+                    </button>
+                </div>
+                <button onclick="resetAllData()" class="w-full py-2.5 px-3 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition tap-scale">
+                    Reset Semua Data ke Default
+                </button>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- ================= FLOATING AI CHAT BUTTON ================= -->
+    <button onclick="openChatSheet()" aria-label="Buka Asisten AI" class="fixed right-5 bottom-24 z-30 w-12 h-12 rounded-full bg-zinc-900 text-white shadow-xl border border-zinc-700 flex items-center justify-center hover:bg-zinc-800 transition tap-scale">
+        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    </button>
+
+    <!-- ================= BOTTOM NAVIGATION BAR (FIXED FULL WIDTH) ================= -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-2 pt-2 nav-safe flex justify-around items-center">
+        <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-900 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span class="text-[10px] font-bold">Beranda</span>
+        </button>
+
+        <button onclick="switchTab('keuangan')" id="tab-btn-keuangan" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span class="text-[10px] font-medium">Keuangan</span>
+        </button>
+
+        <button onclick="switchTab('sholat')" id="tab-btn-sholat" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="text-[10px] font-medium">Sholat</span>
+        </button>
+
+        <button onclick="switchTab('agenda')" id="tab-btn-agenda" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span class="text-[10px] font-medium">Agenda</span>
+        </button>
+
+        <button onclick="switchTab('profil')" id="tab-btn-profil" class="nav-item flex flex-col items-center justify-center py-1 px-3 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span class="text-[10px] font-medium">Profil</span>
+        </button>
+    </nav>
+
+    <!-- ================= BOTTOM SHEET: TRANSAKSI KEUANGAN ================= -->
+    <div id="sheet-finance" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900" id="sheet-finance-title">Catat Transaksi</h3>
+                <button onclick="closeFinanceSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="submitFinanceForm(event)" class="space-y-4">
+                <input type="hidden" id="fin-id">
+
+                <!-- Jenis Transaksi -->
+                <div class="grid grid-cols-2 gap-2 p-1 bg-zinc-100 rounded-xl">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="fin-type" value="in" class="peer hidden" checked>
+                        <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-2xs transition">
+                            Pemasok / Masuk
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="fin-type" value="out" class="peer hidden">
+                        <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-rose-600 peer-checked:shadow-2xs transition">
+                            Pengeluaran
+                        </div>
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Nominal (Rp)</label>
+                    <input type="text" inputmode="numeric" id="fin-amount" required placeholder="0" oninput="formatAmountInput(this)" class="w-full px-3.5 py-3 rounded-xl border border-zinc-200 text-lg font-extrabold text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Keterangan / Nama Pemasok</label>
+                    <input type="text" id="fin-title" required placeholder="Contoh: Setoran Pemasok / Beli Stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Tanggal</label>
+                        <input type="date" id="fin-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Catatan (Opsional)</label>
+                        <input type="text" id="fin-note" placeholder="No. nota / detail" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">
+                    Simpan Transaksi
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: KEGIATAN HARIAN ================= -->
+    <div id="sheet-activity" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[90dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900" id="sheet-activity-title">Tambah Kegiatan</h3>
+                <button onclick="closeActivitySheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="submitActivityForm(event)" class="space-y-4">
+                <input type="hidden" id="act-id">
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Judul Kegiatan</label>
+                    <input type="text" id="act-title" required placeholder="Contoh: Cek barang masuk dari pemasok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Tanggal</label>
+                        <input type="date" id="act-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Waktu</label>
+                        <input type="time" id="act-time" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Alarm Pengingat Sebelum Waktu Tiba</label>
+                    <select id="act-remind" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                        <option value="-1">Tanpa Pengingat</option>
+                        <option value="0">Tepat saat waktu tiba</option>
+                        <option value="5">5 menit sebelumnya</option>
+                        <option value="10">10 menit sebelumnya</option>
+                        <option value="15" selected>15 menit sebelumnya</option>
+                        <option value="30">30 menit sebelumnya</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Catatan Detail</label>
+                    <textarea id="act-desc" rows="2" placeholder="Tulis detail kegiatan di sini..." class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                </div>
+
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">
+                    Simpan Kegiatan
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: MENU SETTINGS / PENGATURAN ================= -->
+    <div id="sheet-settings" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[90dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-extrabold text-zinc-900">Pengaturan, Adzan & APK</h3>
+                    <p class="text-xs text-zinc-500">Suara Adzan untuk sholat & alarm biasa untuk kegiatan</p>
+                </div>
+                <button onclick="closeSettingsSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- Izin Notifikasi Sistem & Status APK -->
+                <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h4 class="text-xs font-bold text-zinc-900">Notifikasi Android / Browser</h4>
+                            <span id="apk-env-badge" class="text-[9px] font-bold bg-zinc-200 text-zinc-700 px-1.5 py-0.5 rounded">APK Ready</span>
+                        </div>
+                        <p id="notif-permission-status" class="text-[11px] text-zinc-500 mt-0.5">Izinkan notifikasi agar muncul di bar atas HP</p>
+                    </div>
+                    <button onclick="requestNotificationPermission()" class="px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold shrink-0 tap-scale">
+                        Aktifkan
+                    </button>
+                </div>
+
+                <!-- Toggle Pengingat Sholat -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div>
+                        <h4 class="text-sm font-bold text-zinc-900">Alarm Adzan Waktu Sholat</h4>
+                        <p class="text-xs text-zinc-500">Kumandangkan suara Adzan saat waktu sholat tiba</p>
+                    </div>
+                    <input type="checkbox" id="set-prayer-alarm" onchange="updateSettings()" class="w-5 h-5 accent-zinc-900 rounded cursor-pointer">
+                </div>
+
+                <!-- Pilihan Jenis Suara Adzan -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div>
+                        <h4 class="text-sm font-bold text-zinc-900">Audio Adzan Sholat</h4>
+                        <p class="text-xs text-zinc-500">Otomatis cadangan nada Adzan jika offline</p>
+                    </div>
+                    <select id="set-adzan-voice" onchange="updateSettings()" class="px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-900 bg-white">
+                        <option value="makkah">Adzan Makkah</option>
+                        <option value="madinah">Adzan Madinah</option>
+                        <option value="synth">Nada Adzan Offline</option>
+                    </select>
+                </div>
+
+                <!-- Pengingat Sebelum Sholat -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div>
+                        <h4 class="text-sm font-bold text-zinc-900">Pengingat Persiapan Sholat</h4>
+                        <p class="text-xs text-zinc-500">Notifikasi sebelum masuk waktu sholat</p>
+                    </div>
+                    <select id="set-prayer-pre" onchange="updateSettings()" class="px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-900 bg-white">
+                        <option value="0">Tepat waktu</option>
+                        <option value="5">5 mnt sebelum</option>
+                        <option value="10">10 mnt sebelum</option>
+                    </select>
+                </div>
+
+                <!-- Toggle Pengingat Kegiatan -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div>
+                        <h4 class="text-sm font-bold text-zinc-900">Alarm Kegiatan Harian</h4>
+                        <p class="text-xs text-zinc-500">Pengingat otomatis sebelum jadwal kegiatan</p>
+                    </div>
+                    <input type="checkbox" id="set-activity-alarm" onchange="updateSettings()" class="w-5 h-5 accent-zinc-900 rounded cursor-pointer">
+                </div>
+
+                <!-- Toggle Suara & Mode Pengulangan Alarm -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div>
+                        <h4 class="text-sm font-bold text-zinc-900">Suara & Getar Alarm</h4>
+                        <p class="text-xs text-zinc-500">Bunyikan dering dan getaran pengingat</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="set-alarm-repeat" onchange="updateSettings()" class="px-2.5 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-900 bg-white">
+                            <option value="loop">Berulang</option>
+                            <option value="once">1x Bunyi</option>
+                        </select>
+                        <input type="checkbox" id="set-sound-enabled" onchange="updateSettings()" class="w-5 h-5 accent-zinc-900 rounded cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Pengaturan Google AI Studio (Gemini) API Key -->
+                <div class="py-2 space-y-2 border-b border-zinc-100">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="text-sm font-bold text-zinc-900">API Key Google AI Studio (Gemini)</h4>
+                            <p class="text-xs text-zinc-500">Otak AI Gemini untuk analisis & perintah otomatis</p>
+                        </div>
+                        <span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md">Gemini AI</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="password" id="set-gemini-key" placeholder="AIza... / api-key Gemini" class="flex-1 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-mono text-zinc-900 focus:outline-none focus:border-zinc-900">
+                        <button type="button" onclick="updateSettings()" class="px-3.5 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold shrink-0 tap-scale">Simpan</button>
+                    </div>
+                </div>
+
+                <!-- Tombol Tes Suara Adzan vs Alarm Biasa -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="testAdzanSound()" class="py-3 px-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition tap-scale flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                        Tes Adzan Sholat
+                    </button>
+                    <button onclick="testAlarmSound()" class="py-3 px-2 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg>
+                        Tes Alarm Biasa
+                    </button>
+                </div>
+                <button onclick="syncAllNativeAlarms(true)" class="w-full py-2.5 px-3 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-800 hover:bg-zinc-200 transition tap-scale">
+                    Sinkronkan Jadwal Alarm APK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: INFO LAYAR UTAMA ================= -->
+    <div id="sheet-install" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <h3 class="text-base font-extrabold text-zinc-900 mb-2">Pasang ke Layar Utama Android</h3>
+            <p class="text-xs text-zinc-500 leading-relaxed mb-4">Agar aplikasi terbuka layar penuh seperti aplikasi bawaan Android tanpa bilah alamat browser:</p>
+            <ol class="space-y-2.5 text-xs text-zinc-700 mb-5">
+                <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-zinc-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">1</span>Buka halaman ini di browser <strong>Chrome</strong> Android.</li>
+                <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-zinc-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">2</span>Ketuk ikon menu <strong>Titik Tiga (⋮)</strong> di pojok kanan atas.</li>
+                <li class="flex items-center gap-2.5"><span class="w-5 h-5 rounded-full bg-zinc-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0">3</span>Pilih <strong>Tambahkan ke Layar utama</strong> (<em>Add to Home screen</em>).</li>
+            </ol>
+            <button onclick="closeInstallHint()" class="w-full bg-zinc-900 text-white font-semibold py-3 rounded-xl text-sm">Tutup</button>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: TARGET TABUNGAN BARU / EDIT ================= -->
+    <div id="sheet-savings-goal" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-zinc-900" id="sheet-sav-title">Target Tabungan Baru</h3>
+                <button onclick="closeSavingsGoalSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="submitSavingsGoalForm(event)" class="space-y-4">
+                <input type="hidden" id="sav-id">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Target Tabungan</label>
+                    <input type="text" id="sav-name" required placeholder="Contoh: Dana Darurat / Modal Stok Pemasok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Target Nominal (Rp)</label>
+                        <input type="text" inputmode="numeric" id="sav-target" required placeholder="0" oninput="formatAmountInput(this)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-extrabold text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Saldo Awal (Rp)</label>
+                        <input type="text" inputmode="numeric" id="sav-current" placeholder="0" oninput="formatAmountInput(this)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-extrabold text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Target Tanggal</label>
+                        <input type="date" id="sav-deadline" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1">Catatan (Opsional)</label>
+                        <input type="text" id="sav-note" placeholder="Rencana penggunaan" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">
+                    Simpan Target Tabungan
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= BOTTOM SHEET: SETOR / TARIK TABUNGAN ================= -->
+    <div id="sheet-savings-tx" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-extrabold text-zinc-900" id="sheet-sav-tx-title">Setor Tabungan</h3>
+                    <p class="text-xs text-zinc-500" id="sheet-sav-tx-sub">Target: -</p>
+                </div>
+                <button onclick="closeSavingsTxSheet()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <form onsubmit="submitSavingsTxForm(event)" class="space-y-4">
+                <input type="hidden" id="sav-tx-id">
+                <input type="hidden" id="sav-tx-mode">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Nominal (Rp)</label>
+                    <input type="text" inputmode="numeric" id="sav-tx-amount" required placeholder="0" oninput="formatAmountInput(this)" class="w-full px-3.5 py-3 rounded-xl border border-zinc-200 text-lg font-extrabold text-zinc-900 tabular-nums focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" onclick="quickAddSavAmount(50000)" class="flex-1 py-2 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-700 hover:bg-zinc-200">+50rb</button>
+                    <button type="button" onclick="quickAddSavAmount(100000)" class="flex-1 py-2 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-700 hover:bg-zinc-200">+100rb</button>
+                    <button type="button" onclick="quickAddSavAmount(500000)" class="flex-1 py-2 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-700 hover:bg-zinc-200">+500rb</button>
+                </div>
+                <button type="submit" id="sav-tx-submit-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">
+                    Konfirmasi Setoran
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL FULL-HEIGHT: ASISTEN AI CHAT ================= -->
+    <div id="sheet-ai-chat" class="fixed inset-0 z-50 bg-white hidden flex flex-col w-full h-[100dvh]">
+        <!-- Header Chat -->
+        <div class="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between bg-white shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
+                </div>
+                <div>
+                    <h3 class="text-sm font-extrabold text-zinc-900">Asisten AI AmanahKu</h3>
+                    <p id="ai-status-indicator" class="text-[11px] text-emerald-600 font-semibold">Gemini 2.5 Flash • Siap</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="clearChatHistory()" title="Bersihkan Chat" class="p-2 rounded-xl bg-zinc-100 text-zinc-600 hover:text-zinc-900 text-xs font-semibold tap-scale">
+                    Reset
+                </button>
+                <button onclick="closeChatSheet()" aria-label="Tutup Chat" class="p-2 rounded-xl bg-zinc-100 text-zinc-600 hover:text-zinc-900 tap-scale">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Area Pesan Chat -->
+        <div id="ai-chat-messages" class="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-zinc-50/70">
+            <!-- Diisi via JS -->
+        </div>
+
+        <!-- Quick Prompts & Input -->
+        <div class="bg-white border-t border-zinc-200 px-4 pt-2.5 pb-4 shrink-0 space-y-2.5">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                <button type="button" onclick="sendQuickPrompt('Analisis kondisi keuangan dan pemasokku saat ini')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
+                    Analisis keuanganku
+                </button>
+                <button type="button" onclick="sendQuickPrompt('Bagaimana progres tabunganku dan tips agar cepat tercapai?')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
+                    Tips hemat & nabung
+                </button>
+                <button type="button" onclick="sendQuickPrompt('Rangkum agendaku hari ini dan jadwal sholat berikutnya')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
+                    Rangkum agendaku hari ini
+                </button>
+            </div>
+
+            <form onsubmit="handleChatSubmit(event)" class="flex items-center gap-2">
+                <input type="text" id="ai-chat-input" placeholder="Tanya seputar keuangan, tabungan, atau agenda..." autocomplete="off" class="flex-1 px-4 py-3 rounded-2xl bg-zinc-100 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white transition">
+                <button type="submit" id="ai-chat-send-btn" class="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 hover:bg-zinc-800 disabled:opacity-40 transition tap-scale">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= JAVASCRIPT LOGIC ================= -->
+    <script>
+        // --- 1. DATA JADWAL SHOLAT & KOORDINAT PER KOTA ---
+        const PRAYER_CITIES = {
+            "Cirebon": { subuh: "04:12", dzuhur: "11:44", ashar: "15:07", maghrib: "17:54", isya: "19:07", tz: "WIB", lat: -6.7320, lng: 108.5523 },
+            "Jakarta": { subuh: "04:18", dzuhur: "11:51", ashar: "15:14", maghrib: "18:01", isya: "19:14", tz: "WIB", lat: -6.2088, lng: 106.8456 },
+            "Bandung": { subuh: "04:15", dzuhur: "11:48", ashar: "15:11", maghrib: "17:58", isya: "19:11", tz: "WIB", lat: -6.9175, lng: 107.6191 },
+            "Surabaya": { subuh: "03:54", dzuhur: "11:27", ashar: "14:51", maghrib: "17:38", isya: "18:51", tz: "WIB", lat: -7.2575, lng: 112.7521 },
+            "Yogyakarta": { subuh: "04:03", dzuhur: "11:36", ashar: "15:00", maghrib: "17:48", isya: "19:01", tz: "WIB", lat: -7.7956, lng: 110.3695 },
+            "Semarang": { subuh: "04:04", dzuhur: "11:37", ashar: "15:00", maghrib: "17:48", isya: "19:01", tz: "WIB", lat: -6.9667, lng: 110.4167 },
+            "Medan": { subuh: "04:56", dzuhur: "12:20", ashar: "15:43", maghrib: "18:24", isya: "19:35", tz: "WIB", lat: 3.5952, lng: 98.6722 },
+            "Makassar": { subuh: "04:32", dzuhur: "12:02", ashar: "15:26", maghrib: "18:11", isya: "19:23", tz: "WITA", lat: -5.1477, lng: 119.4327 }
+        };
+
+        const ADZAN_SOURCES = {
+            makkah: [
+                "https://www.islamcan.com/audio/adhan/azan1.mp3",
+                "https://media.blubrry.com/muslim_central_quran/podcasts.qurancentral.com/adhan/adhan-makkah.mp3"
+            ],
+            madinah: [
+                "https://www.islamcan.com/audio/adhan/azan2.mp3",
+                "https://media.blubrry.com/muslim_central_quran/podcasts.qurancentral.com/adhan/adhan-madinah.mp3"
+            ]
+        };
+
+        const AVATAR_COLORS = [
+            { id: 'zinc', bg: 'bg-zinc-900', ring: 'ring-zinc-900' },
+            { id: 'emerald', bg: 'bg-emerald-700', ring: 'ring-emerald-700' },
+            { id: 'blue', bg: 'bg-blue-700', ring: 'ring-blue-700' },
+            { id: 'amber', bg: 'bg-amber-700', ring: 'ring-amber-700' },
+            { id: 'rose', bg: 'bg-rose-700', ring: 'ring-rose-700' }
+        ];
+
+        const DEFAULT_GEMINI_KEY = ""; // API key TIDAK dibundel; diisi lewat menu Pengaturan.
+        const GEMINI_KEY_STORAGE = "amanahku_gemini_key_v1";
+
+        function getLocalDateStr(dateObj = new Date()) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        const todayStr = getLocalDateStr();
+
+        let store = {
+            profile: {
+                name: "Muhammad Syarif",
+                bio: "Mengelola usaha, catatan harian, dan ibadah dengan teratur.",
+                city: "Cirebon",
+                color: "bg-zinc-900",
+                useGps: false,
+                gpsCoords: null,
+                gpsAreaName: "",
+                gpsPrayerCache: null
+            },
+            settings: {
+                prayerAlarm: true,
+                adzanVoice: "makkah",
+                prayerPreMinutes: 5,
+                activityAlarm: true,
+                soundEnabled: true,
+                alarmRepeat: "loop",
+                geminiKey: DEFAULT_GEMINI_KEY
+            },
+            transactions: [
+                {
+                    id: 1,
+                    type: "in",
+                    title: "Setoran Pemasok Utama",
+                    amount: 3500000,
+                    date: todayStr,
+                    note: "Pembayaran barang minggu ini"
+                },
+                {
+                    id: 2,
+                    type: "out",
+                    title: "Operasional & Kemasan",
+                    amount: 420000,
+                    date: todayStr,
+                    note: "Stok plastik & lakban"
+                }
+            ],
+            activities: [
+                {
+                    id: 101,
+                    title: "Cek stok masuk dari pemasok",
+                    date: todayStr,
+                    time: "08:30",
+                    remindBefore: 15,
+                    desc: "Cocokkan surat jalan dengan jumlah barang di gudang.",
+                    done: true
+                },
+                {
+                    id: 102,
+                    title: "Rekap buku kas & pengeluaran",
+                    date: todayStr,
+                    time: "16:00",
+                    remindBefore: 10,
+                    desc: "Pastikan semua nota hari ini sudah diinput.",
+                    done: false
+                }
+            ],
+            savings: [
+                {
+                    id: 201,
+                    name: "Dana Darurat Usaha",
+                    target: 10000000,
+                    current: 3250000,
+                    deadline: "2026-12-31",
+                    note: "Cadangan operasional 3 bulan"
+                },
+                {
+                    id: 202,
+                    name: "Modal Tambah Stok Pemasok",
+                    target: 5000000,
+                    current: 2100000,
+                    deadline: "2026-12-15",
+                    note: "Ekspansi barang laris"
+                }
+            ]
+        };
+
+        let finFilter = 'all';
+        let finSubTab = 'transaksi';
+        let selectedCalDate = getLocalDateStr();
+        let calViewYear = new Date().getFullYear();
+        let calViewMonth = new Date().getMonth();
+        let triggeredAlarms = new Set();
+        let chatMessages = [];
+        let isAiGenerating = false;
+
+        // --- VARIABEL ENGINE AUDIO, ADZAN, KOMPAS & APK ---
+        let sharedAudioCtx = null;
+        let activeAlarmInterval = null;
+        let activeVibrateInterval = null;
+        let activeAdzanAudio = null;
+        let currentActiveAlarmPayload = null;
+        let snoozedAlarms = [];
+        let currentQiblaAngle = 295;
+        let compassActive = false;
+        let lastCompassHeading = null;
+        let absoluteOrientationSensor = null;
+
+        // --- 3. PENYIMPANAN LOCALSTORAGE ---
+        function loadStore() {
+            try {
+                const raw = localStorage.getItem('syarif_workspace_v2');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    store = { ...store, ...parsed };
+                    store.profile = {
+                        name: "Muhammad Syarif",
+                        bio: "Mengelola usaha, catatan harian, dan ibadah dengan teratur.",
+                        city: "Cirebon",
+                        color: "bg-zinc-900",
+                        useGps: false,
+                        gpsCoords: null,
+                        gpsAreaName: "",
+                        gpsPrayerCache: null,
+                        ...(parsed.profile || {})
+                    };
+                    store.settings = {
+                        prayerAlarm: true,
+                        adzanVoice: "makkah",
+                        prayerPreMinutes: 5,
+                        activityAlarm: true,
+                        soundEnabled: true,
+                        alarmRepeat: "loop",
+                        geminiKey: DEFAULT_GEMINI_KEY,
+                        ...(parsed.settings || {})
+                    };
+                    if (!Array.isArray(store.savings)) {
+                        store.savings = [
+                            { id: 201, name: "Dana Darurat Usaha", target: 10000000, current: 3250000, deadline: "2026-12-31", note: "Cadangan operasional" }
+                        ];
+                    }
+                    store.activities = (store.activities || []).map(a => ({
+                        ...a,
+                        date: a.date || todayStr,
+                        remindBefore: a.remindBefore !== undefined ? a.remindBefore : 15
+                    }));
+                }
+
+                const savedGeminiKey = localStorage.getItem(GEMINI_KEY_STORAGE);
+                if (savedGeminiKey && savedGeminiKey.trim()) {
+                    store.settings.geminiKey = savedGeminiKey.trim();
+                } else {
+                    store.settings.geminiKey = DEFAULT_GEMINI_KEY;
+                    localStorage.setItem(GEMINI_KEY_STORAGE, DEFAULT_GEMINI_KEY);
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function saveStore() {
+            localStorage.setItem('syarif_workspace_v2', JSON.stringify(store));
+            if (store.settings && store.settings.geminiKey) {
+                localStorage.setItem(GEMINI_KEY_STORAGE, store.settings.geminiKey);
+            }
+            syncAllNativeAlarms(false);
+            renderAll();
+        }
+
+        function notify(msg) {
+            const el = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            el.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                el.classList.add('opacity-0', 'pointer-events-none');
+            }, 2400);
+        }
+
+        // --- 4. FORMATTER ---
+        function formatIDR(num) {
+            return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+        }
+
+        function formatAmountInput(input) {
+            let val = input.value.replace(/\D/g, '');
+            input.value = val ? Number(val).toLocaleString('id-ID') : '';
+        }
+
+        function parseAmountInput(str) {
+            return Number(String(str || '').replace(/\D/g, '')) || 0;
+        }
+
+        // --- 5. NAVIGASI TAB ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById('view-' + tabId);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.remove('text-zinc-900');
+                btn.classList.add('text-zinc-400');
+                const label = btn.querySelector('span');
+                if (label) {
+                    label.classList.remove('font-bold');
+                    label.classList.add('font-medium');
+                }
+            });
+
+            const activeBtn = document.getElementById('tab-btn-' + tabId);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-zinc-400');
+                activeBtn.classList.add('text-zinc-900');
+                const label = activeBtn.querySelector('span');
+                if (label) {
+                    label.classList.remove('font-medium');
+                    label.classList.add('font-bold');
+                }
+            }
+            if (tabId === 'sholat' && !compassActive) {
+                enableCompassSensor(true);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // --- 6. PROFIL, KOTA & LOKASI GPS PRESISI ---
+        function getInitials(name) {
+            return (name || 'MS')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map(n => n[0]?.toUpperCase() || '')
+                .join('') || 'MS';
+        }
+
+        function populateCities() {
+            const cities = Object.keys(PRAYER_CITIES);
+            const drop1 = document.getElementById('prayer-city-dropdown');
+            const drop2 = document.getElementById('input-city');
+            const gpsOption = `<option value="__GPS__">Lokasi Sekarang (GPS)</option>`;
+            const cityOptions = cities.map(c => `<option value="${c}">${c}</option>`).join('');
+            if (drop1) drop1.innerHTML = gpsOption + cityOptions;
+            if (drop2) drop2.innerHTML = gpsOption + cityOptions;
+        }
+
+        function handleCityChange(val) {
+            if (val === '__GPS__') {
+                detectGpsLocation(true);
+                return;
+            }
+            store.profile.useGps = false;
+            store.profile.city = val;
+            saveStore();
+            notify(`Jadwal sholat: ${val}`);
+        }
+
+        // Perhitungan Astronomi Jadwal Sholat Offline (Standar Kemenag RI: Fajr 20°, Isha 18°)
+        function computeAstronomicalPrayerTimes(lat, lng, dateObj = new Date()) {
+            const rad = (d) => (d * Math.PI) / 180;
+            const deg = (r) => (r * 180) / Math.PI;
+            const year = dateObj.getFullYear();
+            const month = dateObj.getMonth() + 1;
+            const day = dateObj.getDate();
+
+            const jd = Math.floor(365.25 * (year + 4716)) + Math.floor(30.6001 * (month + 1)) + day - 1524.5;
+            const d = jd - 2451545.0;
+            const g = rad((357.529 + 0.98560028 * d) % 360);
+            const q = (280.459 + 0.98564736 * d) % 360;
+            const L = rad((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360);
+            const e = rad(23.439 - 0.00000036 * d);
+            const decl = Math.asin(Math.sin(e) * Math.sin(L));
+            const ra = deg(Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L))) / 15;
+            const eqTime = (q / 15) - ((ra + 24) % 24);
+
+            // Deteksi zona waktu Indonesia berdasarkan garis bujur
+            let tzOffset = 7;
+            let tzLabel = "WIB";
+            if (lng >= 115 && lng < 130) { tzOffset = 8; tzLabel = "WITA"; }
+            else if (lng >= 130) { tzOffset = 9; tzLabel = "WIT"; }
+
+            const transit = 12 + tzOffset - (lng / 15) - eqTime;
+
+            const hourAngle = (angleDeg) => {
+                const num = -Math.sin(rad(angleDeg)) - Math.sin(rad(lat)) * Math.sin(decl);
+                const den = Math.cos(rad(lat)) * Math.cos(decl);
+                const cosH = Math.max(-1, Math.min(1, num / den));
+                return deg(Math.acos(cosH)) / 15;
+            };
+
+            const asrAngle = -deg(Math.atan(1 / (1 + Math.tan(Math.abs(rad(lat) - decl)))));
+
+            const fmtHours = (hFloat) => {
+                let totalMins = Math.round(((hFloat + 24) % 24) * 60);
+                const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+                const mm = String(totalMins % 60).padStart(2, '0');
+                return `${hh}:${mm}`;
+            };
+
+            return {
+                subuh: fmtHours(transit - hourAngle(20) + 2 / 60),
+                dzuhur: fmtHours(transit + 2 / 60),
+                ashar: fmtHours(transit + hourAngle(asrAngle) + 2 / 60),
+                maghrib: fmtHours(transit + hourAngle(0.833) + 2 / 60),
+                isya: fmtHours(transit + hourAngle(18) + 2 / 60),
+                tz: tzLabel
+            };
+        }
+
+        async function fetchAccuratePrayerForCoords(lat, lng) {
+            const todayKey = getLocalDateStr();
+            const localCalc = computeAstronomicalPrayerTimes(lat, lng, new Date());
+            store.profile.gpsPrayerCache = {
+                date: todayKey,
+                lat,
+                lng,
+                times: localCalc,
+                source: 'GPS Astronomi Lokal'
+            };
+
+            try {
+                const ts = Math.floor(Date.now() / 1000);
+                // Method 20 = Kementerian Agama Republik Indonesia (Kemenag RI)
+                const res = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lng}&method=20`);
+                const json = await res.json();
+                const t = json?.data?.timings;
+                if (t && t.Fajr && t.Dhuhr && t.Asr && t.Maghrib && t.Isha) {
+                    const cleanTime = (str) => String(str).split(' ')[0].slice(0, 5);
+                    store.profile.gpsPrayerCache = {
+                        date: todayKey,
+                        lat,
+                        lng,
+                        times: {
+                            subuh: cleanTime(t.Fajr),
+                            dzuhur: cleanTime(t.Dhuhr),
+                            ashar: cleanTime(t.Asr),
+                            maghrib: cleanTime(t.Maghrib),
+                            isya: cleanTime(t.Isha),
+                            tz: localCalc.tz
+                        },
+                        source: 'Kemenag RI (GPS)'
+                    };
+                }
+            } catch (e) {
+                // Tetap gunakan localCalc saat offline di APK
+            }
+
+            // Reverse geocoding ringan untuk menampilkan nama kecamatan / daerah spesifik
+            try {
+                const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
+                const geo = await geoRes.json();
+                const addr = geo?.address || {};
+                const subArea = addr.suburb || addr.village || addr.town || addr.city_district || addr.county || addr.city || '';
+                const cityArea = addr.city || addr.regency || addr.state_district || '';
+                if (subArea) {
+                    store.profile.gpsAreaName = cityArea && subArea !== cityArea ? `${subArea}, ${cityArea}` : subArea;
+                }
+            } catch (e) {}
+
+            saveStore();
+        }
+
+        function detectGpsLocation(showFeedback = false) {
+            if (!navigator.geolocation) {
+                if (showFeedback) notify("Perangkat tidak mendukung GPS");
+                renderProfile();
+                return;
+            }
+            if (showFeedback) notify("Mendeteksi koordinat GPS...");
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    store.profile.useGps = true;
+                    store.profile.gpsCoords = { lat, lng };
+                    await fetchAccuratePrayerForCoords(lat, lng);
+                    if (showFeedback) notify("Jadwal sholat & kiblat disinkronkan ke lokasi GPS");
+                },
+                () => {
+                    if (showFeedback) notify("Izin GPS ditolak. Aktifkan lokasi di HP Anda.");
+                    renderProfile();
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+            );
+        }
+
+        function getActivePrayerSchedule() {
+            if (store.profile.useGps && store.profile.gpsCoords) {
+                const { lat, lng } = store.profile.gpsCoords;
+                const todayKey = getLocalDateStr();
+                if (store.profile.gpsPrayerCache && store.profile.gpsPrayerCache.date === todayKey) {
+                    return {
+                        times: store.profile.gpsPrayerCache.times,
+                        label: store.profile.gpsAreaName || `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
+                        coordsText: `Koordinat: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+                        source: store.profile.gpsPrayerCache.source || 'GPS Presisi',
+                        lat,
+                        lng
+                    };
+                }
+                const freshTimes = computeAstronomicalPrayerTimes(lat, lng, new Date());
+                return {
+                    times: freshTimes,
+                    label: store.profile.gpsAreaName || 'Lokasi GPS Anda',
+                    coordsText: `Koordinat: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+                    source: 'GPS Astronomi',
+                    lat,
+                    lng
+                };
+            }
+
+            const city = store.profile.city || "Cirebon";
+            const cData = PRAYER_CITIES[city] || PRAYER_CITIES["Cirebon"];
+            return {
+                times: cData,
+                label: city,
+                coordsText: `Pusat Kota ${city}`,
+                source: 'Jadwal Kota',
+                lat: cData.lat,
+                lng: cData.lng
+            };
+        }
+
+        // --- 6B. KOMPAS & PERHITUNGAN ARAH KIBLAT ---
+        function calculateQiblaBearing(lat, lng) {
+            const kaabaLat = (21.422487 * Math.PI) / 180;
+            const kaabaLng = (39.826206 * Math.PI) / 180;
+            const uLat = (lat * Math.PI) / 180;
+            const uLng = (lng * Math.PI) / 180;
+            const dLng = kaabaLng - uLng;
+
+            const y = Math.sin(dLng);
+            const x = Math.cos(uLat) * Math.tan(kaabaLat) - Math.sin(uLat) * Math.cos(dLng);
+            let bearing = (Math.atan2(y, x) * 180) / Math.PI;
+            bearing = (bearing + 360) % 360;
+            return Math.round(bearing * 10) / 10;
+        }
+
+        function getCardinalLabel(deg) {
+            if (deg >= 337.5 || deg < 22.5) return "Utara";
+            if (deg < 67.5) return "Timur Laut";
+            if (deg < 112.5) return "Timur";
+            if (deg < 157.5) return "Tenggara";
+            if (deg < 202.5) return "Selatan";
+            if (deg < 247.5) return "Barat Daya";
+            if (deg < 292.5) return "Barat";
+            return "Barat Laut";
+        }
+
+        function updateQiblaDisplay(lat, lng, label) {
+            currentQiblaAngle = calculateQiblaBearing(lat, lng);
+            const cardinal = getCardinalLabel(currentQiblaAngle);
+            const degEl = document.getElementById('qibla-degree-text');
+            const descEl = document.getElementById('qibla-direction-desc');
+            const coordsEl = document.getElementById('qibla-coords-label');
+            const needleEl = document.getElementById('qibla-needle');
+
+            if (degEl) degEl.textContent = `${Math.round(currentQiblaAngle)}°`;
+            if (descEl) descEl.textContent = `${currentQiblaAngle}° ${cardinal}`;
+            if (coordsEl) coordsEl.textContent = `${label} (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+            if (needleEl) needleEl.style.transform = `rotate(${currentQiblaAngle}deg)`;
+        }
+
+        function computeCompassHeadingFromEuler(alpha, beta, gamma) {
+            const degtorad = Math.PI / 180;
+            const _x = beta ? beta * degtorad : 0;
+            const _y = gamma ? gamma * degtorad : 0;
+            const _z = alpha ? alpha * degtorad : 0;
+
+            const cX = Math.cos(_x);
+            const cY = Math.cos(_y);
+            const cZ = Math.cos(_z);
+            const sX = Math.sin(_x);
+            const sY = Math.sin(_y);
+            const sZ = Math.sin(_z);
+
+            const Vx = -cZ * sY - sZ * sX * cY;
+            const Vy = -sZ * sY + cZ * sX * cY;
+
+            let compassHeading = Math.atan(Vx / Vy);
+            if (Vy < 0) {
+                compassHeading += Math.PI;
+            } else if (Vx < 0) {
+                compassHeading += 2 * Math.PI;
+            }
+            return compassHeading * (180 / Math.PI);
+        }
+
+        function applyCompassHeading(rawHeading, sourceLabel = "Sensor") {
+            if (rawHeading === null || isNaN(rawHeading)) return;
+            const heading = (rawHeading + 360) % 360;
+
+            // Smoothing ringan agar jarum tidak bergetar kasar
+            if (lastCompassHeading === null) {
+                lastCompassHeading = heading;
+            } else {
+                let delta = ((heading - lastCompassHeading + 540) % 360) - 180;
+                lastCompassHeading = (lastCompassHeading + delta * 0.35 + 360) % 360;
+            }
+
+            const smoothHeading = Math.round(lastCompassHeading);
+            const dial = document.getElementById('compass-dial');
+            if (dial) {
+                dial.style.transform = `rotate(${-lastCompassHeading}deg)`;
+            }
+
+            const debugEl = document.getElementById('compass-debug-heading');
+            if (debugEl) {
+                debugEl.textContent = `${sourceLabel}: HP menghadap ${smoothHeading}° (${getCardinalLabel(smoothHeading)})`;
+            }
+
+            const statusText = document.getElementById('compass-status-text');
+            if (statusText) {
+                const diff = Math.abs(((currentQiblaAngle - smoothHeading + 540) % 360) - 180);
+                if (diff <= 6) {
+                    statusText.innerHTML = `<strong class="text-emerald-600">Tepat Menghadap Kiblat! (${Math.round(currentQiblaAngle)}°)</strong>`;
+                } else {
+                    statusText.innerHTML = `Putar HP hingga ikon Ka'bah sejajar ke atas (Kiblat <strong class="text-zinc-800">${Math.round(currentQiblaAngle)}°</strong>).`;
+                }
+            }
+        }
+
+        function handleDeviceCompass(e) {
+            let heading = null;
+            let source = e.type === "deviceorientationabsolute" ? "Magnetometer" : "Orientasi";
+
+            if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
+                heading = e.webkitCompassHeading;
+                source = "Kompas iOS";
+            } else if (typeof e.alpha === "number" && e.alpha !== null) {
+                if (typeof e.beta === "number" && typeof e.gamma === "number") {
+                    heading = computeCompassHeadingFromEuler(e.alpha, e.beta, e.gamma);
+                } else {
+                    heading = 360 - e.alpha;
+                }
+            }
+
+            if (heading !== null) {
+                applyCompassHeading(heading, source);
+            }
+        }
+
+        async function enableCompassSensor(silent = false) {
+            const btn = document.getElementById('btn-compass-sensor');
+            const debugEl = document.getElementById('compass-debug-heading');
+
+            try {
+                if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+                    if (silent) return; // iOS mewajibkan klik tombol langsung
+                    const perm = await DeviceOrientationEvent.requestPermission();
+                    if (perm !== "granted") {
+                        if (!silent) notify("Izin sensor arah ditolak");
+                        return;
+                    }
+                }
+
+                if (!compassActive) {
+                    window.addEventListener("deviceorientationabsolute", handleDeviceCompass, true);
+                    window.addEventListener("deviceorientation", handleDeviceCompass, true);
+
+                    // Dukungan Generic Sensor API untuk Chrome/WebView Android modern
+                    if ("AbsoluteOrientationSensor" in window) {
+                        try {
+                            absoluteOrientationSensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: "device" });
+                            absoluteOrientationSensor.addEventListener("reading", () => {
+                                const q = absoluteOrientationSensor.quaternion;
+                                if (!q) return;
+                                const [x, y, z, w] = q;
+                                const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+                                const heading = (360 - ((yaw * 180) / Math.PI)) % 360;
+                                applyCompassHeading(heading, "Sensor Absolut");
+                            });
+                            absoluteOrientationSensor.start();
+                        } catch (sensorErr) {}
+                    }
+                    compassActive = true;
+                }
+
+                if (btn) {
+                    btn.textContent = "Sensor Aktif";
+                    btn.className = "px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-bold transition";
+                }
+                if (!silent) notify("Kompas aktif, putar HP secara mendatar");
+
+                // Cek setelah 2.5 detik apakah sensor mengirim data (antisipasi WebView preview/emulator)
+                setTimeout(() => {
+                    if (lastCompassHeading === null && debugEl) {
+                        debugEl.textContent = "Sensor magnetik tidak terbaca di browser/preview ini (Gunakan arah mata angin di atas).";
+                    }
+                }, 2500);
+            } catch (err) {
+                if (!silent) notify("Sensor kompas tidak tersedia di perangkat ini");
+            }
+        }
+
+        async function enableCompassSensor() {
+            if (compassActive) {
+                notify("Sensor kompas sudah aktif");
+                return;
+            }
+            try {
+                if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+                    const perm = await DeviceOrientationEvent.requestPermission();
+                    if (perm !== "granted") {
+                        notify("Izin sensor arah ditolak");
+                        return;
+                    }
+                }
+                window.addEventListener("deviceorientationabsolute", handleDeviceCompass, true);
+                window.addEventListener("deviceorientation", handleDeviceCompass, true);
+                compassActive = true;
+                const btn = document.getElementById('btn-compass-sensor');
+                if (btn) {
+                    btn.textContent = "Sensor Aktif";
+                    btn.className = "px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-bold transition";
+                }
+                notify("Kompas aktif, putar HP secara mendatar");
+            } catch (err) {
+                notify("Sensor kompas tidak tersedia di perangkat ini");
+            }
+        }
+
+        function selectAvatarColor(bgClass) {
+            store.profile.color = bgClass;
+            renderProfile();
+        }
+
+        function renderProfile() {
+            const { name, bio, city, color, useGps } = store.profile;
+            const initials = getInitials(name);
+            const bgClass = color || 'bg-zinc-900';
+            const activeSched = getActivePrayerSchedule();
+
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' });
+            const fullDateStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+            document.getElementById('topbar-date').textContent = dateStr;
+            document.getElementById('prayer-full-date').textContent = fullDateStr;
+            document.getElementById('topbar-name').textContent = name;
+            document.getElementById('topbar-city').textContent = activeSched.label;
+
+            const topAvatar = document.getElementById('topbar-avatar');
+            topAvatar.textContent = initials;
+            topAvatar.className = `w-9 h-9 rounded-full ${bgClass} text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0`;
+
+            const profBadge = document.getElementById('profile-badge');
+            profBadge.textContent = initials;
+            profBadge.className = `w-14 h-14 rounded-full ${bgClass} text-white flex items-center justify-center text-lg font-extrabold tracking-wider shrink-0`;
+
+            document.getElementById('profile-name-display').textContent = name;
+            document.getElementById('profile-bio-display').textContent = bio || '-';
+            document.getElementById('profile-city-display').textContent = activeSched.label;
+
+            document.getElementById('input-name').value = name;
+            document.getElementById('input-bio').value = bio || '';
+            const selectVal = useGps ? '__GPS__' : city;
+            document.getElementById('input-city').value = selectVal;
+            document.getElementById('prayer-city-dropdown').value = selectVal;
+
+            const colorPicker = document.getElementById('color-picker-list');
+            colorPicker.innerHTML = AVATAR_COLORS.map(c => `
+                <button type="button" onclick="selectAvatarColor('${c.bg}')" class="w-8 h-8 rounded-full ${c.bg} ${bgClass === c.bg ? 'ring-2 ring-offset-2 ' + c.ring : 'opacity-75'} transition tap-scale"></button>
+            `).join('');
+        }
+
+        function saveProfileForm(e) {
+            e.preventDefault();
+            store.profile.name = document.getElementById('input-name').value.trim() || "Muhammad Syarif";
+            store.profile.bio = document.getElementById('input-bio').value.trim();
+            const chosenLoc = document.getElementById('input-city').value;
+            if (chosenLoc === '__GPS__') {
+                detectGpsLocation(true);
+            } else {
+                store.profile.useGps = false;
+                store.profile.city = chosenLoc;
+            }
+            saveStore();
+            notify("Profil diperbarui");
+        }
+
+        function exportBackup() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(store, null, 2));
+            const dlAnchor = document.createElement('a');
+            dlAnchor.setAttribute("href", dataStr);
+            dlAnchor.setAttribute("download", `backup-syarif-${getLocalDateStr()}.json`);
+            document.body.appendChild(dlAnchor);
+            dlAnchor.click();
+            dlAnchor.remove();
+            notify("Cadangan JSON diunduh");
+        }
+
+        function openInstallHint() {
+            document.getElementById('sheet-install').classList.remove('hidden');
+        }
+
+        function closeInstallHint() {
+            document.getElementById('sheet-install').classList.add('hidden');
+        }
+
+        function resetAllData() {
+            localStorage.removeItem('syarif_workspace_v2');
+            localStorage.removeItem(GEMINI_KEY_STORAGE);
+            location.reload();
+        }
+
+        // --- 7. KEUANGAN, PEMASOK & TABUNGAN ---
+        function switchFinanceSubTab(sub) {
+            finSubTab = sub;
+            const btnTx = document.getElementById('subtab-transaksi');
+            const btnSav = document.getElementById('subtab-tabungan');
+            const viewTx = document.getElementById('fin-subview-transaksi');
+            const viewSav = document.getElementById('fin-subview-tabungan');
+
+            if (sub === 'transaksi') {
+                btnTx.className = 'py-2.5 rounded-xl bg-white text-zinc-900 shadow-2xs transition';
+                btnSav.className = 'py-2.5 rounded-xl text-zinc-600 transition';
+                viewTx.classList.remove('hidden');
+                viewSav.classList.add('hidden');
+            } else {
+                btnSav.className = 'py-2.5 rounded-xl bg-white text-zinc-900 shadow-2xs transition';
+                btnTx.className = 'py-2.5 rounded-xl text-zinc-600 transition';
+                viewSav.classList.remove('hidden');
+                viewTx.classList.add('hidden');
+            }
+        }
+
+        function openSavingsFromDash() {
+            switchTab('keuangan');
+            switchFinanceSubTab('tabungan');
+        }
+
+        function renderSavings() {
+            const list = store.savings || [];
+            let totalSaved = 0;
+            let totalTarget = 0;
+
+            list.forEach(s => {
+                totalSaved += Number(s.current || 0);
+                totalTarget += Number(s.target || 0);
+            });
+
+            const dashSavEl = document.getElementById('dash-savings-total');
+            if (dashSavEl) dashSavEl.textContent = formatIDR(totalSaved);
+
+            document.getElementById('sav-goal-count').textContent = `${list.length} Target`;
+            document.getElementById('sav-total-amount').textContent = formatIDR(totalSaved);
+            document.getElementById('sav-total-target-info').textContent = `Dari total target ${formatIDR(totalTarget)}`;
+
+            const container = document.getElementById('savings-list');
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white border border-zinc-200/90 rounded-2xl p-8 text-center">
+                        <p class="text-xs text-zinc-400">Belum ada target tabungan. Ketuk "+ Target Baru" untuk mulai menabung.</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(s => {
+                const current = Number(s.current || 0);
+                const target = Math.max(Number(s.target || 1), 1);
+                const pct = Math.min(Math.round((current / target) * 100), 100);
+                const isDone = current >= target;
+
+                return `
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <h4 class="text-sm font-extrabold text-zinc-900 truncate">${s.name}</h4>
+                                ${isDone ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md">Tercapai</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-zinc-400 mt-0.5">${s.deadline ? 'Target: ' + s.deadline : 'Tanpa tenggat'}${s.note ? ' · ' + s.note : ''}</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button onclick="openSavingsGoalSheet(${s.id})" aria-label="Edit Target" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-zinc-900 transition">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                            </button>
+                            <button onclick="deleteSavingsGoal(${s.id})" aria-label="Hapus Target" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-rose-600 transition">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Nominal & Progress Bar -->
+                    <div>
+                        <div class="flex items-baseline justify-between text-xs mb-1.5">
+                            <span class="font-extrabold text-zinc-900 tabular-nums">${formatIDR(current)} <span class="font-normal text-zinc-400">/ ${formatIDR(target)}</span></span>
+                            <span class="font-bold tabular-nums ${isDone ? 'text-emerald-600' : 'text-zinc-700'}">${pct}%</span>
+                        </div>
+                        <div class="w-full h-2 bg-zinc-100 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-300 ${isDone ? 'bg-emerald-500' : 'bg-zinc-900'}" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Setor & Tarik -->
+                    <div class="grid grid-cols-2 gap-2 pt-1">
+                        <button onclick="openSavingsTxSheet(${s.id}, 'deposit')" class="py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 text-emerald-700 text-xs font-bold transition tap-scale">
+                            + Setor
+                        </button>
+                        <button onclick="openSavingsTxSheet(${s.id}, 'withdraw')" class="py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200/80 text-zinc-700 text-xs font-bold transition tap-scale">
+                            - Tarik
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openSavingsGoalSheet(editId = null) {
+            const sheet = document.getElementById('sheet-savings-goal');
+            if (editId) {
+                const item = (store.savings || []).find(s => s.id === editId);
+                if (item) {
+                    document.getElementById('sheet-sav-title').textContent = "Edit Target Tabungan";
+                    document.getElementById('sav-id').value = item.id;
+                    document.getElementById('sav-name').value = item.name;
+                    document.getElementById('sav-target').value = Number(item.target).toLocaleString('id-ID');
+                    document.getElementById('sav-current').value = Number(item.current).toLocaleString('id-ID');
+                    document.getElementById('sav-deadline').value = item.deadline || '';
+                    document.getElementById('sav-note').value = item.note || '';
+                }
+            } else {
+                document.getElementById('sheet-sav-title').textContent = "Target Tabungan Baru";
+                document.getElementById('sav-id').value = '';
+                document.getElementById('sav-name').value = '';
+                document.getElementById('sav-target').value = '';
+                document.getElementById('sav-current').value = '';
+                document.getElementById('sav-deadline').value = '';
+                document.getElementById('sav-note').value = '';
+            }
+            sheet.classList.remove('hidden');
+        }
+
+        function closeSavingsGoalSheet() {
+            document.getElementById('sheet-savings-goal').classList.add('hidden');
+        }
+
+        function submitSavingsGoalForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('sav-id').value;
+            const name = document.getElementById('sav-name').value.trim();
+            const target = parseAmountInput(document.getElementById('sav-target').value);
+            const current = parseAmountInput(document.getElementById('sav-current').value);
+            const deadline = document.getElementById('sav-deadline').value;
+            const note = document.getElementById('sav-note').value.trim();
+
+            if (!name || target <= 0) return;
+
+            if (id) {
+                const idx = store.savings.findIndex(s => s.id == id);
+                if (idx !== -1) {
+                    store.savings[idx] = { ...store.savings[idx], name, target, current, deadline, note };
+                    notify("Target tabungan diperbarui");
+                }
+            } else {
+                store.savings.push({ id: Date.now(), name, target, current, deadline, note });
+                notify("Target tabungan ditambahkan");
+            }
+
+            closeSavingsGoalSheet();
+            saveStore();
+        }
+
+        function deleteSavingsGoal(id) {
+            store.savings = (store.savings || []).filter(s => s.id !== id);
+            saveStore();
+            notify("Target tabungan dihapus");
+        }
+
+        function openSavingsTxSheet(id, mode) {
+            const item = (store.savings || []).find(s => s.id === id);
+            if (!item) return;
+
+            document.getElementById('sav-tx-id').value = item.id;
+            document.getElementById('sav-tx-mode').value = mode;
+            document.getElementById('sav-tx-amount').value = '';
+            document.getElementById('sheet-sav-tx-sub').textContent = `${item.name} · Saldo: ${formatIDR(item.current)}`;
+
+            const titleEl = document.getElementById('sheet-sav-tx-title');
+            const btnEl = document.getElementById('sav-tx-submit-btn');
+
+            if (mode === 'deposit') {
+                titleEl.textContent = "Setor Tabungan";
+                btnEl.textContent = "Konfirmasi Setoran";
+                btnEl.className = "w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale";
+            } else {
+                titleEl.textContent = "Tarik Dana Tabungan";
+                btnEl.textContent = "Konfirmasi Penarikan";
+                btnEl.className = "w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale";
+            }
+
+            document.getElementById('sheet-savings-tx').classList.remove('hidden');
+        }
+
+        function closeSavingsTxSheet() {
+            document.getElementById('sheet-savings-tx').classList.add('hidden');
+        }
+
+        function quickAddSavAmount(addVal) {
+            const input = document.getElementById('sav-tx-amount');
+            const currentVal = parseAmountInput(input.value);
+            input.value = (currentVal + addVal).toLocaleString('id-ID');
+        }
+
+        function submitSavingsTxForm(e) {
+            e.preventDefault();
+            const id = Number(document.getElementById('sav-tx-id').value);
+            const mode = document.getElementById('sav-tx-mode').value;
+            const amount = parseAmountInput(document.getElementById('sav-tx-amount').value);
+
+            if (amount <= 0) return;
+
+            const idx = store.savings.findIndex(s => s.id === id);
+            if (idx !== -1) {
+                if (mode === 'deposit') {
+                    store.savings[idx].current = Number(store.savings[idx].current || 0) + amount;
+                    notify(`+${formatIDR(amount)} disetor ke tabungan`);
+                } else {
+                    const prev = Number(store.savings[idx].current || 0);
+                    store.savings[idx].current = Math.max(0, prev - amount);
+                    notify(`-${formatIDR(amount)} ditarik dari tabungan`);
+                }
+            }
+
+            closeSavingsTxSheet();
+            saveStore();
+        }
+
+        function setFinanceFilter(filter) {
+            finFilter = filter;
+            document.querySelectorAll('.seg-btn').forEach(b => {
+                b.classList.remove('bg-white', 'text-zinc-900', 'shadow-2xs');
+                b.classList.add('text-zinc-600');
+            });
+            const active = document.getElementById('seg-' + filter);
+            if (active) {
+                active.classList.remove('text-zinc-600');
+                active.classList.add('bg-white', 'text-zinc-900', 'shadow-2xs');
+            }
+            renderFinance();
+        }
+
+        function renderFinance() {
+            let totalIn = 0;
+            let totalOut = 0;
+
+            store.transactions.forEach(t => {
+                if (t.type === 'in') totalIn += Number(t.amount || 0);
+                else totalOut += Number(t.amount || 0);
+            });
+
+            const balance = totalIn - totalOut;
+
+            document.getElementById('dash-balance').textContent = formatIDR(balance);
+            document.getElementById('dash-income').textContent = formatIDR(totalIn);
+            document.getElementById('dash-expense').textContent = formatIDR(totalOut);
+
+            document.getElementById('fin-summary-in').textContent = formatIDR(totalIn);
+            document.getElementById('fin-summary-out').textContent = formatIDR(totalOut);
+            document.getElementById('fin-summary-bal').textContent = formatIDR(balance);
+
+            const sorted = [...store.transactions].sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id);
+
+            // Beranda Mutasi Terakhir (3 teratas)
+            const dashTx = document.getElementById('dash-tx-list');
+            if (sorted.length === 0) {
+                dashTx.innerHTML = `<div class="p-6 text-center text-xs text-zinc-400">Belum ada catatan transaksi.</div>`;
+            } else {
+                dashTx.innerHTML = sorted.slice(0, 3).map(t => {
+                    const isIn = t.type === 'in';
+                    return `
+                    <div class="px-4 py-3.5 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-zinc-900 truncate">${t.title}</p>
+                            <p class="text-[11px] text-zinc-400 mt-0.5">${t.date}${t.note ? ' · ' + t.note : ''}</p>
+                        </div>
+                        <span class="text-xs font-extrabold tabular-nums shrink-0 ${isIn ? 'text-emerald-600' : 'text-rose-600'}">
+                            ${isIn ? '+' : '-'}${formatIDR(t.amount)}
+                        </span>
+                    </div>`;
+                }).join('');
+            }
+
+            // Tab Keuangan Lengkap
+            const filtered = sorted.filter(t => finFilter === 'all' ? true : t.type === finFilter);
+            const fullList = document.getElementById('fin-full-list');
+
+            if (filtered.length === 0) {
+                fullList.innerHTML = `<div class="bg-white border border-zinc-200/90 rounded-2xl p-8 text-center text-xs text-zinc-400">Tidak ada data transaksi pada kategori ini.</div>`;
+                return;
+            }
+
+            fullList.innerHTML = filtered.map(t => {
+                const isIn = t.type === 'in';
+                return `
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${isIn ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                                ${isIn ? 'Pemasok / Masuk' : 'Pengeluaran'}
+                            </span>
+                            <span class="text-[11px] text-zinc-400">${t.date}</span>
+                        </div>
+                        <h4 class="text-sm font-bold text-zinc-900 truncate mt-1.5">${t.title}</h4>
+                        ${t.note ? `<p class="text-xs text-zinc-500 truncate mt-0.5">${t.note}</p>` : ''}
+                        <p class="text-sm font-extrabold tabular-nums mt-1.5 ${isIn ? 'text-emerald-600' : 'text-rose-600'}">
+                            ${isIn ? '+' : '-'}${formatIDR(t.amount)}
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="openFinanceSheet(${t.id})" aria-label="Edit Transaksi" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-zinc-900 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                        </button>
+                        <button onclick="deleteTransaction(${t.id})" aria-label="Hapus Transaksi" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-rose-600 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openFinanceSheet(editId = null) {
+            const sheet = document.getElementById('sheet-finance');
+            if (editId) {
+                const tx = store.transactions.find(t => t.id === editId);
+                if (tx) {
+                    document.getElementById('sheet-finance-title').textContent = "Edit Transaksi";
+                    document.getElementById('fin-id').value = tx.id;
+                    document.querySelector(`input[name="fin-type"][value="${tx.type}"]`).checked = true;
+                    document.getElementById('fin-amount').value = Number(tx.amount).toLocaleString('id-ID');
+                    document.getElementById('fin-title').value = tx.title;
+                    document.getElementById('fin-date').value = tx.date;
+                    document.getElementById('fin-note').value = tx.note || '';
+                }
+            } else {
+                document.getElementById('sheet-finance-title').textContent = "Catat Transaksi";
+                document.getElementById('fin-id').value = '';
+                document.querySelector('input[name="fin-type"][value="in"]').checked = true;
+                document.getElementById('fin-amount').value = '';
+                document.getElementById('fin-title').value = '';
+                document.getElementById('fin-date').value = getLocalDateStr();
+                document.getElementById('fin-note').value = '';
+            }
+            sheet.classList.remove('hidden');
+        }
+
+        function closeFinanceSheet() {
+            document.getElementById('sheet-finance').classList.add('hidden');
+        }
+
+        function submitFinanceForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('fin-id').value;
+            const type = document.querySelector('input[name="fin-type"]:checked').value;
+            const amount = parseAmountInput(document.getElementById('fin-amount').value);
+            const title = document.getElementById('fin-title').value.trim();
+            const date = document.getElementById('fin-date').value;
+            const note = document.getElementById('fin-note').value.trim();
+
+            if (amount <= 0 || !title) return;
+
+            if (id) {
+                const idx = store.transactions.findIndex(t => t.id == id);
+                if (idx !== -1) {
+                    store.transactions[idx] = { ...store.transactions[idx], type, amount, title, date, note };
+                    notify("Transaksi diperbarui");
+                }
+            } else {
+                store.transactions.push({ id: Date.now(), type, amount, title, date, note });
+                notify("Transaksi dicatat");
+            }
+
+            closeFinanceSheet();
+            saveStore();
+        }
+
+        function deleteTransaction(id) {
+            store.transactions = store.transactions.filter(t => t.id !== id);
+            saveStore();
+            notify("Transaksi dihapus");
+        }
+
+        // --- 7B. ASISTEN AI CHAT (GOOGLE AI STUDIO / GEMINI REAL AI AGENT) ---
+        function openChatSheet() {
+            document.getElementById('sheet-ai-chat').classList.remove('hidden');
+            if (chatMessages.length === 0) {
+                chatMessages.push({
+                    role: 'ai',
+                    text: `Assalamu'alaikum, ${store.profile.name}! Saya Asisten AI AmanahKu yang ditenagai **Google Gemini**. Saya bisa menganalisis kas & pemasok, menghitung strategi tabungan, hingga **langsung mencatat transaksi atau agenda** untuk Anda.\n\nContoh perintah:\n• *"Catat pemasukan dari pemasok 1,5 juta"*\n• *"Tambah agenda ketemu supplier jam 14:00"*\n• *"Analisis pengeluaran dan saran hematku"*`
+                });
+            }
+            renderChatMessages();
+        }
+
+        function closeChatSheet() {
+            document.getElementById('sheet-ai-chat').classList.add('hidden');
+        }
+
+        function clearChatHistory() {
+            chatMessages = [{
+                role: 'ai',
+                text: `Riwayat percakapan dibersihkan. Silakan tanyakan atau perintahkan apa saja seputar keuangan, tabungan, sholat, atau agenda Anda, ${store.profile.name}.`
+            }];
+            renderChatMessages();
+        }
+
+        function formatAiText(text) {
+            return String(text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/`(.*?)`/g, '<code class="bg-zinc-100 px-1 py-0.5 rounded text-[11px] font-mono">$1</code>')
+                .replace(/\n/g, '<br>');
+        }
+
+        function renderChatMessages() {
+            const box = document.getElementById('ai-chat-messages');
+            let html = chatMessages.map(m => {
+                if (m.role === 'user') {
+                    return `
+                    <div class="flex justify-end">
+                        <div class="max-w-[82%] bg-zinc-900 text-white px-4 py-3 rounded-2xl rounded-br-sm text-xs leading-relaxed shadow-2xs">
+                            ${formatAiText(m.text)}
+                        </div>
+                    </div>`;
+                } else {
+                    return `
+                    <div class="flex items-start gap-2.5">
+                        <div class="w-7 h-7 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
+                            AI
+                        </div>
+                        <div class="max-w-[84%] bg-white border border-zinc-200/90 text-zinc-800 px-4 py-3 rounded-2xl rounded-bl-sm text-xs leading-relaxed shadow-2xs">
+                            ${formatAiText(m.text)}
+                            ${m.actionBadge ? `<div class="mt-2.5 pt-2 border-t border-zinc-100 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>${m.actionBadge}</div>` : ''}
+                        </div>
+                    </div>`;
+                }
+            }).join('');
+
+            if (isAiGenerating) {
+                html += `
+                <div class="flex items-start gap-2.5">
+                    <div class="w-7 h-7 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
+                        AI
+                    </div>
+                    <div class="bg-white border border-zinc-200/90 px-4 py-3.5 rounded-2xl rounded-bl-sm flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
+                    </div>
+                </div>`;
+            }
+
+            box.innerHTML = html;
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function buildUserWorkspaceContext() {
+            let totalIn = 0;
+            let totalOut = 0;
+            store.transactions.forEach(t => {
+                if (t.type === 'in') totalIn += Number(t.amount || 0);
+                else totalOut += Number(t.amount || 0);
+            });
+            const balance = totalIn - totalOut;
+
+            const recentTx = [...store.transactions]
+                .sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id)
+                .slice(0, 15)
+                .map(t => `- [${t.date}] ${t.type === 'in' ? 'MASUK/PEMASOK' : 'KELUAR'}: ${t.title} = ${formatIDR(t.amount)}${t.note ? ' (' + t.note + ')' : ''}`)
+                .join('\n') || 'Belum ada transaksi';
+
+            const totalSavings = (store.savings || []).reduce((acc, s) => acc + Number(s.current || 0), 0);
+            const savingsDetail = (store.savings || []).map(s => {
+                const pct = Math.round((Number(s.current || 0) / Math.max(Number(s.target || 1), 1)) * 100);
+                return `- ID:${s.id} | ${s.name}: terkumpul ${formatIDR(s.current)} dari target ${formatIDR(s.target)} (${pct}%)${s.deadline ? ', tenggat ' + s.deadline : ''}`;
+            }).join('\n') || 'Belum ada target tabungan';
+
+            const now = new Date();
+            const currentToday = getLocalDateStr(now);
+            const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            const upcomingActs = store.activities
+                .filter(a => a.date >= currentToday)
+                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
+                .slice(0, 12)
+                .map(a => `- [${a.date} ${a.time}] (${a.done ? 'Selesai' : 'Belum'}) ${a.title}${a.desc ? ': ' + a.desc : ''}`)
+                .join('\n') || 'Tidak ada agenda terjadwal';
+
+            const activeSched = getActivePrayerSchedule();
+            const pData = activeSched.times;
+            const nextPrayerName = document.getElementById('dash-prayer-name')?.textContent || '-';
+            const nextPrayerTime = document.getElementById('dash-prayer-time')?.textContent || '-';
+
+            return `Kamu adalah Asisten AI Pribadi super cerdas, proaktif, dan analitis bernama AmanahKu untuk ${store.profile.name} (Lokasi: ${activeSched.label}).
+Waktu saat ini: ${currentToday} pukul ${currentTime} ${pData.tz}.
+Gunakan bahasa Indonesia yang natural, sopan, cerdas, terstruktur dengan poin-poin singkat yang mudah dibaca di layar HP.
+
+DATA REAL-TIME PENGGUNA:
+1. RINGKASAN KAS:
+- Saldo Bersih: ${formatIDR(balance)}
+- Total Pemasok/Masuk: ${formatIDR(totalIn)}
+- Total Pengeluaran: ${formatIDR(totalOut)}
+Riwayat Transaksi Terakhir:
+${recentTx}
+
+2. TABUNGAN & TARGET:
+- Total Dana Tabungan: ${formatIDR(totalSavings)}
+Rincian Target:
+${savingsDetail}
+
+3. JADWAL SHOLAT (${activeSched.label} - ${activeSched.source}):
+- Berikutnya: ${nextPrayerName} (${nextPrayerTime})
+- Lengkap hari ini: Subuh ${pData.subuh}, Dzuhur ${pData.dzuhur}, Ashar ${pData.ashar}, Maghrib ${pData.maghrib}, Isya ${pData.isya}
+- Arah Kiblat: ${currentQiblaAngle}° ${getCardinalLabel(currentQiblaAngle)}
+
+4. AGENDA & KEGIATAN:
+${upcomingActs}
+
+KEMAMPUAN EKSEKUSI OTOMATIS (ACTION TAGS):
+Jika pengguna meminta untuk MENCATAT transaksi keuangan, MENAMBAH agenda/kegiatan, atau MENYETOR tabungan, lakukan konfirmasi ramah DAN sertakan SATU blok perintah JSON persis di baris paling akhir jawabanmu dengan format:
+<ACTION>{"type":"add_tx","txType":"in","title":"Nama Transaksi","amount":50000,"date":"${currentToday}","note":""}</ACTION>
+atau untuk agenda:
+<ACTION>{"type":"add_act","title":"Judul Kegiatan","date":"${currentToday}","time":"14:00","remindBefore":15,"desc":""}</ACTION>
+atau untuk setor tabungan (pilih goalName yang paling cocok dari daftar tabungan):
+<ACTION>{"type":"add_sav","goalName":"Nama Target","amount":100000}</ACTION>
+
+Aturan Action:
+- "txType" harus "in" (pemasukan/pemasok) atau "out" (pengeluaran).
+- "amount" harus angka murni (contoh: 1500000 untuk 1,5 juta).
+- Jika pengguna hanya bertanya/berdiskusi dan TIDAK meminta mencatat/menambah data, JANGAN sertakan tag <ACTION>.`;
+        }
+
+        function executeAiActionIfAny(rawReply) {
+            const actionMatch = rawReply.match(/<ACTION>([\s\S]*?)<\/ACTION>/i);
+            const cleanText = rawReply.replace(/<ACTION>[\s\S]*?<\/ACTION>/gi, '').trim();
+            if (!actionMatch) return { text: cleanText, badge: null };
+
+            try {
+                const cmd = JSON.parse(actionMatch[1].trim());
+                const fallbackDate = getLocalDateStr();
+
+                if (cmd.type === 'add_tx' && Number(cmd.amount) > 0) {
+                    const txType = cmd.txType === 'out' ? 'out' : 'in';
+                    store.transactions.push({
+                        id: Date.now(),
+                        type: txType,
+                        title: String(cmd.title || 'Transaksi via AI'),
+                        amount: Number(cmd.amount),
+                        date: cmd.date || fallbackDate,
+                        note: String(cmd.note || 'Dicatat oleh Asisten AI')
+                    });
+                    saveStore();
+                    return {
+                        text: cleanText,
+                        badge: `Tercatat: ${txType === 'in' ? 'Pemasukan' : 'Pengeluaran'} ${formatIDR(cmd.amount)}`
+                    };
+                }
+
+                if (cmd.type === 'add_act' && cmd.title) {
+                    const actDate = cmd.date || fallbackDate;
+                    store.activities.push({
+                        id: Date.now(),
+                        title: String(cmd.title),
+                        date: actDate,
+                        time: String(cmd.time || '09:00'),
+                        remindBefore: cmd.remindBefore !== undefined ? Number(cmd.remindBefore) : 15,
+                        desc: String(cmd.desc || 'Dijadwalkan via Asisten AI'),
+                        done: false
+                    });
+                    selectedCalDate = actDate;
+                    saveStore();
+                    return {
+                        text: cleanText,
+                        badge: `Agenda ditambahkan: ${cmd.title} (${cmd.time || '09:00'})`
+                    };
+                }
+
+                if (cmd.type === 'add_sav' && Number(cmd.amount) > 0 && store.savings.length > 0) {
+                    const keyword = String(cmd.goalName || '').toLowerCase();
+                    let targetGoal = store.savings.find(s => s.name.toLowerCase().includes(keyword)) || store.savings[0];
+                    targetGoal.current = Number(targetGoal.current || 0) + Number(cmd.amount);
+                    saveStore();
+                    return {
+                        text: cleanText,
+                        badge: `Setoran tabungan: +${formatIDR(cmd.amount)} ke ${targetGoal.name}`
+                    };
+                }
+            } catch (err) {
+                console.warn("Gagal memproses aksi AI:", err);
+            }
+            return { text: cleanText, badge: null };
+        }
+
+        async function callGeminiAssistant() {
+            const apiKey = (store.settings.geminiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_KEY).trim();
+            const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+            const statusEl = document.getElementById('ai-status-indicator');
+
+            if (!apiKey) {
+                if (statusEl) statusEl.textContent = "API Key Kosong";
+                return "API Key Google AI Studio (Gemini) belum diisi. Silakan masukkan API Key di menu **Pengaturan (ikon gerigi)**.";
+            }
+
+            const contentsPayload = chatMessages.slice(-14).map(m => ({
+                role: m.role === 'user' ? 'user' : 'model',
+                parts: [{ text: m.text }]
+            }));
+
+            let lastErrorDetail = "Tidak dapat terhubung ke Google AI Studio";
+
+            for (const model of models) {
+                try {
+                    if (statusEl) statusEl.textContent = `${model} sedang berpikir...`;
+
+                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                    const response = await fetch(endpoint, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "x-goog-api-key": apiKey
+                        },
+                        body: JSON.stringify({
+                            systemInstruction: {
+                                parts: [{ text: buildUserWorkspaceContext() }]
+                            },
+                            contents: contentsPayload,
+                            generationConfig: {
+                                temperature: 0.7
+                            }
+                        })
+                    });
+
+                    const data = await response.json().catch(() => ({}));
+
+                    if (!response.ok) {
+                        lastErrorDetail = data?.error?.message || `HTTP ${response.status} (${model})`;
+                        continue;
+                    }
+
+                    const reply = data?.candidates?.[0]?.content?.parts
+                        ?.map(p => p.text || '')
+                        .join('')
+                        .trim();
+
+                    if (reply) {
+                        if (statusEl) statusEl.textContent = `${model} • Aktif`;
+                        return reply;
+                    }
+
+                    lastErrorDetail = `Respons kosong dari model ${model}`;
+                } catch (err) {
+                    lastErrorDetail = err?.message || `Gangguan jaringan pada ${model}`;
+                }
+            }
+
+            if (statusEl) statusEl.textContent = "Gangguan Koneksi Gemini";
+            return `Gagal mendapatkan respons dari Google AI Studio (Gemini).\n\n**Detail teknis:** \`${lastErrorDetail}\`\n\nPastikan koneksi internet aktif dan API Key Google AI Studio Anda valid di menu **Pengaturan**.`;
+        }
+
+        async function sendQuickPrompt(promptText) {
+            if (isAiGenerating) return;
+            document.getElementById('ai-chat-input').value = promptText;
+            await processUserChat(promptText);
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('ai-chat-input');
+            const text = input.value.trim();
+            if (!text || isAiGenerating) return;
+            await processUserChat(text);
+        }
+
+        async function processUserChat(text) {
+            const input = document.getElementById('ai-chat-input');
+            const sendBtn = document.getElementById('ai-chat-send-btn');
+
+            input.value = '';
+            chatMessages.push({ role: 'user', text });
+            isAiGenerating = true;
+            sendBtn.disabled = true;
+            renderChatMessages();
+
+            const rawAiReply = await callGeminiAssistant();
+            const processed = executeAiActionIfAny(rawAiReply);
+
+            isAiGenerating = false;
+            sendBtn.disabled = false;
+            chatMessages.push({
+                role: 'ai',
+                text: processed.text,
+                actionBadge: processed.badge
+            });
+            renderChatMessages();
+        }
+
+        // --- 8. RENDER & LOGIKA KEGIATAN HARIAN + KALENDER ---
+        function changeCalendarMonth(delta) {
+            calViewMonth += delta;
+            if (calViewMonth < 0) {
+                calViewMonth = 11;
+                calViewYear--;
+            } else if (calViewMonth > 11) {
+                calViewMonth = 0;
+                calViewYear++;
+            }
+            renderCalendar();
+        }
+
+        function jumpToToday() {
+            const now = new Date();
+            calViewYear = now.getFullYear();
+            calViewMonth = now.getMonth();
+            selectedCalDate = getLocalDateStr(now);
+            renderActivities();
+        }
+
+        function selectCalendarDate(dateStr) {
+            selectedCalDate = dateStr;
+            renderActivities();
+        }
+
+        function renderCalendar() {
+            const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+            document.getElementById('cal-month-label').textContent = `${monthNames[calViewMonth]} ${calViewYear}`;
+
+            const firstDay = new Date(calViewYear, calViewMonth, 1).getDay();
+            const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+            const grid = document.getElementById('cal-days-grid');
+
+            const eventDates = new Set(store.activities.map(a => a.date));
+            const nowToday = getLocalDateStr();
+
+            let html = '';
+            for (let i = 0; i < firstDay; i++) {
+                html += `<div class="h-9"></div>`;
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const mStr = String(calViewMonth + 1).padStart(2, '0');
+                const dStr = String(day).padStart(2, '0');
+                const fullDate = `${calViewYear}-${mStr}-${dStr}`;
+
+                const isSelected = fullDate === selectedCalDate;
+                const isToday = fullDate === nowToday;
+                const hasEvent = eventDates.has(fullDate);
+
+                let btnClass = "h-9 w-full rounded-xl flex flex-col items-center justify-center text-xs font-semibold relative transition tap-scale ";
+                if (isSelected) {
+                    btnClass += "bg-zinc-900 text-white font-bold";
+                } else if (isToday) {
+                    btnClass += "bg-zinc-100 text-zinc-900 font-extrabold ring-1 ring-zinc-300";
+                } else {
+                    btnClass += "text-zinc-700 hover:bg-zinc-100";
+                }
+
+                html += `
+                    <button type="button" onclick="selectCalendarDate('${fullDate}')" class="${btnClass}">
+                        <span>${day}</span>
+                        ${hasEvent ? `<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-emerald-400' : 'bg-zinc-900'} mt-0.5"></span>` : '<span class="h-1 mt-0.5"></span>'}
+                    </button>
+                `;
+            }
+
+            grid.innerHTML = html;
+        }
+
+        function formatRemindLabel(mins) {
+            const m = Number(mins);
+            if (m < 0) return '';
+            if (m === 0) return 'Alarm tepat waktu';
+            return `Alarm ${m} mnt sebelum`;
+        }
+
+        function renderActivities() {
+            renderCalendar();
+            const currentToday = getLocalDateStr();
+
+            // Beranda List (Agenda Hari Ini)
+            const todayActivities = store.activities
+                .filter(a => a.date === currentToday)
+                .sort((a, b) => a.time.localeCompare(b.time));
+            const doneCount = todayActivities.filter(a => a.done).length;
+            document.getElementById('dash-agenda-progress').textContent = `${doneCount} dari ${todayActivities.length} selesai`;
+
+            const dashList = document.getElementById('dash-agenda-list');
+            if (todayActivities.length === 0) {
+                dashList.innerHTML = `<div class="bg-white border border-zinc-200/90 rounded-2xl p-5 text-center text-xs text-zinc-400">Belum ada agenda hari ini.</div>`;
+            } else {
+                dashList.innerHTML = todayActivities.slice(0, 3).map(a => `
+                    <div class="bg-white border border-zinc-200/90 rounded-xl p-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button onclick="toggleActivityDone(${a.id})" class="w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${a.done ? 'bg-zinc-900 border-zinc-900 text-white' : 'border-zinc-300 bg-white'}">
+                                ${a.done ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                            </button>
+                            <span class="text-xs font-semibold truncate ${a.done ? 'line-through text-zinc-400' : 'text-zinc-800'}">${a.title}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${Number(a.remindBefore) >= 0 ? '<svg class="w-3 h-3 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg>' : ''}
+                            <span class="text-[11px] font-semibold text-zinc-500 tabular-nums">${a.time}</span>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // Tab Agenda Lengkap (Berdasarkan Tanggal Terpilih di Kalender)
+            const selectedActivities = store.activities
+                .filter(a => a.date === selectedCalDate)
+                .sort((a, b) => a.time.localeCompare(b.time));
+
+            const dObj = new Date(selectedCalDate + 'T00:00:00');
+            const formattedSelected = dObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+            document.getElementById('selected-date-label').textContent = selectedCalDate === currentToday ? `Hari Ini · ${formattedSelected}` : formattedSelected;
+            document.getElementById('selected-date-count').textContent = `${selectedActivities.length} kegiatan`;
+
+            const fullList = document.getElementById('agenda-full-list');
+            if (selectedActivities.length === 0) {
+                fullList.innerHTML = `
+                    <div class="bg-white border border-zinc-200/90 rounded-2xl p-8 text-center">
+                        <p class="text-xs text-zinc-400">Tidak ada kegiatan di tanggal ini. Ketuk "+ Kegiatan" untuk menambah.</p>
+                    </div>`;
+                return;
+            }
+
+            fullList.innerHTML = selectedActivities.map(a => {
+                const remindLabel = formatRemindLabel(a.remindBefore);
+                return `
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3 min-w-0 flex-1">
+                        <button onclick="toggleActivityDone(${a.id})" class="mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${a.done ? 'bg-zinc-900 border-zinc-900 text-white' : 'border-zinc-300 bg-white'}">
+                            ${a.done ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                        </button>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap mb-0.5">
+                                <span class="text-[11px] font-bold text-zinc-600 tabular-nums">${a.time} WIB</span>
+                                ${remindLabel ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg>${remindLabel}</span>` : ''}
+                            </div>
+                            <h4 class="text-sm font-bold ${a.done ? 'line-through text-zinc-400' : 'text-zinc-900'}">${a.title}</h4>
+                            ${a.desc ? `<p class="text-xs text-zinc-500 mt-1 leading-relaxed">${a.desc}</p>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="openActivitySheet(${a.id})" aria-label="Edit Kegiatan" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-zinc-900 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                        </button>
+                        <button onclick="deleteActivity(${a.id})" aria-label="Hapus Kegiatan" class="p-2 rounded-lg bg-zinc-100 text-zinc-600 hover:text-rose-600 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function toggleActivityDone(id) {
+            const item = store.activities.find(a => a.id === id);
+            if (item) {
+                item.done = !item.done;
+                saveStore();
+            }
+        }
+
+        function openActivitySheet(editId = null) {
+            const sheet = document.getElementById('sheet-activity');
+            if (editId) {
+                const item = store.activities.find(a => a.id === editId);
+                if (item) {
+                    document.getElementById('sheet-activity-title').textContent = "Edit Kegiatan";
+                    document.getElementById('act-id').value = item.id;
+                    document.getElementById('act-title').value = item.title;
+                    document.getElementById('act-date').value = item.date || selectedCalDate;
+                    document.getElementById('act-time').value = item.time;
+                    document.getElementById('act-remind').value = item.remindBefore !== undefined ? item.remindBefore : 15;
+                    document.getElementById('act-desc').value = item.desc || '';
+                }
+            } else {
+                document.getElementById('sheet-activity-title').textContent = "Tambah Kegiatan";
+                document.getElementById('act-id').value = '';
+                document.getElementById('act-title').value = '';
+                document.getElementById('act-date').value = selectedCalDate;
+                const now = new Date();
+                document.getElementById('act-time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                document.getElementById('act-remind').value = '15';
+                document.getElementById('act-desc').value = '';
+            }
+            sheet.classList.remove('hidden');
+        }
+
+        function closeActivitySheet() {
+            document.getElementById('sheet-activity').classList.add('hidden');
+        }
+
+        function submitActivityForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('act-id').value;
+            const title = document.getElementById('act-title').value.trim();
+            const date = document.getElementById('act-date').value;
+            const time = document.getElementById('act-time').value;
+            const remindBefore = Number(document.getElementById('act-remind').value);
+            const desc = document.getElementById('act-desc').value.trim();
+
+            if (id) {
+                const idx = store.activities.findIndex(a => a.id == id);
+                if (idx !== -1) {
+                    store.activities[idx].title = title;
+                    store.activities[idx].date = date;
+                    store.activities[idx].time = time;
+                    store.activities[idx].remindBefore = remindBefore;
+                    store.activities[idx].desc = desc;
+                    notify("Kegiatan & alarm diperbarui");
+                }
+            } else {
+                store.activities.push({ id: Date.now(), title, date, time, remindBefore, desc, done: false });
+                notify("Kegiatan & alarm ditambahkan");
+            }
+
+            selectedCalDate = date;
+            closeActivitySheet();
+            saveStore();
+        }
+
+        function deleteActivity(id) {
+            store.activities = store.activities.filter(a => a.id !== id);
+            saveStore();
+            notify("Kegiatan dihapus");
+        }
+
+        // --- 9. SETTINGS, AUDIO ADZAN VS ALARM BIASA & HYBRID APK BRIDGE ---
+        function detectApkRuntime() {
+            if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+                return 'Capacitor APK';
+            }
+            if (window.cordova) {
+                return 'Cordova APK';
+            }
+            if (window.Android || window.AndroidInterface || /wv\)/i.test(navigator.userAgent)) {
+                return 'Android WebView APK';
+            }
+            return 'Web / PWA';
+        }
+
+        function unlockAudioEngine() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx && !sharedAudioCtx) {
+                    sharedAudioCtx = new AudioCtx();
+                }
+                if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
+                    sharedAudioCtx.resume();
+                }
+            } catch (e) {}
+        }
+
+        document.addEventListener('pointerdown', unlockAudioEngine, { passive: true });
+        document.addEventListener('keydown', unlockAudioEngine, { passive: true });
+
+        function openSettingsSheet() {
+            document.getElementById('set-prayer-alarm').checked = store.settings.prayerAlarm;
+            document.getElementById('set-adzan-voice').value = store.settings.adzanVoice || 'makkah';
+            document.getElementById('set-prayer-pre').value = store.settings.prayerPreMinutes;
+            document.getElementById('set-activity-alarm').checked = store.settings.activityAlarm;
+            document.getElementById('set-sound-enabled').checked = store.settings.soundEnabled;
+            document.getElementById('set-alarm-repeat').value = store.settings.alarmRepeat || 'loop';
+            document.getElementById('set-gemini-key').value = store.settings.geminiKey || DEFAULT_GEMINI_KEY;
+
+            const envBadge = document.getElementById('apk-env-badge');
+            if (envBadge) envBadge.textContent = detectApkRuntime();
+
+            updateNotifStatusLabel();
+            document.getElementById('sheet-settings').classList.remove('hidden');
+        }
+
+        function closeSettingsSheet() {
+            document.getElementById('sheet-settings').classList.add('hidden');
+        }
+
+        function updateSettings() {
+            store.settings.prayerAlarm = document.getElementById('set-prayer-alarm').checked;
+            store.settings.adzanVoice = document.getElementById('set-adzan-voice').value;
+            store.settings.prayerPreMinutes = Number(document.getElementById('set-prayer-pre').value);
+            store.settings.activityAlarm = document.getElementById('set-activity-alarm').checked;
+            store.settings.soundEnabled = document.getElementById('set-sound-enabled').checked;
+            store.settings.alarmRepeat = document.getElementById('set-alarm-repeat').value;
+            const inputKey = document.getElementById('set-gemini-key').value.trim();
+            store.settings.geminiKey = inputKey || DEFAULT_GEMINI_KEY;
+            localStorage.setItem(GEMINI_KEY_STORAGE, store.settings.geminiKey);
+
+            const dot = document.getElementById('alarm-active-dot');
+            if (store.settings.prayerAlarm || store.settings.activityAlarm) {
+                dot.classList.remove('hidden');
+            } else {
+                dot.classList.add('hidden');
+            }
+
+            saveStore();
+            notify("Pengaturan & jadwal alarm disimpan");
+        }
+
+        function updateNotifStatusLabel() {
+            const el = document.getElementById('notif-permission-status');
+            if (!el) return;
+            const runtime = detectApkRuntime();
+            if (runtime === 'Capacitor APK' || runtime === 'Cordova APK' || runtime === 'Android WebView APK') {
+                el.textContent = `Mode ${runtime} aktif · Siap kirim notifikasi native`;
+                el.className = "text-[11px] font-semibold text-emerald-600 mt-0.5";
+                return;
+            }
+            if (!("Notification" in window)) {
+                el.textContent = "Notifikasi web tidak didukung di browser ini (aman saat di-build ke APK)";
+                return;
+            }
+            if (Notification.permission === "granted") {
+                el.textContent = "Status: Aktif & Diizinkan";
+                el.className = "text-[11px] font-semibold text-emerald-600 mt-0.5";
+            } else if (Notification.permission === "denied") {
+                el.textContent = "Status: Diblokir di pengaturan browser/HP";
+                el.className = "text-[11px] font-semibold text-rose-600 mt-0.5";
+            } else {
+                el.textContent = "Ketuk Aktifkan untuk izin notifikasi HP";
+            }
+        }
+
+        async function requestNotificationPermission() {
+            unlockAudioEngine();
+            try {
+                if (window.Capacitor?.Plugins?.LocalNotifications) {
+                    const res = await window.Capacitor.Plugins.LocalNotifications.requestPermissions();
+                    updateNotifStatusLabel();
+                    if (res?.display === 'granted') {
+                        notify("Izin notifikasi APK aktif");
+                        syncAllNativeAlarms(false);
+                    }
+                    return;
+                }
+                if (window.cordova?.plugins?.notification?.local) {
+                    window.cordova.plugins.notification.local.requestPermission((granted) => {
+                        updateNotifStatusLabel();
+                        if (granted) notify("Izin notifikasi APK aktif");
+                    });
+                    return;
+                }
+                if (window.Android?.requestNotificationPermission) {
+                    window.Android.requestNotificationPermission();
+                    notify("Meminta izin notifikasi Android...");
+                    return;
+                }
+            } catch (e) {}
+
+            if (!("Notification" in window)) {
+                notify("Izin notifikasi native: lihat dialog izin Android");
+                return;
+            }
+            Notification.requestPermission().then(perm => {
+                updateNotifStatusLabel();
+                if (perm === "granted") {
+                    notify("Notifikasi diaktifkan");
+                    playStandardAlarmSequence();
+                } else {
+                    notify("Izin notifikasi ditolak");
+                }
+            });
+        }
+
+        function sendSystemNotification(title, body, notifId = 1001) {
+            try {
+                // 1. Capacitor APK LocalNotifications
+                if (window.Capacitor?.Plugins?.LocalNotifications) {
+                    window.Capacitor.Plugins.LocalNotifications.schedule({
+                        notifications: [{
+                            id: notifId,
+                            title,
+                            body,
+                            schedule: { at: new Date(Date.now() + 200) }
+                        }]
+                    });
+                    return;
+                }
+                // 2. Cordova LocalNotifications
+                if (window.cordova?.plugins?.notification?.local) {
+                    window.cordova.plugins.notification.local.schedule({
+                        id: notifId,
+                        title,
+                        text: body,
+                        foreground: true
+                    });
+                    return;
+                }
+                // 3. Android WebView JavascriptInterface Bridge
+                if (window.Android?.showNotification) {
+                    window.Android.showNotification(title, body);
+                    return;
+                }
+                if (window.AndroidInterface?.showNotification) {
+                    window.AndroidInterface.showNotification(title, body);
+                    return;
+                }
+            } catch (e) {}
+
+            // 4. Standar Web / PWA Notification API
+            if ("Notification" in window && Notification.permission === "granted") {
+                try {
+                    new Notification(title, { body });
+                } catch (e) {}
+            }
+        }
+
+        async function syncAllNativeAlarms(showFeedback = false) {
+            const now = new Date();
+            const upcomingSchedules = [];
+            let idCounter = 5000;
+
+            // Kumpulkan jadwal sholat hari ini & besok sesuai lokasi aktif (GPS / Kota)
+            if (store.settings.prayerAlarm) {
+                const activeSched = getActivePrayerSchedule();
+                const pData = activeSched.times;
+                const prayers = [
+                    { name: "Subuh", time: pData.subuh },
+                    { name: "Dzuhur", time: pData.dzuhur },
+                    { name: "Ashar", time: pData.ashar },
+                    { name: "Maghrib", time: pData.maghrib },
+                    { name: "Isya", time: pData.isya }
+                ];
+                [0, 1].forEach(dayOffset => {
+                    prayers.forEach(p => {
+                        const [h, m] = p.time.split(':').map(Number);
+                        const pDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, m, 0);
+                        if (pDate > now) {
+                            upcomingSchedules.push({
+                                id: idCounter++,
+                                title: `Adzan ${p.name}`,
+                                body: `${activeSched.label} · Pukul ${p.time} ${pData.tz}`,
+                                at: pDate,
+                                soundType: 'adzan'
+                            });
+                        }
+                    });
+                });
+            }
+
+            // Kumpulkan jadwal kegiatan harian yang belum selesai
+            if (store.settings.activityAlarm) {
+                store.activities.forEach(act => {
+                    if (act.done || Number(act.remindBefore) < 0 || !act.date || !act.time) return;
+                    const [y, mo, d] = act.date.split('-').map(Number);
+                    const [h, m] = act.time.split(':').map(Number);
+                    const eventDate = new Date(y, mo - 1, d, h, m, 0);
+                    const remindDate = new Date(eventDate.getTime() - Number(act.remindBefore) * 60000);
+                    if (remindDate > now) {
+                        upcomingSchedules.push({
+                            id: idCounter++,
+                            title: act.title,
+                            body: Number(act.remindBefore) === 0 ? `Waktu kegiatan pukul ${act.time}` : `${act.remindBefore} menit lagi (${act.time})`,
+                            at: remindDate,
+                            soundType: 'standard'
+                        });
+                    }
+                });
+            }
+
+            try {
+                if (window.Capacitor?.Plugins?.LocalNotifications) {
+                    const pending = await window.Capacitor.Plugins.LocalNotifications.getPending();
+                    if (pending?.notifications?.length) {
+                        await window.Capacitor.Plugins.LocalNotifications.cancel(pending);
+                    }
+                    if (upcomingSchedules.length > 0) {
+                        await window.Capacitor.Plugins.LocalNotifications.schedule({
+                            notifications: upcomingSchedules.map(s => ({
+                                id: s.id,
+                                title: s.title,
+                                body: s.body,
+                                schedule: { at: s.at, allowWhileIdle: true }
+                            }))
+                        });
+                    }
+                } else if (window.cordova?.plugins?.notification?.local) {
+                    window.cordova.plugins.notification.local.cancelAll(() => {
+                        if (upcomingSchedules.length > 0) {
+                            window.cordova.plugins.notification.local.schedule(
+                                upcomingSchedules.map(s => ({
+                                    id: s.id,
+                                    title: s.title,
+                                    text: s.body,
+                                    trigger: { at: s.at },
+                                    foreground: true
+                                }))
+                            );
+                        }
+                    });
+                } else if (window.Android?.syncAlarms) {
+                    window.Android.syncAlarms(JSON.stringify(upcomingSchedules.map(s => ({
+                        ...s,
+                        timestamp: s.at.getTime()
+                    }))));
+                }
+            } catch (e) {}
+
+            if (showFeedback) {
+                notify(`${upcomingSchedules.length} jadwal alarm & Adzan disinkronkan`);
+            }
+        }
+
+        // --- SUARA 1: NADA ALARM BIASA (UNTUK KEGIATAN & PERSIAPAN) ---
+        function playStandardAlarmSequence() {
+            if (!store.settings.soundEnabled) return;
+            try {
+                unlockAudioEngine();
+                const ctx = sharedAudioCtx;
+                if (!ctx) return;
+
+                // Nada dering alarm klasik: Beep-beep-beep-beep
+                const pattern = [
+                    { freq: 880, start: 0.00, dur: 0.14 },
+                    { freq: 880, start: 0.20, dur: 0.14 },
+                    { freq: 1046.5, start: 0.40, dur: 0.14 },
+                    { freq: 1046.5, start: 0.60, dur: 0.28 }
+                ];
+
+                pattern.forEach(p => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(p.freq, ctx.currentTime + p.start);
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime + p.start);
+                    gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + p.start + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + p.start + p.dur);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + p.start);
+                    osc.stop(ctx.currentTime + p.start + p.dur + 0.02);
+                });
+            } catch (e) {}
+        }
+
+        // --- SUARA 2: MELODI ADZAN / TAKBIR MAQAM HIJAZ (CADANGAN OFFLINE APK) ---
+        function playAdzanSynthSequence() {
+            if (!store.settings.soundEnabled) return;
+            try {
+                unlockAudioEngine();
+                const ctx = sharedAudioCtx;
+                if (!ctx) return;
+
+                // Melodi "Allahu Akbar, Allahu Akbar" bernuansa Maqam Hijaz yang syahdu
+                const adzanNotes = [
+                    { freq: 293.66, start: 0.00, dur: 0.65 }, // D4 (Al-)
+                    { freq: 311.13, start: 0.70, dur: 0.55 }, // Eb4 (-laa-)
+                    { freq: 369.99, start: 1.30, dur: 0.90 }, // F#4 (-hu)
+                    { freq: 392.00, start: 2.30, dur: 0.55 }, // G4 (Ak-)
+                    { freq: 369.99, start: 2.90, dur: 0.45 }, // F#4 (-bar)
+                    { freq: 311.13, start: 3.40, dur: 0.45 }, // Eb4
+                    { freq: 293.66, start: 3.90, dur: 1.10 }  // D4
+                ];
+
+                adzanNotes.forEach(n => {
+                    const osc = ctx.createOscillator();
+                    const oscHarm = ctx.createOscillator();
+                    const gain = ctx.createGain();
+
+                    osc.type = 'sine';
+                    oscHarm.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.freq, ctx.currentTime + n.start);
+                    oscHarm.frequency.setValueAtTime(n.freq * 2, ctx.currentTime + n.start);
+
+                    const harmGain = ctx.createGain();
+                    harmGain.gain.setValueAtTime(0.06, ctx.currentTime + n.start);
+
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime + n.start);
+                    gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + n.start + 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.start + n.dur);
+
+                    osc.connect(gain);
+                    oscHarm.connect(harmGain);
+                    harmGain.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.start(ctx.currentTime + n.start);
+                    oscHarm.start(ctx.currentTime + n.start);
+                    osc.stop(ctx.currentTime + n.start + n.dur + 0.05);
+                    oscHarm.stop(ctx.currentTime + n.start + n.dur + 0.05);
+                });
+            } catch (e) {}
+        }
+
+        // --- PEMUTAR AUDIO ADZAN ONLINE DENGAN FALLBACK OFFLINE OTOMATIS ---
+        function playAdzanPrayerAudio() {
+            if (!store.settings.soundEnabled) return;
+            stopAlarmRinging();
+
+            const voiceMode = store.settings.adzanVoice || 'makkah';
+            if (voiceMode === 'synth') {
+                playAdzanSynthSequence();
+                if ((store.settings.alarmRepeat || 'loop') === 'loop') {
+                    activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
+                }
+                return;
+            }
+
+            const urls = ADZAN_SOURCES[voiceMode] || ADZAN_SOURCES.makkah;
+            let idx = 0;
+
+            const tryPlayNextUrl = () => {
+                if (idx >= urls.length) {
+                    // Jika offline / gagal memuat audio streaming, gunakan nada Adzan synthesizer
+                    playAdzanSynthSequence();
+                    if ((store.settings.alarmRepeat || 'loop') === 'loop') {
+                        activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
+                    }
+                    return;
+                }
+
+                try {
+                    const audio = new Audio(urls[idx]);
+                    audio.volume = 1.0;
+                    activeAdzanAudio = audio;
+
+                    audio.onerror = () => {
+                        idx++;
+                        tryPlayNextUrl();
+                    };
+
+                    audio.onended = () => {
+                        activeAdzanAudio = null;
+                    };
+
+                    const p = audio.play();
+                    if (p && typeof p.catch === 'function') {
+                        p.catch(() => {
+                            idx++;
+                            tryPlayNextUrl();
+                        });
+                    }
+                } catch (e) {
+                    idx++;
+                    tryPlayNextUrl();
+                }
+            };
+
+            tryPlayNextUrl();
+        }
+
+        function startAlarmRinging(soundType = 'standard') {
+            stopAlarmRinging();
+
+            // Getar HP Android jika didukung
+            if (navigator.vibrate) {
+                try {
+                    navigator.vibrate([400, 200, 400]);
+                    activeVibrateInterval = setInterval(() => {
+                        navigator.vibrate([400, 200, 400]);
+                    }, 3000);
+                } catch (e) {}
+            }
+
+            if (soundType === 'adzan') {
+                playAdzanPrayerAudio();
+            } else {
+                playStandardAlarmSequence();
+                const repeatMode = store.settings.alarmRepeat || 'loop';
+                if (repeatMode === 'loop') {
+                    activeAlarmInterval = setInterval(() => {
+                        playStandardAlarmSequence();
+                    }, 2200);
+                }
+            }
+        }
+
+        function stopAlarmRinging() {
+            if (activeAdzanAudio) {
+                try {
+                    activeAdzanAudio.pause();
+                    activeAdzanAudio.currentTime = 0;
+                } catch (e) {}
+                activeAdzanAudio = null;
+            }
+            if (activeAlarmInterval) {
+                clearInterval(activeAlarmInterval);
+                activeAlarmInterval = null;
+            }
+            if (activeVibrateInterval) {
+                clearInterval(activeVibrateInterval);
+                activeVibrateInterval = null;
+            }
+            if (navigator.vibrate) {
+                try { navigator.vibrate(0); } catch (e) {}
+            }
+        }
+
+        function triggerReminderAlert(key, tag, title, desc, soundType = 'standard') {
+            // Alarm nyata dibunyikan native (AlarmManager + foreground service).
+            // Saat native aktif, lewati alert JS agar tidak alarm ganda; key "test-" tetap diproses.
+            if (window.Android && window.Android.isNativeAlarmEngine && window.Android.isNativeAlarmEngine() && !String(key).startsWith('test-')) return;
+            if (triggeredAlarms.has(key)) return;
+            triggeredAlarms.add(key);
+
+            currentActiveAlarmPayload = { key, tag, title, desc, soundType };
+
+            document.getElementById('alarm-banner-tag').textContent = tag;
+            document.getElementById('alarm-banner-title').textContent = title;
+            document.getElementById('alarm-banner-desc').textContent = desc;
+            document.getElementById('alarm-banner').classList.remove('hidden');
+
+            startAlarmRinging(soundType);
+
+            const numericId = Math.abs(key.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0)) % 900000 + 1000;
+            sendSystemNotification(title, desc, numericId);
+        }
+
+        function dismissAlarmBanner() {
+            stopAlarmRinging();
+            document.getElementById('alarm-banner').classList.add('hidden');
+            currentActiveAlarmPayload = null;
+        }
+
+        function snoozeAlarmBanner() {
+            if (!currentActiveAlarmPayload) {
+                dismissAlarmBanner();
+                return;
+            }
+            const snoozeAt = Date.now() + 5 * 60000;
+            snoozedAlarms.push({
+                triggerAt: snoozeAt,
+                key: 'snooze-' + snoozeAt,
+                tag: 'Tunda 5 Menit · ' + currentActiveAlarmPayload.tag,
+                title: currentActiveAlarmPayload.title,
+                desc: currentActiveAlarmPayload.desc,
+                soundType: currentActiveAlarmPayload.soundType || 'standard'
+            });
+            dismissAlarmBanner();
+            notify("Alarm ditunda 5 menit");
+        }
+
+        function testAdzanSound() {
+            unlockAudioEngine();
+            triggeredAlarms.delete('test-adzan');
+            triggerReminderAlert(
+                'test-adzan',
+                'Tes Suara Adzan Sholat',
+                'Kumandang Adzan Waktu Sholat',
+                'Saat waktu sholat tiba, aplikasi memutar suara Adzan (bukan alarm biasa).',
+                'adzan'
+            );
+        }
+
+        function testAlarmSound() {
+            unlockAudioEngine();
+            triggeredAlarms.delete('test-alarm');
+            triggerReminderAlert(
+                'test-alarm',
+                'Tes Alarm Kegiatan',
+                'Alarm Kegiatan Harian Aktif',
+                'Pengingat kegiatan menggunakan nada alarm biasa yang jelas.',
+                'standard'
+            );
+        }
+
+        function checkScheduledAlarms(now, prayerList, locLabel) {
+            const todayKey = getLocalDateStr(now);
+
+            // 0. Cek Alarm yang di-Snooze (Tunda 5 Menit)
+            if (snoozedAlarms.length > 0) {
+                const dueSnoozes = snoozedAlarms.filter(s => now.getTime() >= s.triggerAt);
+                if (dueSnoozes.length > 0) {
+                    snoozedAlarms = snoozedAlarms.filter(s => now.getTime() < s.triggerAt);
+                    const item = dueSnoozes[0];
+                    triggerReminderAlert(item.key, item.tag, item.title, item.desc, item.soundType);
+                }
+            }
+
+            // 1. Cek Pengingat Kegiatan Harian -> Suara Alarm Biasa ('standard')
+            if (store.settings.activityAlarm) {
+                store.activities.forEach(act => {
+                    if (act.done || act.date !== todayKey || Number(act.remindBefore) < 0) return;
+                    const [h, m] = act.time.split(':').map(Number);
+                    const eventTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+                    const remindTime = new Date(eventTime.getTime() - Number(act.remindBefore) * 60000);
+                    const diffSec = Math.floor((now - remindTime) / 1000);
+
+                    if (diffSec >= 0 && diffSec <= 59) {
+                        const key = `act-${act.id}-${todayKey}-${act.time}`;
+                        const info = Number(act.remindBefore) === 0
+                            ? `Sekarang pukul ${act.time} WIB`
+                            : `${act.remindBefore} menit lagi (Pukul ${act.time} WIB)`;
+                        triggerReminderAlert(key, 'Pengingat Kegiatan', act.title, info, 'standard');
+                    }
+                });
+            }
+
+            // 2. Cek Pengingat Waktu Sholat -> Suara ADZAN ('adzan')
+            if (store.settings.prayerAlarm) {
+                const preMins = Number(store.settings.prayerPreMinutes || 0);
+                prayerList.forEach(p => {
+                    const [h, m] = p.time.split(':').map(Number);
+                    const prayerTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+
+                    // Pengingat sebelum sholat (persiapan) -> Alarm Biasa
+                    if (preMins > 0) {
+                        const preTime = new Date(prayerTime.getTime() - preMins * 60000);
+                        const diffPre = Math.floor((now - preTime) / 1000);
+                        if (diffPre >= 0 && diffPre <= 59) {
+                            triggerReminderAlert(
+                                `pray-pre-${p.name}-${todayKey}`,
+                                'Persiapan Sholat',
+                                `${preMins} Menit Menuju ${p.name}`,
+                                `${locLabel} · Adzan pukul ${p.time}`,
+                                'standard'
+                            );
+                        }
+                    }
+
+                    // Tepat waktu sholat tiba -> Suara ADZAN
+                    const diffExact = Math.floor((now - prayerTime) / 1000);
+                    if (diffExact >= 0 && diffExact <= 59) {
+                        triggerReminderAlert(
+                            `pray-exact-${p.name}-${todayKey}`,
+                            'Waktu Sholat Tiba',
+                            `Adzan Sholat ${p.name}`,
+                            `${locLabel} · Pukul ${p.time}`,
+                            'adzan'
+                        );
+                    }
+                });
+            }
+        }
+
+        // --- 10. JADWAL SHOLAT REALTIME ---
+        function tickPrayerTimes() {
+            const activeSched = getActivePrayerSchedule();
+            const data = activeSched.times;
+            const now = new Date();
+
+            const list = [
+                { name: "Subuh", time: data.subuh },
+                { name: "Dzuhur", time: data.dzuhur },
+                { name: "Ashar", time: data.ashar },
+                { name: "Maghrib", time: data.maghrib },
+                { name: "Isya", time: data.isya }
+            ];
+
+            // Update info lokasi presisi & arah kiblat
+            const locDetailEl = document.getElementById('prayer-location-detail');
+            const methodBadgeEl = document.getElementById('prayer-method-badge');
+            if (locDetailEl) locDetailEl.textContent = `Lokasi: ${activeSched.label}`;
+            if (methodBadgeEl) methodBadgeEl.textContent = activeSched.source;
+            updateQiblaDisplay(activeSched.lat, activeSched.lng, activeSched.label);
+
+            // Cek apakah ada alarm kegiatan / adzan sholat yang jatuh tempo detik ini
+            checkScheduledAlarms(now, list, activeSched.label);
+
+            let next = null;
+            let targetDate = null;
+
+            for (const p of list) {
+                const [h, m] = p.time.split(':').map(Number);
+                const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+                if (d > now) {
+                    next = p;
+                    targetDate = d;
+                    break;
+                }
+            }
+
+            if (!next) {
+                next = list[0];
+                const [h, m] = next.time.split(':').map(Number);
+                targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, h, m, 0);
+            }
+
+            const diff = targetDate - now;
+            const hh = String(Math.floor(diff / 3600000)).padStart(2, '0');
+            const mm = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+            const ss = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+            const timerText = `${hh}:${mm}:${ss}`;
+
+            // Update Beranda
+            document.getElementById('dash-prayer-name').textContent = next.name;
+            document.getElementById('dash-prayer-time').textContent = `${next.time} ${data.tz} · ${activeSched.label}`;
+            document.getElementById('dash-prayer-countdown').textContent = timerText;
+
+            // Update Tab Sholat
+            document.getElementById('prayer-highlight-name').textContent = next.name;
+            document.getElementById('prayer-highlight-clock').textContent = `Pukul ${next.time} ${data.tz}`;
+            document.getElementById('prayer-highlight-timer').textContent = timerText;
+
+            const container = document.getElementById('prayer-times-list');
+            container.innerHTML = list.map(p => {
+                const isNext = p.name === next.name;
+                return `
+                <div class="px-4 py-3.5 flex items-center justify-between ${isNext ? 'bg-zinc-50' : 'bg-white'}">
+                    <div class="flex items-center gap-3">
+                        <span class="w-2 h-2 rounded-full ${isNext ? 'bg-zinc-900' : 'bg-zinc-200'}"></span>
+                        <span class="text-sm ${isNext ? 'font-extrabold text-zinc-900' : 'font-medium text-zinc-700'}">${p.name}</span>
+                        ${isNext ? '<span class="text-[10px] font-bold bg-zinc-900 text-white px-2 py-0.5 rounded-md">Berikutnya</span>' : ''}
+                    </div>
+                    <span class="text-sm font-mono tabular-nums ${isNext ? 'font-extrabold text-zinc-900' : 'font-semibold text-zinc-500'}">${p.time} ${data.tz}</span>
+                </div>`;
+            }).join('');
+        }
+
+        // --- 11. INIT ---
+        function renderAll() {
+            renderProfile();
+            renderFinance();
+            renderSavings();
+            renderActivities();
+            tickPrayerTimes();
+        }
+
+        window.onload = function() {
+            loadStore();
+            populateCities();
+            renderAll();
+            syncAllNativeAlarms(false);
+            if (store.profile.useGps && store.profile.gpsCoords) {
+                fetchAccuratePrayerForCoords(store.profile.gpsCoords.lat, store.profile.gpsCoords.lng);
+            }
+            setInterval(tickPrayerTimes, 1000);
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "syarif-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "prepare:web": "node scripts/prepare-web.js" },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": { "tailwindcss": "3.4.17" }
+}

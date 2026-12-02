@@ -1,0 +1,6 @@
+{
+  "appId": "com.syarif.workspace",
+  "appName": "Syarif Workspace",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

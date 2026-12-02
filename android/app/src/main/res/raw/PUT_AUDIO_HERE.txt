@@ -1,0 +1,1 @@
+Taruh adzan.mp3 (suara adzan) dan alarm.mp3 (nada alarm kegiatan) di folder ini sebelum build. Nama file harus persis itu, huruf kecil.
