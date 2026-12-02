@@ -751,6 +751,7 @@
                             <span id="apk-env-badge" class="text-[9px] font-bold bg-zinc-200 text-zinc-700 px-1.5 py-0.5 rounded">APK Ready</span>
                         </div>
                         <p id="notif-permission-status" class="text-[11px] text-zinc-500 mt-0.5">Izinkan notifikasi agar muncul di bar atas HP</p>
+                        <p id="native-permission-detail" class="text-[11px] text-zinc-500 mt-0.5">Memeriksa izin alarm &amp; baterai...</p>
                     </div>
                     <button onclick="requestNotificationPermission()" class="px-3 py-2 rounded-xl bg-zinc-900 text-white text-xs font-semibold shrink-0 tap-scale">
                         Aktifkan
@@ -845,6 +846,14 @@
                 <button onclick="syncAllNativeAlarms(true)" class="w-full py-2.5 px-3 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-800 hover:bg-zinc-200 transition tap-scale">
                     Sinkronkan Jadwal Alarm APK
                 </button>
+                <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+                    <button onclick="openNativeAlarmPermission()" class="py-2.5 px-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        Izin Alarm &amp; Pengingat
+                    </button>
+                    <button onclick="requestBatteryExemption()" class="py-2.5 px-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        Baterai Tanpa Batas
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -2697,6 +2706,7 @@ Aturan Action:
             if (envBadge) envBadge.textContent = detectApkRuntime();
 
             updateNotifStatusLabel();
+            refreshNativePermissionStatus();
             document.getElementById('sheet-settings').classList.remove('hidden');
         }
 
@@ -2724,6 +2734,40 @@ Aturan Action:
 
             saveStore();
             notify("Pengaturan & jadwal alarm disimpan");
+        }
+
+        // --- STATUS IZIN NATIVE (notifikasi, alarm exact, baterai) ---
+        function refreshNativePermissionStatus() {
+            const el = document.getElementById('native-permission-detail');
+            if (!el || !window.Android || !window.Android.getStatus) return;
+            let st = {};
+            try { st = JSON.parse(window.Android.getStatus() || '{}'); } catch (e) { return; }
+            const ok = (v) => v ? 'AKTIF' : 'BELUM';
+            const parts = [
+                `Notifikasi: ${ok(st.notifications)}`,
+                `Alarm & pengingat: ${ok(st.exactAlarm)}`,
+                `Baterai tanpa batas: ${ok(st.batteryUnrestricted)}`,
+                `${st.scheduled || 0} alarm terjadwal`
+            ];
+            el.textContent = parts.join(' · ');
+            const allOk = st.notifications && st.exactAlarm && st.batteryUnrestricted;
+            el.className = allOk
+                ? "text-[11px] font-semibold text-emerald-600 mt-0.5"
+                : "text-[11px] font-semibold text-amber-600 mt-0.5";
+        }
+
+        function openNativeAlarmPermission() {
+            if (window.Android && window.Android.openExactAlarmSettings) {
+                window.Android.openExactAlarmSettings();
+                notify("Aktifkan izin \"Alarm & pengingat\" untuk app ini");
+            }
+        }
+
+        function requestBatteryExemption() {
+            if (window.Android && window.Android.requestIgnoreBatteryOptimizations) {
+                window.Android.requestIgnoreBatteryOptimizations();
+                notify("Pilih \"Tidak dibatasi\" agar alarm tidak dimatikan sistem");
+            }
         }
 
         function updateNotifStatusLabel() {

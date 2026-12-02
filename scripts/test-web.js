@@ -223,6 +223,22 @@ async function main() {
     return 'semua data kembali setelah reload';
   });
 
+  await check('Menu Pengaturan menampilkan status izin native & tombol izin alarm/baterai', async () => {
+    win.openSettingsSheet();
+    const detail = win.document.getElementById('native-permission-detail');
+    assert(detail, 'baris status izin native tidak ada');
+    assert(/Notifikasi/.test(detail.textContent) && /Alarm/.test(detail.textContent), 'status izin tidak terisi: ' + detail.textContent);
+    assert(typeof win.openNativeAlarmPermission === 'function', 'tombol izin alarm hilang');
+    assert(typeof win.requestBatteryExemption === 'function', 'tombol baterai hilang');
+    nativeCalls.length = 0;
+    win.openNativeAlarmPermission();
+    win.requestBatteryExemption();
+    assert(nativeCalls.some((c) => c.type === 'exactAlarmSettings'), 'izin alarm tidak membuka pengaturan');
+    assert(nativeCalls.some((c) => c.type === 'battery'), 'izin baterai tidak membuka pengaturan');
+    win.closeSettingsSheet();
+    return detail.textContent;
+  });
+
   await check('requestNotificationPermission() diteruskan ke native', async () => {
     nativeCalls.length = 0;
     await win.requestNotificationPermission();
