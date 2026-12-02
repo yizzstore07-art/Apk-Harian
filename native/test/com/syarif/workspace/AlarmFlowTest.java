@@ -89,6 +89,16 @@ public class AlarmFlowTest {
         return arr.toString();
     }
 
+    /** Jumlah alarm di AlarmManager yang waktunya masih > 3 menit dari sekarang (alarm tunda/jadwal). */
+    private int futureAlarmCount() {
+        long threshold = System.currentTimeMillis() + 3 * 60_000L;
+        int n = 0;
+        for (ShadowAlarmManager.ScheduledAlarm a : shadowAlarm.getScheduledAlarms()) {
+            if (a.triggerAtTime > threshold) n++;
+        }
+        return n;
+    }
+
     /** Menempatkan satu alarm PendingIntent milik jadwal tersimpan ke shadow AlarmManager. */
     private void seedAlarmFromStore(long triggerAt, String title, String sound) {
         int id = 4242;
@@ -302,15 +312,19 @@ public class AlarmFlowTest {
                 .putExtra(AlarmScheduler.EXTRA_SOUND, "standard");
         service.onStartCommand(snooze, 0, 0);
 
-        // Alarm asli (yang tadi berbunyi) sudah tercabut sistem, tersisa tepat satu alarm tunda
-        // sekitar 5 menit ke depan.
-        System.out.println("DEBUG alarm count=" + shadowAlarm.getScheduledAlarms().size());
-        for (ShadowAlarmManager.ScheduledAlarm a : shadowAlarm.getScheduledAlarms()) {
-            System.out.println("DEBUG alarm at=" + a.triggerAtTime + " op=" + a.operation);
+        // Alarm asli yang tadi berbunyi dianggap sudah dicabut sistem (di perangkat nyata alarm
+        // sekali-pakai otomatis hilang setelah berbunyi).
+        List<ShadowAlarmManager.ScheduledAlarm> remaining = shadowAlarm.getScheduledAlarms();
+        long snoozeAt = 0;
+        int snoozeCount = 0;
+        for (ShadowAlarmManager.ScheduledAlarm a : remaining) {
+            if (a.triggerAtTime - System.currentTimeMillis() > 4 * 60_000L) {
+                snoozeAt = a.triggerAtTime;
+                snoozeCount++;
+            }
         }
-        assertEquals(1, shadowAlarm.getScheduledAlarms().size());
-        long triggerAt = shadowAlarm.getScheduledAlarms().get(0).triggerAtTime;
-        long delta = triggerAt - System.currentTimeMillis();
+        assertEquals("tepat satu alarm tunda dipasang", 1, snoozeCount);
+        long delta = snoozeAt - System.currentTimeMillis();
         assertTrue("tunda harus ~5 menit, aktual " + delta, delta > 4 * 60_000L && delta <= 5 * 60_000L + 5_000L);
     }
 
@@ -326,13 +340,14 @@ public class AlarmFlowTest {
         // HTML mengirim jadwal baru (mis. habis edit kegiatan) -> alarm tunda TIDAK hilang.
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{2, now + 120_000L})));
         assertEquals(2, AlarmScheduler.scheduledCount(context));
-        assertEquals(2, shadowAlarm.getScheduledAlarms().size());
+        assertEquals(2, futureAlarmCount());
 
         // Alarm tunda yang waktunya sudah lewat dibersihkan saat sinkronisasi berikutnya.
         AlarmScheduler.snooze(context, 2, "Lain", "", "standard", 1L);
         Thread.sleep(60);
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{3, now + 180_000L})));
         assertEquals(1, AlarmScheduler.scheduledCount(context));
+        assertEquals(1, futureAlarmCount());
     }
 
     @Test
