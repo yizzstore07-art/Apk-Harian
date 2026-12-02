@@ -1,8 +1,14 @@
 # Syarif Workspace / AmanahKu — APK Android (Capacitor 6 + Java native)
 
-Aplikasi hasil pembungkusan HTML asli (`www-src/index.html`) menjadi APK Android.
-**Desain, fitur, dan alur kerja HTML tidak diubah**; yang diganti hanya aset CDN (Tailwind & Google Fonts)
-menjadi aset lokal, plus penambahan jembatan native untuk alarm.
+Aplikasi hasil pembungkusan HTML asli (`www-src/index.html`) menjadi APK Android yang **100% offline**.
+Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
+
+1. Aset CDN (Tailwind & Google Fonts) diganti aset lokal → UI benar saat offline.
+2. Jembatan native `window.Android` untuk alarm (AlarmManager + foreground service).
+3. **Fitur daring dihapus** (versi offline): Asisten AI Gemini + API key, jadwal sholat daring
+   (`api.aladhan.com`, `nominatim`), streaming adzan (islamcan / qurancentral), dan deteksi lokasi GPS.
+   Jadwal sholat tetap ada dari data kota bawaan + perhitungan astronomi lokal (Kemenag RI),
+   dan suara adzan tetap ada dari `adzan.mp3` / nada offline di dalam app.
 
 | Item | Nilai |
 |---|---|
@@ -20,7 +26,7 @@ menjadi aset lokal, plus penambahan jembatan native untuk alarm.
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           17 pemeriksaan integrasi HTML <-> native (Node + jsdom)
+scripts/test-web.js           19 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
 native/java/...               kode native Java (alarm, service, bridge, boot receiver)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/raw/alarm.mp3      nada alarm kegiatan (9 detik, diputar berulang)
@@ -74,11 +80,10 @@ Dua notification channel: **Alarm Kegiatan** (`kegiatan_channel_v1`) dan **Alarm
 
 - Semua data (keuangan, tabungan, agenda, pengaturan) tetap di `localStorage` key
   `syarif_workspace_v2` di dalam WebView app — sama seperti HTML asli, dan tidak dihapus saat app ditutup.
-- API key Gemini disimpan di `localStorage` key `amanahku_gemini_key_v1` (juga `settings.geminiKey`).
-- **Catatan keamanan:** API key Gemini yang sebelumnya ditanam di HTML sudah dihapus dari sumber
-  (GitHub menolak push karena terdeteksi sebagai kredensial bocor). Isi key lewat
-  **Pengaturan → API Key Google AI Studio**. Fitur AI tetap berfungsi setelah key diisi; tanpa key
-  aplikasi memberi pesan agar key diisi.
+- Tidak ada API key atau kredensial apa pun di dalam app. Kunci lama di
+  `localStorage['amanahku_gemini_key_v1']` otomatis dihapus saat app dibuka.
+- Tidak ada permintaan jaringan sama sekali (0 URL, 0 `fetch()`), jadi seluruh fitur berjalan
+  dengan internet mati / mode pesawat.
 
 ## Izin wajib setelah instal
 

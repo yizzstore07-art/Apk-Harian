@@ -61,12 +61,12 @@ Tanpa izin ini alarm tetap berbunyi tetapi tidak ada notifikasi/tombol Tunda–M
 ```
 POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM, USE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED,
 FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, WAKE_LOCK, VIBRATE,
-USE_FULL_SCREEN_INTENT, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION (jadwal sholat GPS, opsional), INTERNET
+USE_FULL_SCREEN_INTENT, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, INTERNET
 ```
 
-`POST_NOTIFICATIONS` dan lokasi diminta saat dipakai; sisanya izin khusus yang diberikan lewat
-halaman pengaturan Android (tombol di app membuka halaman yang tepat).
+Izin lokasi (GPS) **tidak** lagi diminta karena deteksi GPS dihapus. `POST_NOTIFICATIONS` diminta
+saat app meminta izin; sisanya izin khusus yang diberikan lewat halaman pengaturan Android
+(tombol di app membuka halaman yang tepat).
 
 ## Cek cepat status izin
 

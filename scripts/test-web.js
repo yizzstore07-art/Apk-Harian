@@ -139,6 +139,19 @@ async function main() {
   });
 
   await check('syncAllNativeAlarms() mengirim [{id,title,body,timestamp,soundType}] ke Android.syncAlarms', () => {
+    // Kegiatan 2 jam ke depan supaya selalu ada alarm jenis "standard" (tidak tergantung jam uji).
+    ev(`(function(){
+      const d = new Date(Date.now() + 2 * 3600 * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      store.activities.push({
+        id: 'SYNC-UJI',
+        title: 'Kegiatan Sinkronisasi',
+        date: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()),
+        time: pad(d.getHours()) + ':' + pad(d.getMinutes()),
+        remindBefore: 10,
+        done: false
+      });
+    })()`);
     nativeCalls.length = 0;
     win.syncAllNativeAlarms(false);
     const call = nativeCalls.filter((c) => c.type === 'syncAlarms').pop();
@@ -185,11 +198,17 @@ async function main() {
     return 'transaksi, tabungan, agenda, pengaturan tersimpan';
   });
 
-  await check('Persistence: API key Gemini disimpan di localStorage terpisah', () => {
-    ev("localStorage.setItem('amanahku_gemini_key_v1','kunci-uji-123')");
+  await check('Fitur AI Gemini & API key sudah dihapus', () => {
+    ev("localStorage.setItem('amanahku_gemini_key_v1','kunci-lama-123')");
     ev('loadStore()');
-    assert(ev('store.settings.geminiKey') === 'kunci-uji-123', 'kunci tidak terbaca ulang');
-    return 'key tersimpan & terbaca ulang';
+    assert(!('geminiKey' in ev('store.settings')), 'masih ada settings.geminiKey');
+    assert(win.localStorage.getItem('amanahku_gemini_key_v1') === null, 'key lama tidak dibersihkan');
+    assert(typeof win.openChatSheet === 'undefined', 'fungsi chat AI masih ada');
+    assert(!win.document.getElementById('sheet-ai-chat'), 'panel chat AI masih ada');
+    assert(!win.document.getElementById('set-gemini-key'), 'input API key masih ada');
+    const html2 = fs.readFileSync(htmlPath, 'utf8');
+    assert(!/generativelanguage\.googleapis\.com/.test(html2), 'endpoint Gemini masih ada');
+    return 'tidak ada sisa UI/kunci Gemini';
   });
 
   await check('Data bertahan setelah halaman dibuka ulang (simulasi app ditutup & dibuka)', async () => {
@@ -218,7 +237,6 @@ async function main() {
     assert(w2.eval("store.savings.some(s=>s.name==='Tabungan Uji')"), 'tabungan hilang');
     assert(w2.eval("store.activities.some(a=>a.title==='Kegiatan Uji')"), 'agenda hilang');
     assert(w2.eval('store.settings.prayerPreMinutes') === 7, 'pengaturan hilang');
-    assert(w2.eval('store.settings.geminiKey') === 'kunci-uji-123', 'kunci Gemini hilang');
     dom2.window.close();
     return 'semua data kembali setelah reload';
   });
@@ -254,6 +272,32 @@ async function main() {
     assert(call, 'showNotification tidak dipanggil');
     assert(call.title === 'Judul Uji' && call.body === 'Isi Uji', 'judul/isi salah');
     return 'judul & isi diteruskan';
+  });
+
+  await check('Tidak ada fitur yang butuh internet (URL jaringan/GPS dihapus)', () => {
+    // komentar (HTML & baris //) dibuang dulu: dokumentasi boleh menyebut nama API yang dihapus
+    const html3 = fs.readFileSync(htmlPath, 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+    const urls = html3.match(/https?:\/\/[^"'\s)]+/g) || [];
+    const external = urls.filter((u) => !/^https?:\/\/www\.w3\.org/.test(u));
+    assert(external.length === 0, 'masih ada URL jaringan: ' + external.slice(0, 3).join(', '));
+    assert(!/fetch\(/.test(html3), 'masih ada pemanggilan fetch()');
+    assert(!/navigator\.geolocation/.test(html3), 'masih ada GPS');
+    assert(!/aladhan|nominatim|openstreetmap|islamcan|qurancentral/.test(html3), 'masih ada API/streaming daring');
+    assert(typeof win.detectGpsLocation === 'undefined', 'fungsi GPS masih ada');
+    assert(!win.document.getElementById('btn-gps-detect'), 'tombol GPS masih ada');
+    return '0 URL jaringan, 0 fetch, 0 GPS';
+  });
+
+  await check('Jadwal sholat tetap tampil dari data lokal (kota & astronomi)', () => {
+    const sched = win.getActivePrayerSchedule();
+    assert(sched && sched.times && sched.times.subuh, 'jadwal sholat kosong');
+    for (const k of ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']) {
+      assert(/^\d{2}:\d{2}$/.test(sched.times[k]), 'waktu ' + k + ' tidak valid: ' + sched.times[k]);
+    }
+    assert(/Kota|Astronomi|Offline/.test(sched.source), 'sumber jadwal: ' + sched.source);
+    return `${sched.label} · ${sched.source} · Subuh ${sched.times.subuh}`;
   });
 
   await check('Tanpa internet halaman tetap berjalan (fetch ditolak)', () => {

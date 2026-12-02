@@ -31,8 +31,7 @@ PERMISSIONS = [
     "android.permission.VIBRATE",
     "android.permission.USE_FULL_SCREEN_INTENT",
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
-    "android.permission.ACCESS_COARSE_LOCATION",
-    "android.permission.ACCESS_FINE_LOCATION",
+    # Lokasi tidak lagi dipakai (fitur GPS dihapus) — izin lokasi tidak diminta.
     "android.permission.INTERNET",
 ]
 
@@ -155,6 +154,9 @@ def merge_strings() -> None:
 
 def merge_manifest() -> None:
     x = MANIFEST.read_text()
+    # bersihkan izin lokasi versi lama
+    for perm in ("android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"):
+        x = re.sub(r'\s*<uses-permission android:name="%s" />' % re.escape(perm), "", x)
     # 1. izin
     for perm in PERMISSIONS:
         if f'android:name="{perm}"' not in x:

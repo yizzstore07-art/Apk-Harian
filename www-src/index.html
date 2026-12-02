@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <!--
-  AmanahKu / Syarif Workspace — HTML asli (desain tidak diubah).
-  Penyesuaian untuk APK Capacitor 6 (lihat scripts/prepare-web.js):
-  1. Tailwind CDN + Google Fonts diganti aset lokal (tailwind.css, fonts/) agar offline.
-  2. triggerReminderAlert() melewati alarm nyata saat engine native aktif (cegah alarm ganda);
-     key berawalan "test-" tetap diputar di JS.
-  3. API key Gemini tidak lagi ditanam di file; diisi pengguna lewat menu Pengaturan
-     (localStorage "amanahku_gemini_key_v1" / settings.geminiKey).
+  AmanahKu / Syarif Workspace — versi APK (Capacitor 6, 100% offline).
+  Tailwind & font dikompilasi lokal (tailwind.css, fonts/), tanpa CDN.
+  triggerReminderAlert() melewati alarm nyata saat engine native aktif (cegah alarm ganda);
+  key berawalan "test-" tetap diputar di JS.
+  FITUR YANG DIHAPUS (versi offline): Asisten AI Gemini + API key, jadwal sholat daring
+  (aladhan/nominatim), pemutaran adzan daring, dan deteksi lokasi GPS.
+  Jadwal sholat memakai jadwal kota bawaan + perhitungan astronomi lokal (Kemenag RI);
+  suara adzan memakai nada offline / adzan.mp3 yang tertanam di app.
 -->
 <html lang="id">
 <head>
@@ -80,17 +81,6 @@
             transition: transform 0.1s ease;
         }
 
-        /* Animasi Titik Mengetik AI */
-        .typing-dot {
-            animation: typingBounce 1.4s infinite ease-in-out both;
-        }
-        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
-        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
-        @keyframes typingBounce {
-            0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-            40% { transform: scale(1); opacity: 1; }
-        }
-
         /* Safe Area Padding untuk Android/iOS */
         .pb-safe {
             padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 76px);
@@ -118,10 +108,6 @@
             <button onclick="switchTab('sholat')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 text-xs font-semibold transition tap-scale max-w-[115px]">
                 <svg class="w-3.5 h-3.5 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
                 <span id="topbar-city" class="truncate">Cirebon</span>
-            </button>
-            <button onclick="openChatSheet()" aria-label="Asisten AI" class="p-2 rounded-full bg-zinc-900 text-white hover:bg-zinc-800 transition tap-scale flex items-center gap-1.5 px-2.5">
-                <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
-                <span class="text-[11px] font-bold">AI</span>
             </button>
             <button onclick="openSettingsSheet()" aria-label="Pengaturan" class="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 transition tap-scale relative">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -200,7 +186,7 @@
                     </div>
                 </div>
 
-                <!-- Ringkasan Tabungan & Jalan Pintas AI di Beranda -->
+                <!-- Ringkasan Tabungan & Pintasan Agenda di Beranda -->
                 <div class="grid grid-cols-2 gap-2.5 mt-4 pt-3.5 border-t border-zinc-100">
                     <div onclick="openSavingsFromDash()" class="p-3 rounded-xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-200/60 cursor-pointer transition tap-scale">
                         <div class="flex items-center justify-between">
@@ -209,12 +195,12 @@
                         </div>
                         <p class="text-sm font-extrabold text-zinc-900 tabular-nums truncate mt-1" id="dash-savings-total">Rp 0</p>
                     </div>
-                    <div onclick="openChatSheet()" class="p-3 rounded-xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-200/60 cursor-pointer transition tap-scale">
+                    <div onclick="switchTab('agenda')" class="p-3 rounded-xl bg-zinc-50 hover:bg-zinc-100/80 border border-zinc-200/60 cursor-pointer transition tap-scale">
                         <div class="flex items-center justify-between">
-                            <span class="text-[11px] font-semibold text-zinc-500">Asisten AI</span>
-                            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
+                            <span class="text-[11px] font-semibold text-zinc-500">Agenda Hari Ini</span>
+                            <svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         </div>
-                        <p class="text-xs font-bold text-zinc-800 truncate mt-1.5">Tanya Kondisi Kas &rarr;</p>
+                        <p class="text-xs font-bold text-zinc-800 truncate mt-1.5" id="dash-agenda-count">Buka agenda &rarr;</p>
                     </div>
                 </div>
             </div>
@@ -362,10 +348,6 @@
                     <p class="text-xs text-zinc-500 truncate" id="prayer-full-date">Hari ini</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button onclick="detectGpsLocation(true)" id="btn-gps-detect" title="Deteksi Lokasi GPS Sekarang" class="p-2 rounded-xl bg-zinc-900 text-white hover:bg-zinc-800 transition tap-scale flex items-center gap-1 text-xs font-semibold px-2.5">
-                        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
-                        <span>GPS</span>
-                    </button>
                     <select id="prayer-city-dropdown" onchange="handleCityChange(this.value)" class="bg-white border border-zinc-200 text-zinc-900 text-xs font-semibold px-2.5 py-2 rounded-xl focus:outline-none focus:border-zinc-900 max-w-[130px]">
                         <!-- Diisi via JS -->
                     </select>
@@ -378,7 +360,7 @@
                     <span id="prayer-source-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                     <span id="prayer-location-detail" class="font-semibold text-zinc-700 truncate">Wilayah: Cirebon</span>
                 </div>
-                <span id="prayer-method-badge" class="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md shrink-0">Kemenag RI</span>
+                <span id="prayer-method-badge" class="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-md shrink-0">Offline</span>
             </div>
 
             <!-- Highlight Waktu Berikutnya -->
@@ -544,15 +526,10 @@
                         <input type="text" id="input-bio" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Lokasi Jadwal Sholat & Kiblat</label>
-                        <div class="flex gap-2">
-                            <select id="input-city" class="flex-1 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
-                                <!-- Diisi via JS -->
-                            </select>
-                            <button type="button" onclick="detectGpsLocation(true)" class="px-3.5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold shrink-0 tap-scale">
-                                Pakai GPS
-                            </button>
-                        </div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Kota Jadwal Sholat &amp; Kiblat</label>
+                        <select id="input-city" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <!-- Diisi via JS -->
+                        </select>
                     </div>
                     <button type="submit" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3 rounded-xl text-sm transition tap-scale">
                         Simpan Profil
@@ -582,11 +559,6 @@
         </section>
 
     </main>
-
-    <!-- ================= FLOATING AI CHAT BUTTON ================= -->
-    <button onclick="openChatSheet()" aria-label="Buka Asisten AI" class="fixed right-5 bottom-24 z-30 w-12 h-12 rounded-full bg-zinc-900 text-white shadow-xl border border-zinc-700 flex items-center justify-center hover:bg-zinc-800 transition tap-scale">
-        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    </button>
 
     <!-- ================= BOTTOM NAVIGATION BAR (FIXED FULL WIDTH) ================= -->
     <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-2 pt-2 nav-safe flex justify-around items-center">
@@ -771,11 +743,10 @@
                 <div class="flex items-center justify-between py-2 border-b border-zinc-100">
                     <div>
                         <h4 class="text-sm font-bold text-zinc-900">Audio Adzan Sholat</h4>
-                        <p class="text-xs text-zinc-500">Otomatis cadangan nada Adzan jika offline</p>
+                        <p class="text-xs text-zinc-500">Adzan dari file di app (tanpa internet)</p>
                     </div>
                     <select id="set-adzan-voice" onchange="updateSettings()" class="px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-900 bg-white">
-                        <option value="makkah">Adzan Makkah</option>
-                        <option value="madinah">Adzan Madinah</option>
+                        <option value="adzan">Adzan (file adzan.mp3)</option>
                         <option value="synth">Nada Adzan Offline</option>
                     </select>
                 </div>
@@ -814,21 +785,6 @@
                             <option value="once">1x Bunyi</option>
                         </select>
                         <input type="checkbox" id="set-sound-enabled" onchange="updateSettings()" class="w-5 h-5 accent-zinc-900 rounded cursor-pointer">
-                    </div>
-                </div>
-
-                <!-- Pengaturan Google AI Studio (Gemini) API Key -->
-                <div class="py-2 space-y-2 border-b border-zinc-100">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h4 class="text-sm font-bold text-zinc-900">API Key Google AI Studio (Gemini)</h4>
-                            <p class="text-xs text-zinc-500">Otak AI Gemini untuk analisis & perintah otomatis</p>
-                        </div>
-                        <span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md">Gemini AI</span>
-                    </div>
-                    <div class="flex gap-2">
-                        <input type="password" id="set-gemini-key" placeholder="AIza... / api-key Gemini" class="flex-1 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs font-mono text-zinc-900 focus:outline-none focus:border-zinc-900">
-                        <button type="button" onclick="updateSettings()" class="px-3.5 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-semibold shrink-0 tap-scale">Simpan</button>
                     </div>
                 </div>
 
@@ -950,57 +906,6 @@
         </div>
     </div>
 
-    <!-- ================= MODAL FULL-HEIGHT: ASISTEN AI CHAT ================= -->
-    <div id="sheet-ai-chat" class="fixed inset-0 z-50 bg-white hidden flex flex-col w-full h-[100dvh]">
-        <!-- Header Chat -->
-        <div class="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between bg-white shrink-0">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"/></svg>
-                </div>
-                <div>
-                    <h3 class="text-sm font-extrabold text-zinc-900">Asisten AI AmanahKu</h3>
-                    <p id="ai-status-indicator" class="text-[11px] text-emerald-600 font-semibold">Gemini 2.5 Flash • Siap</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-1.5">
-                <button onclick="clearChatHistory()" title="Bersihkan Chat" class="p-2 rounded-xl bg-zinc-100 text-zinc-600 hover:text-zinc-900 text-xs font-semibold tap-scale">
-                    Reset
-                </button>
-                <button onclick="closeChatSheet()" aria-label="Tutup Chat" class="p-2 rounded-xl bg-zinc-100 text-zinc-600 hover:text-zinc-900 tap-scale">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-        </div>
-
-        <!-- Area Pesan Chat -->
-        <div id="ai-chat-messages" class="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-zinc-50/70">
-            <!-- Diisi via JS -->
-        </div>
-
-        <!-- Quick Prompts & Input -->
-        <div class="bg-white border-t border-zinc-200 px-4 pt-2.5 pb-4 shrink-0 space-y-2.5">
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-                <button type="button" onclick="sendQuickPrompt('Analisis kondisi keuangan dan pemasokku saat ini')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
-                    Analisis keuanganku
-                </button>
-                <button type="button" onclick="sendQuickPrompt('Bagaimana progres tabunganku dan tips agar cepat tercapai?')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
-                    Tips hemat & nabung
-                </button>
-                <button type="button" onclick="sendQuickPrompt('Rangkum agendaku hari ini dan jadwal sholat berikutnya')" class="px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold whitespace-nowrap shrink-0 tap-scale">
-                    Rangkum agendaku hari ini
-                </button>
-            </div>
-
-            <form onsubmit="handleChatSubmit(event)" class="flex items-center gap-2">
-                <input type="text" id="ai-chat-input" placeholder="Tanya seputar keuangan, tabungan, atau agenda..." autocomplete="off" class="flex-1 px-4 py-3 rounded-2xl bg-zinc-100 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:bg-white transition">
-                <button type="submit" id="ai-chat-send-btn" class="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 hover:bg-zinc-800 disabled:opacity-40 transition tap-scale">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                </button>
-            </form>
-        </div>
-    </div>
-
     <!-- ================= JAVASCRIPT LOGIC ================= -->
     <script>
         // --- 1. DATA JADWAL SHOLAT & KOORDINAT PER KOTA ---
@@ -1015,17 +920,6 @@
             "Makassar": { subuh: "04:32", dzuhur: "12:02", ashar: "15:26", maghrib: "18:11", isya: "19:23", tz: "WITA", lat: -5.1477, lng: 119.4327 }
         };
 
-        const ADZAN_SOURCES = {
-            makkah: [
-                "https://www.islamcan.com/audio/adhan/azan1.mp3",
-                "https://media.blubrry.com/muslim_central_quran/podcasts.qurancentral.com/adhan/adhan-makkah.mp3"
-            ],
-            madinah: [
-                "https://www.islamcan.com/audio/adhan/azan2.mp3",
-                "https://media.blubrry.com/muslim_central_quran/podcasts.qurancentral.com/adhan/adhan-madinah.mp3"
-            ]
-        };
-
         const AVATAR_COLORS = [
             { id: 'zinc', bg: 'bg-zinc-900', ring: 'ring-zinc-900' },
             { id: 'emerald', bg: 'bg-emerald-700', ring: 'ring-emerald-700' },
@@ -1034,8 +928,6 @@
             { id: 'rose', bg: 'bg-rose-700', ring: 'ring-rose-700' }
         ];
 
-        const DEFAULT_GEMINI_KEY = ""; // API key TIDAK dibundel; diisi lewat menu Pengaturan.
-        const GEMINI_KEY_STORAGE = "amanahku_gemini_key_v1";
 
         function getLocalDateStr(dateObj = new Date()) {
             const y = dateObj.getFullYear();
@@ -1059,12 +951,11 @@
             },
             settings: {
                 prayerAlarm: true,
-                adzanVoice: "makkah",
+                adzanVoice: "adzan",
                 prayerPreMinutes: 5,
                 activityAlarm: true,
                 soundEnabled: true,
-                alarmRepeat: "loop",
-                geminiKey: DEFAULT_GEMINI_KEY
+                alarmRepeat: "loop"
             },
             transactions: [
                 {
@@ -1130,14 +1021,11 @@
         let calViewYear = new Date().getFullYear();
         let calViewMonth = new Date().getMonth();
         let triggeredAlarms = new Set();
-        let chatMessages = [];
-        let isAiGenerating = false;
 
         // --- VARIABEL ENGINE AUDIO, ADZAN, KOMPAS & APK ---
         let sharedAudioCtx = null;
         let activeAlarmInterval = null;
         let activeVibrateInterval = null;
-        let activeAdzanAudio = null;
         let currentActiveAlarmPayload = null;
         let snoozedAlarms = [];
         let currentQiblaAngle = 295;
@@ -1165,12 +1053,11 @@
                     };
                     store.settings = {
                         prayerAlarm: true,
-                        adzanVoice: "makkah",
+                        adzanVoice: "adzan",
                         prayerPreMinutes: 5,
                         activityAlarm: true,
                         soundEnabled: true,
                         alarmRepeat: "loop",
-                        geminiKey: DEFAULT_GEMINI_KEY,
                         ...(parsed.settings || {})
                     };
                     if (!Array.isArray(store.savings)) {
@@ -1185,13 +1072,9 @@
                     }));
                 }
 
-                const savedGeminiKey = localStorage.getItem(GEMINI_KEY_STORAGE);
-                if (savedGeminiKey && savedGeminiKey.trim()) {
-                    store.settings.geminiKey = savedGeminiKey.trim();
-                } else {
-                    store.settings.geminiKey = DEFAULT_GEMINI_KEY;
-                    localStorage.setItem(GEMINI_KEY_STORAGE, DEFAULT_GEMINI_KEY);
-                }
+                // Versi offline: API key Gemini tidak lagi dipakai/diisi.
+                delete store.settings.geminiKey;
+                localStorage.removeItem('amanahku_gemini_key_v1');
             } catch (err) {
                 console.error(err);
             }
@@ -1199,9 +1082,6 @@
 
         function saveStore() {
             localStorage.setItem('syarif_workspace_v2', JSON.stringify(store));
-            if (store.settings && store.settings.geminiKey) {
-                localStorage.setItem(GEMINI_KEY_STORAGE, store.settings.geminiKey);
-            }
             syncAllNativeAlarms(false);
             renderAll();
         }
@@ -1275,17 +1155,12 @@
             const cities = Object.keys(PRAYER_CITIES);
             const drop1 = document.getElementById('prayer-city-dropdown');
             const drop2 = document.getElementById('input-city');
-            const gpsOption = `<option value="__GPS__">Lokasi Sekarang (GPS)</option>`;
             const cityOptions = cities.map(c => `<option value="${c}">${c}</option>`).join('');
-            if (drop1) drop1.innerHTML = gpsOption + cityOptions;
-            if (drop2) drop2.innerHTML = gpsOption + cityOptions;
+            if (drop1) drop1.innerHTML = cityOptions;
+            if (drop2) drop2.innerHTML = cityOptions;
         }
 
         function handleCityChange(val) {
-            if (val === '__GPS__') {
-                detectGpsLocation(true);
-                return;
-            }
             store.profile.useGps = false;
             store.profile.city = val;
             saveStore();
@@ -1344,103 +1219,20 @@
             };
         }
 
-        async function fetchAccuratePrayerForCoords(lat, lng) {
-            const todayKey = getLocalDateStr();
-            const localCalc = computeAstronomicalPrayerTimes(lat, lng, new Date());
-            store.profile.gpsPrayerCache = {
-                date: todayKey,
-                lat,
-                lng,
-                times: localCalc,
-                source: 'GPS Astronomi Lokal'
-            };
-
-            try {
-                const ts = Math.floor(Date.now() / 1000);
-                // Method 20 = Kementerian Agama Republik Indonesia (Kemenag RI)
-                const res = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lng}&method=20`);
-                const json = await res.json();
-                const t = json?.data?.timings;
-                if (t && t.Fajr && t.Dhuhr && t.Asr && t.Maghrib && t.Isha) {
-                    const cleanTime = (str) => String(str).split(' ')[0].slice(0, 5);
-                    store.profile.gpsPrayerCache = {
-                        date: todayKey,
-                        lat,
-                        lng,
-                        times: {
-                            subuh: cleanTime(t.Fajr),
-                            dzuhur: cleanTime(t.Dhuhr),
-                            ashar: cleanTime(t.Asr),
-                            maghrib: cleanTime(t.Maghrib),
-                            isya: cleanTime(t.Isha),
-                            tz: localCalc.tz
-                        },
-                        source: 'Kemenag RI (GPS)'
-                    };
-                }
-            } catch (e) {
-                // Tetap gunakan localCalc saat offline di APK
-            }
-
-            // Reverse geocoding ringan untuk menampilkan nama kecamatan / daerah spesifik
-            try {
-                const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
-                const geo = await geoRes.json();
-                const addr = geo?.address || {};
-                const subArea = addr.suburb || addr.village || addr.town || addr.city_district || addr.county || addr.city || '';
-                const cityArea = addr.city || addr.regency || addr.state_district || '';
-                if (subArea) {
-                    store.profile.gpsAreaName = cityArea && subArea !== cityArea ? `${subArea}, ${cityArea}` : subArea;
-                }
-            } catch (e) {}
-
-            saveStore();
-        }
-
-        function detectGpsLocation(showFeedback = false) {
-            if (!navigator.geolocation) {
-                if (showFeedback) notify("Perangkat tidak mendukung GPS");
-                renderProfile();
-                return;
-            }
-            if (showFeedback) notify("Mendeteksi koordinat GPS...");
-            navigator.geolocation.getCurrentPosition(
-                async (pos) => {
-                    const lat = pos.coords.latitude;
-                    const lng = pos.coords.longitude;
-                    store.profile.useGps = true;
-                    store.profile.gpsCoords = { lat, lng };
-                    await fetchAccuratePrayerForCoords(lat, lng);
-                    if (showFeedback) notify("Jadwal sholat & kiblat disinkronkan ke lokasi GPS");
-                },
-                () => {
-                    if (showFeedback) notify("Izin GPS ditolak. Aktifkan lokasi di HP Anda.");
-                    renderProfile();
-                },
-                { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-            );
-        }
-
+        // Jadwal sholat 100% offline: jadwal kota bawaan (PRAYER_CITIES) atau
+        // perhitungan astronomi lokal (computeAstronomicalPrayerTimes, standar Kemenag RI).
+        // Tidak ada permintaan jaringan (aladhan/nominatim) dan tidak ada GPS.
         function getActivePrayerSchedule() {
             if (store.profile.useGps && store.profile.gpsCoords) {
                 const { lat, lng } = store.profile.gpsCoords;
-                const todayKey = getLocalDateStr();
-                if (store.profile.gpsPrayerCache && store.profile.gpsPrayerCache.date === todayKey) {
-                    return {
-                        times: store.profile.gpsPrayerCache.times,
-                        label: store.profile.gpsAreaName || `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
-                        coordsText: `Koordinat: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-                        source: store.profile.gpsPrayerCache.source || 'GPS Presisi',
-                        lat,
-                        lng
-                    };
-                }
-                const freshTimes = computeAstronomicalPrayerTimes(lat, lng, new Date());
+                const times = (store.profile.gpsPrayerCache && store.profile.gpsPrayerCache.date === getLocalDateStr())
+                    ? store.profile.gpsPrayerCache.times
+                    : computeAstronomicalPrayerTimes(lat, lng, new Date());
                 return {
-                    times: freshTimes,
-                    label: store.profile.gpsAreaName || 'Lokasi GPS Anda',
+                    times,
+                    label: store.profile.gpsAreaName || `${lat.toFixed(3)}, ${lng.toFixed(3)}`,
                     coordsText: `Koordinat: ${lat.toFixed(4)}, ${lng.toFixed(4)}`,
-                    source: 'GPS Astronomi',
+                    source: 'Astronomi Lokal',
                     lat,
                     lng
                 };
@@ -1691,7 +1483,7 @@
 
             document.getElementById('input-name').value = name;
             document.getElementById('input-bio').value = bio || '';
-            const selectVal = useGps ? '__GPS__' : city;
+            const selectVal = city;
             document.getElementById('input-city').value = selectVal;
             document.getElementById('prayer-city-dropdown').value = selectVal;
 
@@ -1706,12 +1498,8 @@
             store.profile.name = document.getElementById('input-name').value.trim() || "Muhammad Syarif";
             store.profile.bio = document.getElementById('input-bio').value.trim();
             const chosenLoc = document.getElementById('input-city').value;
-            if (chosenLoc === '__GPS__') {
-                detectGpsLocation(true);
-            } else {
-                store.profile.useGps = false;
-                store.profile.city = chosenLoc;
-            }
+            store.profile.useGps = false;
+            store.profile.city = chosenLoc;
             saveStore();
             notify("Profil diperbarui");
         }
@@ -1737,7 +1525,6 @@
 
         function resetAllData() {
             localStorage.removeItem('syarif_workspace_v2');
-            localStorage.removeItem(GEMINI_KEY_STORAGE);
             location.reload();
         }
 
@@ -2117,323 +1904,6 @@
             notify("Transaksi dihapus");
         }
 
-        // --- 7B. ASISTEN AI CHAT (GOOGLE AI STUDIO / GEMINI REAL AI AGENT) ---
-        function openChatSheet() {
-            document.getElementById('sheet-ai-chat').classList.remove('hidden');
-            if (chatMessages.length === 0) {
-                chatMessages.push({
-                    role: 'ai',
-                    text: `Assalamu'alaikum, ${store.profile.name}! Saya Asisten AI AmanahKu yang ditenagai **Google Gemini**. Saya bisa menganalisis kas & pemasok, menghitung strategi tabungan, hingga **langsung mencatat transaksi atau agenda** untuk Anda.\n\nContoh perintah:\n• *"Catat pemasukan dari pemasok 1,5 juta"*\n• *"Tambah agenda ketemu supplier jam 14:00"*\n• *"Analisis pengeluaran dan saran hematku"*`
-                });
-            }
-            renderChatMessages();
-        }
-
-        function closeChatSheet() {
-            document.getElementById('sheet-ai-chat').classList.add('hidden');
-        }
-
-        function clearChatHistory() {
-            chatMessages = [{
-                role: 'ai',
-                text: `Riwayat percakapan dibersihkan. Silakan tanyakan atau perintahkan apa saja seputar keuangan, tabungan, sholat, atau agenda Anda, ${store.profile.name}.`
-            }];
-            renderChatMessages();
-        }
-
-        function formatAiText(text) {
-            return String(text || '')
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/\*(.*?)\*/g, '<em>$1</em>')
-                .replace(/`(.*?)`/g, '<code class="bg-zinc-100 px-1 py-0.5 rounded text-[11px] font-mono">$1</code>')
-                .replace(/\n/g, '<br>');
-        }
-
-        function renderChatMessages() {
-            const box = document.getElementById('ai-chat-messages');
-            let html = chatMessages.map(m => {
-                if (m.role === 'user') {
-                    return `
-                    <div class="flex justify-end">
-                        <div class="max-w-[82%] bg-zinc-900 text-white px-4 py-3 rounded-2xl rounded-br-sm text-xs leading-relaxed shadow-2xs">
-                            ${formatAiText(m.text)}
-                        </div>
-                    </div>`;
-                } else {
-                    return `
-                    <div class="flex items-start gap-2.5">
-                        <div class="w-7 h-7 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
-                            AI
-                        </div>
-                        <div class="max-w-[84%] bg-white border border-zinc-200/90 text-zinc-800 px-4 py-3 rounded-2xl rounded-bl-sm text-xs leading-relaxed shadow-2xs">
-                            ${formatAiText(m.text)}
-                            ${m.actionBadge ? `<div class="mt-2.5 pt-2 border-t border-zinc-100 flex items-center gap-1.5 text-[11px] font-bold text-emerald-600"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>${m.actionBadge}</div>` : ''}
-                        </div>
-                    </div>`;
-                }
-            }).join('');
-
-            if (isAiGenerating) {
-                html += `
-                <div class="flex items-start gap-2.5">
-                    <div class="w-7 h-7 rounded-full bg-zinc-900 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">
-                        AI
-                    </div>
-                    <div class="bg-white border border-zinc-200/90 px-4 py-3.5 rounded-2xl rounded-bl-sm flex items-center gap-1.5">
-                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
-                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
-                        <span class="w-1.5 h-1.5 rounded-full bg-zinc-400 typing-dot"></span>
-                    </div>
-                </div>`;
-            }
-
-            box.innerHTML = html;
-            box.scrollTop = box.scrollHeight;
-        }
-
-        function buildUserWorkspaceContext() {
-            let totalIn = 0;
-            let totalOut = 0;
-            store.transactions.forEach(t => {
-                if (t.type === 'in') totalIn += Number(t.amount || 0);
-                else totalOut += Number(t.amount || 0);
-            });
-            const balance = totalIn - totalOut;
-
-            const recentTx = [...store.transactions]
-                .sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id)
-                .slice(0, 15)
-                .map(t => `- [${t.date}] ${t.type === 'in' ? 'MASUK/PEMASOK' : 'KELUAR'}: ${t.title} = ${formatIDR(t.amount)}${t.note ? ' (' + t.note + ')' : ''}`)
-                .join('\n') || 'Belum ada transaksi';
-
-            const totalSavings = (store.savings || []).reduce((acc, s) => acc + Number(s.current || 0), 0);
-            const savingsDetail = (store.savings || []).map(s => {
-                const pct = Math.round((Number(s.current || 0) / Math.max(Number(s.target || 1), 1)) * 100);
-                return `- ID:${s.id} | ${s.name}: terkumpul ${formatIDR(s.current)} dari target ${formatIDR(s.target)} (${pct}%)${s.deadline ? ', tenggat ' + s.deadline : ''}`;
-            }).join('\n') || 'Belum ada target tabungan';
-
-            const now = new Date();
-            const currentToday = getLocalDateStr(now);
-            const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-            const upcomingActs = store.activities
-                .filter(a => a.date >= currentToday)
-                .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-                .slice(0, 12)
-                .map(a => `- [${a.date} ${a.time}] (${a.done ? 'Selesai' : 'Belum'}) ${a.title}${a.desc ? ': ' + a.desc : ''}`)
-                .join('\n') || 'Tidak ada agenda terjadwal';
-
-            const activeSched = getActivePrayerSchedule();
-            const pData = activeSched.times;
-            const nextPrayerName = document.getElementById('dash-prayer-name')?.textContent || '-';
-            const nextPrayerTime = document.getElementById('dash-prayer-time')?.textContent || '-';
-
-            return `Kamu adalah Asisten AI Pribadi super cerdas, proaktif, dan analitis bernama AmanahKu untuk ${store.profile.name} (Lokasi: ${activeSched.label}).
-Waktu saat ini: ${currentToday} pukul ${currentTime} ${pData.tz}.
-Gunakan bahasa Indonesia yang natural, sopan, cerdas, terstruktur dengan poin-poin singkat yang mudah dibaca di layar HP.
-
-DATA REAL-TIME PENGGUNA:
-1. RINGKASAN KAS:
-- Saldo Bersih: ${formatIDR(balance)}
-- Total Pemasok/Masuk: ${formatIDR(totalIn)}
-- Total Pengeluaran: ${formatIDR(totalOut)}
-Riwayat Transaksi Terakhir:
-${recentTx}
-
-2. TABUNGAN & TARGET:
-- Total Dana Tabungan: ${formatIDR(totalSavings)}
-Rincian Target:
-${savingsDetail}
-
-3. JADWAL SHOLAT (${activeSched.label} - ${activeSched.source}):
-- Berikutnya: ${nextPrayerName} (${nextPrayerTime})
-- Lengkap hari ini: Subuh ${pData.subuh}, Dzuhur ${pData.dzuhur}, Ashar ${pData.ashar}, Maghrib ${pData.maghrib}, Isya ${pData.isya}
-- Arah Kiblat: ${currentQiblaAngle}° ${getCardinalLabel(currentQiblaAngle)}
-
-4. AGENDA & KEGIATAN:
-${upcomingActs}
-
-KEMAMPUAN EKSEKUSI OTOMATIS (ACTION TAGS):
-Jika pengguna meminta untuk MENCATAT transaksi keuangan, MENAMBAH agenda/kegiatan, atau MENYETOR tabungan, lakukan konfirmasi ramah DAN sertakan SATU blok perintah JSON persis di baris paling akhir jawabanmu dengan format:
-<ACTION>{"type":"add_tx","txType":"in","title":"Nama Transaksi","amount":50000,"date":"${currentToday}","note":""}</ACTION>
-atau untuk agenda:
-<ACTION>{"type":"add_act","title":"Judul Kegiatan","date":"${currentToday}","time":"14:00","remindBefore":15,"desc":""}</ACTION>
-atau untuk setor tabungan (pilih goalName yang paling cocok dari daftar tabungan):
-<ACTION>{"type":"add_sav","goalName":"Nama Target","amount":100000}</ACTION>
-
-Aturan Action:
-- "txType" harus "in" (pemasukan/pemasok) atau "out" (pengeluaran).
-- "amount" harus angka murni (contoh: 1500000 untuk 1,5 juta).
-- Jika pengguna hanya bertanya/berdiskusi dan TIDAK meminta mencatat/menambah data, JANGAN sertakan tag <ACTION>.`;
-        }
-
-        function executeAiActionIfAny(rawReply) {
-            const actionMatch = rawReply.match(/<ACTION>([\s\S]*?)<\/ACTION>/i);
-            const cleanText = rawReply.replace(/<ACTION>[\s\S]*?<\/ACTION>/gi, '').trim();
-            if (!actionMatch) return { text: cleanText, badge: null };
-
-            try {
-                const cmd = JSON.parse(actionMatch[1].trim());
-                const fallbackDate = getLocalDateStr();
-
-                if (cmd.type === 'add_tx' && Number(cmd.amount) > 0) {
-                    const txType = cmd.txType === 'out' ? 'out' : 'in';
-                    store.transactions.push({
-                        id: Date.now(),
-                        type: txType,
-                        title: String(cmd.title || 'Transaksi via AI'),
-                        amount: Number(cmd.amount),
-                        date: cmd.date || fallbackDate,
-                        note: String(cmd.note || 'Dicatat oleh Asisten AI')
-                    });
-                    saveStore();
-                    return {
-                        text: cleanText,
-                        badge: `Tercatat: ${txType === 'in' ? 'Pemasukan' : 'Pengeluaran'} ${formatIDR(cmd.amount)}`
-                    };
-                }
-
-                if (cmd.type === 'add_act' && cmd.title) {
-                    const actDate = cmd.date || fallbackDate;
-                    store.activities.push({
-                        id: Date.now(),
-                        title: String(cmd.title),
-                        date: actDate,
-                        time: String(cmd.time || '09:00'),
-                        remindBefore: cmd.remindBefore !== undefined ? Number(cmd.remindBefore) : 15,
-                        desc: String(cmd.desc || 'Dijadwalkan via Asisten AI'),
-                        done: false
-                    });
-                    selectedCalDate = actDate;
-                    saveStore();
-                    return {
-                        text: cleanText,
-                        badge: `Agenda ditambahkan: ${cmd.title} (${cmd.time || '09:00'})`
-                    };
-                }
-
-                if (cmd.type === 'add_sav' && Number(cmd.amount) > 0 && store.savings.length > 0) {
-                    const keyword = String(cmd.goalName || '').toLowerCase();
-                    let targetGoal = store.savings.find(s => s.name.toLowerCase().includes(keyword)) || store.savings[0];
-                    targetGoal.current = Number(targetGoal.current || 0) + Number(cmd.amount);
-                    saveStore();
-                    return {
-                        text: cleanText,
-                        badge: `Setoran tabungan: +${formatIDR(cmd.amount)} ke ${targetGoal.name}`
-                    };
-                }
-            } catch (err) {
-                console.warn("Gagal memproses aksi AI:", err);
-            }
-            return { text: cleanText, badge: null };
-        }
-
-        async function callGeminiAssistant() {
-            const apiKey = (store.settings.geminiKey || localStorage.getItem(GEMINI_KEY_STORAGE) || DEFAULT_GEMINI_KEY).trim();
-            const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-            const statusEl = document.getElementById('ai-status-indicator');
-
-            if (!apiKey) {
-                if (statusEl) statusEl.textContent = "API Key Kosong";
-                return "API Key Google AI Studio (Gemini) belum diisi. Silakan masukkan API Key di menu **Pengaturan (ikon gerigi)**.";
-            }
-
-            const contentsPayload = chatMessages.slice(-14).map(m => ({
-                role: m.role === 'user' ? 'user' : 'model',
-                parts: [{ text: m.text }]
-            }));
-
-            let lastErrorDetail = "Tidak dapat terhubung ke Google AI Studio";
-
-            for (const model of models) {
-                try {
-                    if (statusEl) statusEl.textContent = `${model} sedang berpikir...`;
-
-                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-                    const response = await fetch(endpoint, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "x-goog-api-key": apiKey
-                        },
-                        body: JSON.stringify({
-                            systemInstruction: {
-                                parts: [{ text: buildUserWorkspaceContext() }]
-                            },
-                            contents: contentsPayload,
-                            generationConfig: {
-                                temperature: 0.7
-                            }
-                        })
-                    });
-
-                    const data = await response.json().catch(() => ({}));
-
-                    if (!response.ok) {
-                        lastErrorDetail = data?.error?.message || `HTTP ${response.status} (${model})`;
-                        continue;
-                    }
-
-                    const reply = data?.candidates?.[0]?.content?.parts
-                        ?.map(p => p.text || '')
-                        .join('')
-                        .trim();
-
-                    if (reply) {
-                        if (statusEl) statusEl.textContent = `${model} • Aktif`;
-                        return reply;
-                    }
-
-                    lastErrorDetail = `Respons kosong dari model ${model}`;
-                } catch (err) {
-                    lastErrorDetail = err?.message || `Gangguan jaringan pada ${model}`;
-                }
-            }
-
-            if (statusEl) statusEl.textContent = "Gangguan Koneksi Gemini";
-            return `Gagal mendapatkan respons dari Google AI Studio (Gemini).\n\n**Detail teknis:** \`${lastErrorDetail}\`\n\nPastikan koneksi internet aktif dan API Key Google AI Studio Anda valid di menu **Pengaturan**.`;
-        }
-
-        async function sendQuickPrompt(promptText) {
-            if (isAiGenerating) return;
-            document.getElementById('ai-chat-input').value = promptText;
-            await processUserChat(promptText);
-        }
-
-        async function handleChatSubmit(e) {
-            e.preventDefault();
-            const input = document.getElementById('ai-chat-input');
-            const text = input.value.trim();
-            if (!text || isAiGenerating) return;
-            await processUserChat(text);
-        }
-
-        async function processUserChat(text) {
-            const input = document.getElementById('ai-chat-input');
-            const sendBtn = document.getElementById('ai-chat-send-btn');
-
-            input.value = '';
-            chatMessages.push({ role: 'user', text });
-            isAiGenerating = true;
-            sendBtn.disabled = true;
-            renderChatMessages();
-
-            const rawAiReply = await callGeminiAssistant();
-            const processed = executeAiActionIfAny(rawAiReply);
-
-            isAiGenerating = false;
-            sendBtn.disabled = false;
-            chatMessages.push({
-                role: 'ai',
-                text: processed.text,
-                actionBadge: processed.badge
-            });
-            renderChatMessages();
-        }
-
         // --- 8. RENDER & LOGIKA KEGIATAN HARIAN + KALENDER ---
         function changeCalendarMonth(delta) {
             calViewMonth += delta;
@@ -2522,6 +1992,8 @@ Aturan Action:
                 .sort((a, b) => a.time.localeCompare(b.time));
             const doneCount = todayActivities.filter(a => a.done).length;
             document.getElementById('dash-agenda-progress').textContent = `${doneCount} dari ${todayActivities.length} selesai`;
+            const dashAgendaCountEl = document.getElementById('dash-agenda-count');
+            if (dashAgendaCountEl) dashAgendaCountEl.textContent = `${doneCount}/${todayActivities.length} selesai \u2192`;
 
             const dashList = document.getElementById('dash-agenda-list');
             if (todayActivities.length === 0) {
@@ -2695,12 +2167,11 @@ Aturan Action:
 
         function openSettingsSheet() {
             document.getElementById('set-prayer-alarm').checked = store.settings.prayerAlarm;
-            document.getElementById('set-adzan-voice').value = store.settings.adzanVoice || 'makkah';
+            document.getElementById('set-adzan-voice').value = store.settings.adzanVoice === 'synth' ? 'synth' : 'adzan';
             document.getElementById('set-prayer-pre').value = store.settings.prayerPreMinutes;
             document.getElementById('set-activity-alarm').checked = store.settings.activityAlarm;
             document.getElementById('set-sound-enabled').checked = store.settings.soundEnabled;
             document.getElementById('set-alarm-repeat').value = store.settings.alarmRepeat || 'loop';
-            document.getElementById('set-gemini-key').value = store.settings.geminiKey || DEFAULT_GEMINI_KEY;
 
             const envBadge = document.getElementById('apk-env-badge');
             if (envBadge) envBadge.textContent = detectApkRuntime();
@@ -2721,9 +2192,6 @@ Aturan Action:
             store.settings.activityAlarm = document.getElementById('set-activity-alarm').checked;
             store.settings.soundEnabled = document.getElementById('set-sound-enabled').checked;
             store.settings.alarmRepeat = document.getElementById('set-alarm-repeat').value;
-            const inputKey = document.getElementById('set-gemini-key').value.trim();
-            store.settings.geminiKey = inputKey || DEFAULT_GEMINI_KEY;
-            localStorage.setItem(GEMINI_KEY_STORAGE, store.settings.geminiKey);
 
             const dot = document.getElementById('alarm-active-dot');
             if (store.settings.prayerAlarm || store.settings.activityAlarm) {
@@ -3055,61 +2523,16 @@ Aturan Action:
             } catch (e) {}
         }
 
-        // --- PEMUTAR AUDIO ADZAN ONLINE DENGAN FALLBACK OFFLINE OTOMATIS ---
+        // --- PEMUTAR ADZAN OFFLINE (tanpa streaming) ---
+        // Suara adzan asli diputar oleh native (res/raw/adzan.mp3) saat alarm berbunyi.
+        // Di JS (browser / tombol tes) dipakai melodi adzan offline.
         function playAdzanPrayerAudio() {
             if (!store.settings.soundEnabled) return;
             stopAlarmRinging();
-
-            const voiceMode = store.settings.adzanVoice || 'makkah';
-            if (voiceMode === 'synth') {
-                playAdzanSynthSequence();
-                if ((store.settings.alarmRepeat || 'loop') === 'loop') {
-                    activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
-                }
-                return;
+            playAdzanSynthSequence();
+            if ((store.settings.alarmRepeat || 'loop') === 'loop') {
+                activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
             }
-
-            const urls = ADZAN_SOURCES[voiceMode] || ADZAN_SOURCES.makkah;
-            let idx = 0;
-
-            const tryPlayNextUrl = () => {
-                if (idx >= urls.length) {
-                    // Jika offline / gagal memuat audio streaming, gunakan nada Adzan synthesizer
-                    playAdzanSynthSequence();
-                    if ((store.settings.alarmRepeat || 'loop') === 'loop') {
-                        activeAlarmInterval = setInterval(playAdzanSynthSequence, 5600);
-                    }
-                    return;
-                }
-
-                try {
-                    const audio = new Audio(urls[idx]);
-                    audio.volume = 1.0;
-                    activeAdzanAudio = audio;
-
-                    audio.onerror = () => {
-                        idx++;
-                        tryPlayNextUrl();
-                    };
-
-                    audio.onended = () => {
-                        activeAdzanAudio = null;
-                    };
-
-                    const p = audio.play();
-                    if (p && typeof p.catch === 'function') {
-                        p.catch(() => {
-                            idx++;
-                            tryPlayNextUrl();
-                        });
-                    }
-                } catch (e) {
-                    idx++;
-                    tryPlayNextUrl();
-                }
-            };
-
-            tryPlayNextUrl();
         }
 
         function startAlarmRinging(soundType = 'standard') {
@@ -3139,13 +2562,6 @@ Aturan Action:
         }
 
         function stopAlarmRinging() {
-            if (activeAdzanAudio) {
-                try {
-                    activeAdzanAudio.pause();
-                    activeAdzanAudio.currentTime = 0;
-                } catch (e) {}
-                activeAdzanAudio = null;
-            }
             if (activeAlarmInterval) {
                 clearInterval(activeAlarmInterval);
                 activeAlarmInterval = null;
@@ -3384,9 +2800,6 @@ Aturan Action:
             populateCities();
             renderAll();
             syncAllNativeAlarms(false);
-            if (store.profile.useGps && store.profile.gpsCoords) {
-                fetchAccuratePrayerForCoords(store.profile.gpsCoords.lat, store.profile.gpsCoords.lng);
-            }
             setInterval(tickPrayerTimes, 1000);
         };
     </script>
