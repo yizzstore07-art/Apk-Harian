@@ -84,6 +84,11 @@ async function main() {
           return fileName;
         },
         copyText: (text) => nativeCalls.push({ type: 'copyText', text }),
+        saveDataFile: (json, name) => {
+          nativeCalls.push({ type: 'saveDataFile', json, name });
+          return name;
+        },
+        loadDataFile: () => nativeCalls.push({ type: 'loadDataFile' }),
       };
       // tanpa jaringan: seperti HP dengan internet mati
       win.fetch = () => Promise.reject(new Error('offline'));
@@ -420,6 +425,36 @@ async function main() {
     assert(/fetch\('res\/raw\/adzan\.mp3'\)/.test(html4), 'JS tidak memuat res/raw/adzan.mp3');
     assert(/playAdzanFile/.test(html4), 'pemutar adzan.mp3 tidak ada');
     return adzan.length + ' alarm adzan (Subuh..Isya) memakai adzan.mp3';
+  });
+
+  await check('Cadangan data bisa disimpan & dipulihkan (aman saat pasang ulang app)', () => {
+    // simpan ke berkas lewat native (folder Unduhan), bukan hanya unduhan browser
+    ev(`store.transactions.push({ id: 'BK1', type: 'income', amount: 1234, category: 'Uji', note: 'cadangan', date: '2026-12-02' }); saveStore();`);
+    nativeCalls.length = 0;
+    win.saveDataFile();
+    const saved = nativeCalls.filter((c) => c.type === 'saveDataFile').pop();
+    assert(saved, 'Android.saveDataFile tidak dipanggil');
+    assert(/^cadangan-syarif-\d{4}-\d{2}-\d{2}\.json$/.test(saved.name), 'nama berkas cadangan salah: ' + saved.name);
+    assert(JSON.parse(saved.json).transactions.some((t) => t.id === 'BK1'), 'isi cadangan tidak lengkap');
+
+    // pulihkan: data sekarang dikosongkan dulu, lalu dipulihkan dari berkas
+    win.confirm = () => true;
+    ev('store.transactions = []; store.notes = []; saveStore();');
+    assert(ev('store.transactions.length') === 0, 'data uji tidak kosong');
+    win.applyRestoredJson(saved.json);
+    assert(ev('store.transactions.some(t => t.id === "BK1")'), 'data cadangan tidak kembali');
+    assert(ev('store.notes.length') >= 0, 'store rusak setelah pemulihan');
+
+    // muat berkas: memakai pemilih berkas native
+    nativeCalls.length = 0;
+    win.loadDataFile();
+    assert(nativeCalls.some((c) => c.type === 'loadDataFile'), 'Android.loadDataFile tidak dipanggil');
+    // berkas rusak tidak boleh merusak data
+    const sebelum = ev('store.transactions.length');
+    win.applyRestoredJson('bukan json');
+    assert(ev('store.transactions.length') === sebelum, 'data berubah karena berkas rusak');
+    assert(ev('typeof pickBackupFile === "function"'), 'pemilih berkas cadangan hilang');
+    return 'simpan ke Unduhan + pulihkan + tolak berkas rusak';
   });
 
   await check('Tidak ada fitur yang butuh internet (URL jaringan/GPS dihapus)', () => {

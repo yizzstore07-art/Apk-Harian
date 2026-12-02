@@ -417,6 +417,44 @@ public class AlarmFlowTest {
         assertTrue(status.contains("notifications"));
     }
 
+    // ------------------------------------------------------------------ PDF & jembatan baru
+
+    @Test
+    public void bridge_mengeksporLaporanPdfLewatPrintManager() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        AndroidBridge bridge = new AndroidBridge(act);
+
+        // Nama berkas dibersihkan dari karakter terlarang / garis miring.
+        String name = bridge.exportPdf("<html><body><h1>Laporan PKL</h1></body></html>", "Laporan PKL/Uji: 2026");
+        assertEquals("Laporan-PKL-Uji--2026", name);
+        assertEquals("Laporan", bridge.exportPdf("<html></html>", "   "));
+
+        // Render dokumen di WebView lalu serahkan ke PrintManager (dipanggil di UI thread).
+        // PrintManager di Robolectric hanya perlu tidak melempar; pemilihan "Simpan sebagai PDF"
+        // dilakukan pengguna di dialog cetak Android.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        assertNotNull(act.getSystemService(Context.PRINT_SERVICE));
+    }
+
+    @Test
+    public void bridge_salinTeks() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        new AndroidBridge(act).copyText("Laporan PKL");
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                act.getSystemService(Context.CLIPBOARD_SERVICE);
+        assertNotNull(cm.getPrimaryClip());
+        assertEquals("Laporan PKL", cm.getPrimaryClip().getItemAt(0).getText().toString());
+    }
+
+    @Test
+    public void bridge_statusMenyertakanJumlahJadwal() {
+        long now = System.currentTimeMillis();
+        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, now + 60_000L})));
+        String status = new AndroidBridge(Robolectric.buildActivity(MainActivity.class).get()).getStatus();
+        assertTrue(status.contains("\"scheduled\""));
+        assertTrue(status.contains("\"nextAlarm\""));
+    }
+
     // ------------------------------------------------------------------ util
 
     private org.json.JSONArray parse(String json) {

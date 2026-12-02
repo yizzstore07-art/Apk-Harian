@@ -99,6 +99,24 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon --console=plain assembleDebug 2>&1 | tee build.log
 
+      - name: Verifikasi tanda tangan APK tetap (agar update bisa dipasang)
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ls -l "$APK"
+          echo "versionName/versionCode:"; "$ANDROID_HOME"/build-tools/34.0.0/aapt dump badging "$APK" | grep -E "^package:" || true
+          # sidik jari sertifikat harus sama dengan kunci di keystore/release.p12
+          EXPECTED=$(cat ../keystore/FINGERPRINT.txt | tr -d ':' | tr 'A-F' 'a-f' | tr -d '\n')
+          ACTUAL=$("$ANDROID_HOME"/build-tools/34.0.0/apksigner verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -1 | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f' | tr -d '\n')
+          echo "sertifikat harapan : $EXPECTED"
+          echo "sertifikat APK     : $ACTUAL"
+          test "$EXPECTED" = "$ACTUAL" || { echo "::error::Tanda tangan APK berubah — update APK akan ditolak. Periksa signingConfigs.syarif di app/build.gradle."; exit 1; }
+          # APK debug tidak boleh testOnly (sebagian HP menolak memasangnya)
+          AAPT_OUT=$("$ANDROID_HOME"/build-tools/34.0.0/aapt dump xmltree "$APK" AndroidManifest.xml | head -5)
+          if echo "$AAPT_OUT" | grep -q "testOnly.*0xffffffff"; then
+            echo "::error::APK bertanda testOnly — sebagian HP menolak memasangnya"; exit 1
+          fi
+
       - name: Tampilkan error build (bila ada)
         if: failure()
         working-directory: android

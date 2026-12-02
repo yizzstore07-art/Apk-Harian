@@ -447,6 +447,29 @@ public class AlarmFlowTest {
     }
 
     @Test
+    public void bridge_menyimpanCadanganKeUnduhanDanNamaBerkasAman() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        AndroidBridge bridge = new AndroidBridge(act);
+        String name = bridge.saveDataFile("{\"transactions\":[]}", "cadangan syarif 2026-12-02");
+        assertEquals("cadangan-syarif-2026-12-02.json", name);
+        // MediaStore di Robolectric mengembalikan Uri yang bisa ditulisi.
+        assertNotNull(name);
+        // Nama kosong tetap menghasilkan berkas default (tidak "ERROR" karena nama).
+        assertTrue(bridge.saveDataFile("{}", "  ").endsWith(".json"));
+    }
+
+    @Test
+    public void bridge_memilihBerkasCadanganTanpaCrash() {
+        MainActivity act = Robolectric.buildActivity(MainActivity.class).get();
+        new AndroidBridge(act).loadDataFile();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+        // Tujuan Intent harus ACTION_OPEN_DOCUMENT (pemilih berkas sistem, tanpa izin storage).
+        android.content.Intent started = org.robolectric.Shadows.shadowOf(act).getNextStartedActivity();
+        assertNotNull(started);
+        assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT, started.getAction());
+    }
+
+    @Test
     public void bridge_statusMenyertakanJumlahJadwal() {
         long now = System.currentTimeMillis();
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{1, now + 60_000L})));

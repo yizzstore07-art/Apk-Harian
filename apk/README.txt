@@ -8,12 +8,26 @@ Build            : GitHub Actions run 46986626741 (workflow "Build APK"), dihasi
                    arena/f547f01e-apk-harian; semua unit test native (17) + pemeriksaan web (23) lulus
                    sebelum APK dibuat.
 
-Cara pasang:
-1. Kirim file ini ke HP (WhatsApp/Drive/kabel) atau unduh dari branch `ci-artifact`.
-2. Buka file -> "Instal" -> izinkan "Instal dari sumber tidak dikenal" bila diminta.
-   (Debug build tidak ditandatangani dengan kunci Play, jadi Play Protect bisa memperingatkan;
-   pilih "Tetap instal".)
-3. Setelah terbuka, ikuti PERMISSIONS.md: notifikasi -> "Alarm & pengingat" -> baterai tanpa batas.
+Cara pasang (BACA DULU kalau muncul "Aplikasi tidak terpasang"):
+1. Sejak versi 1.2, semua APK ditandatangani dengan KUNCI TETAP (keystore/release.p12),
+   jadi APK baru bisa dipasang sebagai pembaruan tanpa menghapus app.
+2. Kalau HP masih menyimpan versi LAMA (1.0/1.1), app lama itu bertanda tangan berbeda
+   sehingga Android menolak pembaruan. Cara paling aman:
+   a. Buka app lama -> Profil -> "Simpan File" (cadangan .json masuk folder Unduhan).
+   b. Hapus app lama (tekan lama ikon -> Uninstall). Data lama ikut terhapus.
+   c. Pasang APK ini, lalu Profil -> "Muat File" -> pilih cadangan tadi.
+3. Bila belum ada app lama: cukup pasang APK ini; izinkan "Instal dari sumber tidak dikenal"
+   dan, kalau Play Protect memperingatkan, pilih "Tetap instal".
+4. Setelah terbuka, ikuti PERMISSIONS.md: notifikasi -> "Alarm & pengingat" -> baterai tanpa batas.
+
+Catatan penting soal pesan galat:
+- "Aplikasi tidak terpasang" / "App not installed": hampir selalu karena tanda tangan berbeda
+  dengan versi yang sudah terpasang (atau app versi baru sudah ada dengan kunci lain).
+  Solusi: cadangkan data -> uninstall app lama -> pasang APK ini -> pulihkan cadangan.
+- "Tidak ada aplikasi untuk membuka file ini" / file tidak bisa diklik: buka lewat
+  aplikasi Files/My Files lalu pilih Install, atau aktifkan "Instal aplikasi tak dikenal"
+  untuk aplikasi Files di Pengaturan.
+- "Diblokir Play Protect": pilih "Instal tetap" (APK ini bukan dari Play Store).
 
 Versi ini 100% offline: tanpa Asisten AI/Gemini, tanpa API key, tanpa jadwal sholat daring,
 tanpa streaming adzan, tanpa GPS. Jadwal sholat dari data kota + astronomi lokal,

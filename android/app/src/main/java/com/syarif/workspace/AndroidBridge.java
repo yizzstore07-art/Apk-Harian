@@ -5,12 +5,19 @@ import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -28,6 +35,9 @@ import org.json.JSONObject;
 public class AndroidBridge {
 
     private final Activity activity;
+
+    /** WebView khusus cetak: harus terpasang di layout agar PrintManager bisa membacanya. */
+    private android.webkit.WebView printView;
 
     public AndroidBridge(Activity activity) {
         this.activity = activity;
@@ -161,6 +171,106 @@ public class AndroidBridge {
             } catch (Exception ignored) {
             }
         });
+    }
+
+    /**
+     * Ekspor laporan (PKL) menjadi PDF lewat dialog cetak Android: pengguna memilih
+     * "Simpan sebagai PDF" lalu berkas tersimpan di folder Unduhan.
+     *
+     * <p>Dokumen cetak dirender di WebView tersembunyi (lepas dari tampilan app) lalu
+     * diserahkan ke PrintManager, sehingga hasilnya rapi A4 dan sepenuhnya offline.
+     *
+     * @param html     dokumen HTML lengkap (sudah termasuk CSS)
+     * @param fileName nama berkas tanpa ekstensi
+     * @return nama berkas bila dialog dibuka, atau "ERROR"
+     */
+    @JavascriptInterface
+    public String exportPdf(String html, String fileName) {
+        try {
+            final String name = sanitizeFileName(fileName);
+            final String doc = html == null ? "<html><body></body></html>" : html;
+            activity.runOnUiThread(() -> {
+                try {
+                    WebView printer = ensurePrintView();
+                    if (printer == null) return;
+                    printer.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            try {
+                                printDocument(view, name);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    });
+                    printer.loadDataWithBaseURL(null, doc, "text/html", "UTF-8", null);
+                } catch (Exception ignored) {
+                }
+            });
+            return name;
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /**
+     * WebView cetak yang terpasang (tak terlihat) di layout activity. Beberapa perangkat
+     * menolak {@code createPrintDocumentAdapter()} bila WebView tidak terpasang, jadi
+     * view ini ditambahkan ke root layout dan dipakai ulang untuk ekspor berikutnya.
+     */
+    private WebView ensurePrintView() {
+        try {
+            android.view.ViewGroup root = activity.findViewById(android.R.id.content);
+            if (root == null) return null;
+            if (printView == null) {
+                printView = new WebView(activity);
+                printView.getSettings().setJavaScriptEnabled(false);
+                printView.setBackgroundColor(0x00000000);
+                printView.setAlpha(0f);
+                printView.setVisibility(android.view.View.INVISIBLE);
+                android.view.ViewGroup.LayoutParams lp = new android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+                root.addView(printView, lp);
+            }
+            return printView;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void printDocument(WebView view, String name) {
+        PrintManager pm = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+        if (pm == null) return;
+        String jobName = name + ".pdf";
+        PrintDocumentAdapter adapter = Build.VERSION.SDK_INT >= 21
+                ? view.createPrintDocumentAdapter(jobName)
+                : view.createPrintDocumentAdapter();
+        PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                .build();
+        pm.print(jobName, adapter, attrs);
+    }
+
+    /** Salin teks (dipakai tombol "Salin" / bagikan cepat tanpa internet). */
+    @JavascriptInterface
+    public void copyText(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            cm.setPrimaryClip(ClipData.newPlainText("AmanahKu", text == null ? "" : text));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Nama berkas aman: tanpa karakter terlarang / path. */
+    private static String sanitizeFileName(String raw) {
+        String base = raw == null ? "" : raw.trim();
+        if (base.isEmpty()) base = "Laporan";
+        base = base.replaceAll("[\\\\/:*?\"<>|]", "-").replaceAll("\\s+", "-");
+        if (base.length() > 80) base = base.substring(0, 80);
+        return base;
     }
 
     /** Status izin + alarm berikutnya, dipakai label di menu Pengaturan. */

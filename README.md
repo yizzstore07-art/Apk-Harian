@@ -20,6 +20,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | Capacitor | 6.2.4 (Android) |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/SyarifWorkspace-debug.apk` (8,9 MB) |
+| Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
 | SHA-256 APK | `204d858357788f616a719216748cafaef8b21f03f27e3a25b07518b8e044d76c` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
 
@@ -29,11 +30,11 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           23 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
+scripts/test-web.js           24 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
 native/java/...               kode native Java (alarm, service, bridge, boot receiver)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/raw/alarm.mp3      nada alarm kegiatan (9 detik, diputar berulang)
-native/test/...               17 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot, PDF
+native/test/...               19 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot, PDF, cadangan
 .github/workflows/build-apk.yml  build APK + jalankan semua tes
 TESTING.md                    cara uji + hasil apa adanya (termasuk yang belum bisa diuji di sini)
 PERMISSIONS.md                petunjuk izin yang wajib diberikan setelah instal
@@ -124,6 +125,29 @@ Dua notification channel: **Alarm Kegiatan** (`kegiatan_channel_v1`) dan **Alarm
 Lihat **[PERMISSIONS.md](PERMISSIONS.md)**. Singkatnya: buka **Pengaturan (ikon gerigi)**, ketuk
 **Aktifkan** berulang sampai notifikasi, "Alarm & pengingat", dan "Baterai: Tidak dibatasi" aktif;
 di HP Xiaomi/Oppo/Vivo/Samsung tambahkan **Autostart** dan kunci app di Recent Apps.
+
+## Memasang / memperbarui APK ("Aplikasi tidak terpasang")
+
+Build runner membuat `debug.keystore` baru setiap kali, sehingga APK lama dan baru punya
+sertifikat berbeda dan Android menolak pembaruan. Sejak versi 1.2 semua APK ditandatangani
+dengan **kunci tetap** `keystore/release.p12` (`signingConfigs.syarif` di
+`android/app/build.gradle`, dipatch otomatis oleh `scripts/apply-native.py`),
+dan CI memverifikasi sidik jarinya (`keystore/FINGERPRINT.txt`) — build dengan tanda tangan
+berbeda akan gagal.
+
+Kalau HP masih berisi APK versi lama (1.0/1.1, kunci berbeda):
+
+1. Buka app lama → **Profil → Simpan File** (cadangan `.json` masuk folder **Unduhan**).
+2. Hapus app lama (uninstall).
+3. Pasang APK baru dari `apk/SyarifWorkspace-debug.apk`.
+4. Buka app → **Profil → Muat File** → pilih cadangan tadi.
+
+Cadangan berisi seluruh data (keuangan, tabungan, agenda, PKL, catatan, foto profil, pengaturan).
+Tombol **Unduh JSON** / **Pulihkan** tetap ada untuk memakai berkas cadangan di luar app.
+
+Pesan galat lain: *file tidak bisa diklik* → buka lewat Files/My Files; *Play Protect* →
+"Instal tetap"; *"Diblokir karena membahayakan"* → izinkan "Instal aplikasi tak dikenal"
+untuk aplikasi Files yang dipakai memasang.
 
 ## Pengujian
 

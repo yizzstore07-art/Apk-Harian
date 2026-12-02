@@ -253,6 +253,76 @@ public class AndroidBridge {
         pm.print(jobName, adapter, attrs);
     }
 
+    /**
+     * Simpan cadangan data (JSON) ke folder Unduhan lewat MediaStore, sehingga berkasnya
+     * tetap ada walau aplikasi di-uninstall lalu dipasang ulang.
+     *
+     * @return nama berkas bila berhasil, atau "ERROR".
+     */
+    @JavascriptInterface
+    public String saveDataFile(String json, String fileName) {
+        try {
+            String name = sanitizeFileName(fileName);
+            if (!name.toLowerCase().endsWith(".json")) name += ".json";
+            byte[] bytes = (json == null ? "{}" : json).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS);
+                android.net.Uri uri = activity.getContentResolver()
+                        .insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return "ERROR";
+                java.io.OutputStream out = activity.getContentResolver().openOutputStream(uri);
+                if (out == null) return "ERROR";
+                out.write(bytes);
+                out.close();
+            } else {
+                java.io.File dir = android.os.Environment
+                        .getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File f = new java.io.File(dir, name);
+                java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                out.write(bytes);
+                out.close();
+            }
+            return name;
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /** Pilih berkas cadangan .json dari penyimpanan HP. Hasil dikirim ke HTML lewat callback. */
+    @JavascriptInterface
+    public void loadDataFile() {
+        activity.runOnUiThread(() -> {
+            try {
+                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(android.content.Intent.EXTRA_MIME_TYPES,
+                        new String[]{"application/json", "text/plain", "application/octet-stream"});
+                activity.startActivityForResult(intent, MainActivity.REQ_OPEN_BACKUP);
+            } catch (Exception e) {
+                sendBackupResult("CANCEL");
+            }
+        });
+    }
+
+    /** Kirim isi berkas cadangan (atau "CANCEL") ke fungsi JS applyRestoredJson(). */
+    static void sendBackupResult(String payload) {
+        MainActivity act = MainActivity.current;
+        if (act == null) return;
+        try {
+            String jsonPayload = org.json.JSONObject.quote(payload == null ? "CANCEL" : payload);
+            act.getBridge().getWebView().post(() -> act.getBridge().getWebView().evaluateJavascript(
+                    "(function(){try{var d=" + jsonPayload + ";"
+                            + "if(d!=='CANCEL'){applyRestoredJson(d);}}catch(e){}})();", null));
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Salin teks (dipakai tombol "Salin" / bagikan cepat tanpa internet). */
     @JavascriptInterface
     public void copyText(String text) {

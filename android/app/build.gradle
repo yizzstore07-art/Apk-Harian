@@ -7,8 +7,8 @@ android {
         applicationId "com.syarif.workspace"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 3
+        versionName "1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,46 +16,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
+    // --- Tanda tangan tetap (jangan diubah) ---------------------------
+    // Kunci di keystore/release.p12 dipakai untuk build debug maupun release,
+    // supaya APK baru bisa dipasang sebagai pembaruan (tanda tangan sama).
+    signingConfigs {
+        syarif {
+            storeFile rootProject.file("../keystore/release.p12")
+            storePassword "syarif-workspace"
+            keyAlias "syarif"
+            keyPassword "syarif-workspace"
+            storeType "pkcs12"
         }
     }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-        }
-    }
+    // SYARIF_KEYSTORE: penanda sudah dipatch
+
     testOptions {
         unitTests {
             includeAndroidResources = true
@@ -68,80 +42,13 @@ android {
             }
         }
     }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
-    testOptions {
-        unitTests {
-            includeAndroidResources = true
-            all {
-                testLogging {
-                    events 'passed', 'failed', 'skipped'
-                    showStandardStreams = true
-                    exceptionFormat = 'full'
-                }
-            }
-        }
-    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.syarif
+        }
         release {
+            signingConfig signingConfigs.syarif
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

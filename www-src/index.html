@@ -687,15 +687,28 @@
             <!-- Manajemen Data -->
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
                 <h3 class="text-sm font-bold text-zinc-900">Data & Cadangan</h3>
-                <p class="text-xs text-zinc-500">Semua catatan tersimpan otomatis di memori HP Anda.</p>
+                <p class="text-xs text-zinc-500">Semua catatan tersimpan otomatis di memori HP Anda. Simpan cadangan sebelum memasang ulang app.</p>
+                <input type="file" id="backup-input" accept="application/json,.json" class="hidden" onchange="restoreBackup(event)">
                 <div class="grid grid-cols-2 gap-2.5 pt-1">
                     <button onclick="exportBackup()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
                         <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                         Unduh JSON
                     </button>
+                    <button onclick="pickBackupFile()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        Pulihkan
+                    </button>
                     <button onclick="openInstallHint()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
                         <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
                         Layar Utama
+                    </button>
+                    <button onclick="saveDataFile()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                        Simpan File
+                    </button>
+                    <button onclick="loadDataFile()" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
+                        <svg class="w-4 h-4 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+                        Muat File
                     </button>
                 </div>
                 <button onclick="resetAllData()" class="w-full py-2.5 px-3 rounded-xl border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition tap-scale">
@@ -1887,6 +1900,73 @@
             dlAnchor.click();
             dlAnchor.remove();
             notify("Cadangan JSON diunduh");
+        }
+
+        // --- CADANGAN DATA (tetap ada walau app dipasang ulang / HP ganti) ---
+        function storeJson() {
+            return JSON.stringify(store);
+        }
+
+        // Simpan cadangan ke berkas .json sungguhan (lewat native), supaya bisa dipakai
+        // setelah app di-uninstall lalu dipasang lagi.
+        function saveDataFile() {
+            const json = storeJson();
+            const name = `cadangan-syarif-${getLocalDateStr()}.json`;
+            try {
+                if (window.Android && window.Android.saveDataFile) {
+                    const hasil = window.Android.saveDataFile(json, name);
+                    notify(hasil === 'ERROR' ? 'Gagal menyimpan berkas' : 'Cadangan disimpan di folder Unduhan');
+                    return;
+                }
+            } catch (e) {}
+            exportBackup();
+        }
+
+        function loadDataFile() {
+            try {
+                if (window.Android && window.Android.loadDataFile) {
+                    const json = window.Android.loadDataFile();
+                    if (json === 'CANCEL' || !json) return;
+                    applyRestoredJson(json);
+                    return;
+                }
+            } catch (e) {}
+            pickBackupFile();
+        }
+
+        function pickBackupFile() {
+            const input = document.getElementById('backup-input');
+            if (!input) return;
+            input.value = '';
+            input.click();
+        }
+
+        function restoreBackup(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onerror = () => notify('Gagal membaca berkas cadangan');
+            reader.onload = () => applyRestoredJson(String(reader.result || ''));
+            reader.readAsText(file);
+        }
+
+        function applyRestoredJson(raw) {
+            let data;
+            try {
+                data = JSON.parse(raw);
+            } catch (e) {
+                notify('Berkas cadangan tidak valid');
+                return;
+            }
+            if (!data || typeof data !== 'object' || !Array.isArray(data.transactions)) {
+                notify('Berkas ini bukan cadangan aplikasi');
+                return;
+            }
+            if (!confirm('Pulihkan data dari berkas ini? Data yang ada sekarang akan diganti.')) return;
+            store = data;
+            ensureNewSections();
+            saveStore();
+            notify('Data berhasil dipulihkan');
         }
 
         function openInstallHint() {
