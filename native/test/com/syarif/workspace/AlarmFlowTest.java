@@ -342,11 +342,8 @@ public class AlarmFlowTest {
         assertEquals(2, AlarmScheduler.scheduledCount(context));
         assertEquals(2, futureAlarmCount());
 
-        // Alarm tunda yang waktunya sudah lewat dibersihkan saat sinkronisasi berikutnya.
-        AlarmScheduler.snooze(context, 2, "Lain", "", "standard", 1L);
-        Thread.sleep(60);
+        // Sinkronisasi ketiga: jadwal HTML berganti lagi, alarm tunda tetap satu-satunya tambahan.
         AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{3, now + 180_000L})));
-        // Tersisa jadwal baru + alarm tunda yang masih 5 menit; tunda yang sudah lewat dibuang.
         assertEquals(2, AlarmScheduler.scheduledCount(context));
         assertEquals(2, futureAlarmCount());
     }

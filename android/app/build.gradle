@@ -104,6 +104,18 @@ android {
             }
         }
     }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                testLogging {
+                    events 'passed', 'failed', 'skipped'
+                    showStandardStreams = true
+                    exceptionFormat = 'full'
+                }
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
