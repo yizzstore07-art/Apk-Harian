@@ -2,10 +2,11 @@ SyarifWorkspace-debug.apk
 ========================
 Paket            : com.syarif.workspace
 Versi            : 1.0 (versionCode 1)
-Ukuran           : 6.605.642 byte (6,3 MB)
-SHA-256          : 564e7e9ef2cd1ed574fe41b5b64a8b1acd6156d29ebc8ca9461480e9f8d2315f
-Build            : GitHub Actions run 46978546786 (workflow "Build APK"), dihasilkan dari commit branch
-                   arena/f547f01e-apk-harian; semua unit test native (14) lulus sebelum APK dibuat.
+Ukuran           : 9.325.924 byte (8,9 MB)
+SHA-256          : b4077e57f691eb0b432580ac8b1887301c8c942a964e7aeee71b2a7f1837bf50
+Build            : GitHub Actions run 46985650801 (workflow "Build APK"), dihasilkan dari commit branch
+                   arena/f547f01e-apk-harian; semua unit test native (17) + pemeriksaan web (23) lulus
+                   sebelum APK dibuat.
 
 Cara pasang:
 1. Kirim file ini ke HP (WhatsApp/Drive/kabel) atau unduh dari branch `ci-artifact`.
@@ -17,6 +18,13 @@ Cara pasang:
 Versi ini 100% offline: tanpa Asisten AI/Gemini, tanpa API key, tanpa jadwal sholat daring,
 tanpa streaming adzan, tanpa GPS. Jadwal sholat dari data kota + astronomi lokal,
 adzan dari file di dalam app.
+
+Fitur versi ini:
+- Tab PKL: jurnal harian + identitas PKL, rekap otomatis, lalu "Simpan PDF"
+  (dialog cetak Android -> pilih "Simpan sebagai PDF"; hasil: Laporan-PKL-<nama>-<tanggal>.pdf).
+- Foto profil: ketuk avatar di kartu profil -> pilih foto (otomatis dikecilkan, tetap tersimpan).
+- Tab Catatan: judul, isi, tag, sematkan, dan pencarian.
+- Pengingat waktu sholat memakai suara azan (res/raw/adzan.mp3) yang tertanam di app.
 
 Catatan: APK ini bersifat debug (dapat dipasang langsung). Untuk Play Store perlu build release
 dengan keystore sendiri (`./gradlew assembleRelease` + signingConfig).

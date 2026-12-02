@@ -24,15 +24,15 @@ notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `46978546786`, commit `9a5906c` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/SyarifWorkspace-debug.apk`, SHA-256 `564e7e9e...2315f`):
+Workflow `Build APK` (GitHub Actions) run `46985650801`, commit `4798be4` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/SyarifWorkspace-debug.apk`, 8,9 MB, SHA-256 `b4077e57...37bf50`):
 
 ```
-node scripts/prepare-web.js     → www/ siap: 186 KB HTML, 25 KB CSS (tailwind lokal)
+node scripts/prepare-web.js     → www/ siap: 207 KB HTML, 25 KB CSS (tailwind lokal) + res/raw/adzan.mp3 & alarm.mp3
 node scripts/test-web.js        → Total 23 pemeriksaan web, 0 gagal
 :app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=17 failures=0 errors=0
                                   com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0
-./gradlew assembleDebug         → app-debug.apk (6,6 MB) + SHA-256
+./gradlew assembleDebug         → app-debug.apk (8,9 MB) + SHA-256
 Isi APK diverifikasi: package com.syarif.workspace, targetSdk 34,
   izin: POST_NOTIFICATIONS / SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM /
   RECEIVE_BOOT_COMPLETED / FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK / WAKE_LOCK /
@@ -40,7 +40,9 @@ Isi APK diverifikasi: package com.syarif.workspace, targetSdk 34,
   (izin lokasi GPS sudah dihapus),
   assets/public/index.html di dalam APK: 0 URL jaringan (fetch hanya berkas lokal adzan.mp3), tanpa chat AI,
   service AlarmService (mediaPlayback), receiver AlarmReceiver + BootReceiver,
-  res/raw/adzan.mp3 + res/raw/alarm.mp3, assets/public/index.html + tailwind.css + font.
+  res/raw/adzan.mp3 + res/raw/alarm.mp3 (+ salinan di assets/public/res/raw untuk pemutaran di WebView),
+  assets/public/index.html + tailwind.css + font,
+  halaman APK memuat tab PKL (ekspor PDF via `exportPdf`), catatan, foto profil, dan `pkl-print-style`.
 ```
 
 Daftar 17 unit test native (`native/test/.../AlarmFlowTest.java`):
