@@ -55,6 +55,10 @@ public class AlarmService extends Service {
     private Runnable autoStop;
     private boolean ringing;
 
+    /** Instrumentasi untuk unit test: suara terakhir yang diputar & jumlah pemutaran. */
+    static volatile String lastPlayedSound = "";
+    static volatile int playCount = 0;
+
     private int alarmId = 7000;
     private String title = "Pengingat";
     private String body = "";
@@ -238,6 +242,8 @@ public class AlarmService extends Service {
             });
             player.prepare();
             player.start();
+            lastPlayedSound = isAdzan() ? "adzan" : "standard";
+            playCount++;
         } catch (Exception e) {
             // Suara gagal (mis. file tidak terbaca): notifikasi + getaran tetap jalan.
             player = null;

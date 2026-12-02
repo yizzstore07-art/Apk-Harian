@@ -90,6 +90,47 @@ def copy_native() -> None:
             print("  res:", f"{sub}/{f.name}")
 
 
+def copy_unit_tests() -> None:
+    src = NATIVE / "test" / "com" / "syarif" / "workspace"
+    if not src.is_dir():
+        return
+    dst = APP / "src" / "test" / "java" / "com" / "syarif" / "workspace"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in sorted(src.glob("*.java")):
+        shutil.copy2(f, dst / f.name)
+        print("  test:", f.name)
+
+
+def patch_gradle() -> None:
+    """Tambahkan dependensi unit test (Robolectric/JUnit) & opsi test yang dibutuhkan."""
+    bg = APP / "build.gradle"
+    x = bg.read_text()
+    if "robolectric" not in x:
+        x = x.replace(
+            "    implementation project(':capacitor-android')",
+            "    implementation project(':capacitor-android')\n"
+            "    // Unit test lapisan native alarm (AlarmManager, notifikasi, MediaPlayer) di JVM\n"
+            "    testImplementation 'junit:junit:4.13.2'\n"
+            "    testImplementation 'org.robolectric:robolectric:4.12.2'\n"
+            "    testImplementation 'androidx.test:core:1.5.0'\n"
+            "    testImplementation 'androidx.test.ext:junit:1.1.5'",
+            1,
+        )
+    if "unitTests.includeAndroidResources" not in x:
+        x = x.replace(
+            "    buildTypes {",
+            "    testOptions {\n"
+            "        unitTests {\n"
+            "            includeAndroidResources = true\n"
+            "        }\n"
+            "    }\n"
+            "    buildTypes {",
+            1,
+        )
+    bg.write_text(x)
+    print("  app/build.gradle: dependensi unit test ditambahkan")
+
+
 def merge_strings() -> None:
     src = NATIVE / "res" / "values" / "strings.xml"
     dst = MAIN / "res" / "values" / "strings.xml"
@@ -158,6 +199,8 @@ def main() -> int:
         return 1
     print("Menyalin kode native...")
     copy_native()
+    copy_unit_tests()
+    patch_gradle()
     merge_strings()
     merge_manifest()
     patch_config()

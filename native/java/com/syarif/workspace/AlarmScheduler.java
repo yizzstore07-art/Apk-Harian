@@ -45,11 +45,26 @@ final class AlarmScheduler {
     private static final String ACTION_ALARM = "com.syarif.workspace.action.ALARM";
     private static final String SNOOZE_ID_BASE = "snooze_seq";
 
+    /** API AlarmManager yang terakhir dipakai (dibaca unit test untuk memastikan exact alarm). */
+    static volatile String lastScheduleApi = "";
+
     private AlarmScheduler() {
     }
 
+    /**
+     * SharedPreferences disimpan di device-protected storage agar jadwal tetap terbaca
+     * oleh {@link BootReceiver} saat HP baru boot dan masih terkunci (LOCKED_BOOT_COMPLETED).
+     */
     private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Context storage = c;
+        if (Build.VERSION.SDK_INT >= 24) {
+            try {
+                storage = c.createDeviceProtectedStorageContext();
+            } catch (Exception ignored) {
+                storage = c;
+            }
+        }
+        return storage.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
     static AlarmManager am(Context c) {
@@ -213,9 +228,11 @@ final class AlarmScheduler {
         try {
             if (canScheduleExact(c)) {
                 m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                lastScheduleApi = "setExactAndAllowWhileIdle";
             } else {
                 // Izin exact alarm dicabut: tetap pasang, sistem boleh menggeser sedikit.
                 m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                lastScheduleApi = "setAndAllowWhileIdle";
             }
         } catch (SecurityException e) {
             m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);

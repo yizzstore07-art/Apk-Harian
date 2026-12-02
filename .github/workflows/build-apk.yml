@@ -58,6 +58,34 @@ jobs:
           grep -q "FOREGROUND_SERVICE_MEDIA_PLAYBACK" android/app/src/main/AndroidManifest.xml
           grep -q "res/raw/adzan.mp3" <(ls android/app/src/main/res/raw/) || ls android/app/src/main/res/raw/
 
+      - name: Unit test native (AlarmManager, notifikasi, suara, reboot, tunda/matikan)
+        working-directory: android
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain :app:testDebugUnitTest 2>&1 | tee test.log
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = fails = 0
+          for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(f).getroot()
+              total += int(root.get('tests', 0)); fails += int(root.get('failures', 0)) + int(root.get('errors', 0))
+              for case in root.iter('testcase'):
+                  status = 'FAIL' if (case.find('failure') is not None or case.find('error') is not None) else 'LULUS'
+                  print(f"  [{status}] {case.get('classname').split('.')[-1]}.{case.get('name')}")
+          print(f"Total {total} tes, {fails} gagal")
+          raise SystemExit(1 if fails or total == 0 else 0)
+          PY
+
+      - name: Simpan laporan unit test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: |
+            android/app/build/test-results/testDebugUnitTest/
+            android/app/build/reports/tests/
+          if-no-files-found: ignore
+
       - name: Build debug APK
         working-directory: android
         run: |
