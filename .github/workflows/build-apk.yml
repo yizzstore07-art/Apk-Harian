@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, 'arena/**']
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build app-debug.apk (Capacitor 6)
@@ -90,3 +93,20 @@ jobs:
           name: SyarifWorkspace-debug-apk
           path: SyarifWorkspace-debug.apk
           if-no-files-found: error
+
+      # APK juga dipublikasikan ke branch `ci-artifact` supaya bisa diunduh langsung
+      # (artifact GitHub memakai domain blob yang tidak selalu bisa diakses).
+      - name: Publikasikan APK ke branch ci-artifact
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          sha256sum SyarifWorkspace-debug.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          mkdir -p /tmp/pub && cp SyarifWorkspace-debug.apk SHA256SUMS.txt /tmp/pub/
+          cd /tmp/pub
+          git init -q -b ci-artifact
+          git add .
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "APK debug ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-artifact
