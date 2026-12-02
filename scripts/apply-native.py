@@ -81,9 +81,13 @@ def copy_native() -> None:
         dst = MAIN / sub
         dst.mkdir(parents=True, exist_ok=True)
         for f in sorted(src.iterdir()):
-            if f.is_file():
-                shutil.copy2(f, dst / f.name)
-                print("  res:", f"{sub}/{f.name}")
+            if not f.is_file():
+                continue
+            # Nama resource Android wajib huruf kecil/angka/underscore; berkas .txt dilewati.
+            if sub == "res/raw" and f.suffix.lower() not in (".mp3", ".ogg", ".wav", ".m4a"):
+                continue
+            shutil.copy2(f, dst / f.name)
+            print("  res:", f"{sub}/{f.name}")
 
 
 def merge_strings() -> None:
