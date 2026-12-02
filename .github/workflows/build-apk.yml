@@ -46,6 +46,9 @@ jobs:
       - name: Compile Tailwind lokal + siapkan www/
         run: node scripts/prepare-web.js
 
+      - name: Uji integrasi web (HTML <-> jembatan native) di Node/jsdom
+        run: node scripts/test-web.js
+
       - name: Sinkronkan web ke proyek Android
         run: npx cap sync android
 
