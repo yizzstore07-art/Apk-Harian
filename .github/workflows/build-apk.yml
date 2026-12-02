@@ -21,8 +21,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # Runner ubuntu-latest sudah menyertakan Android SDK (cmdline-tools + platforms).
+      # Kalau platform/build-tools yang dibutuhkan belum ada, instal di sini.
+      - name: Siapkan Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
 
       - name: Install dependencies
         run: npm ci
