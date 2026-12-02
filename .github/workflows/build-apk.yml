@@ -146,7 +146,8 @@ jobs:
                       print('    ' + (bad.get('message') or '').replace('\n', '\n    ')[:1500])
                       print('    ' + (bad.text or '')[:2500].replace('\n', '\n    '))
           PY
-          [ -f test.log ] && grep -nE "error:|FAILED|What went wrong|Caused by|expected:" -A3 test.log | head -200 >> /tmp/pub/unit-test-summary.txt || true
+          cp android/app/build/reports/tests/testDebugUnitTest/classes/*.html /tmp/pub/ 2>/dev/null || true
+          [ -f test.log ] && grep -nE "error:|FAILED|What went wrong|Caused by|expected:|DEBUG|AssertionError" -A6 test.log | head -300 >> /tmp/pub/unit-test-summary.txt || true
           cat /tmp/pub/unit-test-summary.txt
 
       - name: Publikasikan hasil test ke branch ci-artifact
