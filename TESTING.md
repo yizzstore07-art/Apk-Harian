@@ -21,7 +21,8 @@ notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions), commit terakhir branch `arena/f547f01e-apk-harian`:
+Workflow `Build APK` (GitHub Actions) run `46911047333`, commit `2a9a6ac` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/SyarifWorkspace-debug.apk`, SHA-256 `ed55a203...f24bbe`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 186 KB HTML, 25 KB CSS (tailwind lokal)
