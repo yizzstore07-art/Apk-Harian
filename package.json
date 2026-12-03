@@ -1,6 +1,6 @@
 {
   "name": "syarif-workspace",
-  "version": "1.7.2",
+  "version": "1.10.0",
   "private": true,
   "scripts": {
     "prepare:web": "node scripts/prepare-web.js",
@@ -14,6 +14,7 @@
     "@capacitor/android": "^6.2.0",
     "@capacitor/cli": "^6.2.0",
     "@capacitor/core": "^6.2.0",
+    "bcryptjs": "^3.0.3",
     "jsqr": "^1.4.0",
     "ws": "^8.23.1"
   },

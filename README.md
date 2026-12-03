@@ -13,6 +13,37 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.10 — Multi-device (Android + PC + Laptop) & tema header
+
+| Perubahan | Detail |
+|---|---|
+| **Buka dari browser PC/laptop** | Server di HP Operator kini menyajikan aplikasi webnya sendiri. Buka `http://IP-HP:8787` di Chrome/Edge/Firefox — tanpa instalasi, tanpa database kedua, memakai workspace & data yang sama. |
+| **LAN 0.0.0.0:8787** | Server APK (`AkServer.java`) dan server Node sama-sama bind ke `0.0.0.0`, jadi bisa diakses lewat router, MikroTik/TP-Link, hotspot Android, atau pocket Wi-Fi. |
+| **Alamat otomatis di browser** | Halaman memakai origin-nya sendiri sebagai alamat API (`ak-client.js`), tidak perlu mengetik IP. |
+| **UI desktop** | Sidebar navigasi (9 menu sama), dashboard lebih lebar, **tabel inventaris**, Scan Inbox 2 kolom, **chat 2 kolom**. Di HP tetap kartu + navigasi bawah. |
+| **Header bertema penuh** | Light: putih `#FFFFFF` + ikon gelap. Dark: `#0F1714` + ikon terang. Tidak ada lagi latar putih tertinggal (header, nav, chip, input, sheet). |
+| **Status bar Android** | `setStatusBarTheme()` native mengatur warna bilah status/navigasi + ikon; berubah seketika saat tema diganti atau Android masuk mode malam. |
+| **Uji** | `node scripts/test-web.js` → 61 lulus; `node scripts/test-server.js` → 55 lulus (termasuk browser nyata login + chat realtime). |
+
+Panduan & batasan (kamera browser di http LAN): [`docs/LAPORAN-v1.10.md`](docs/LAPORAN-v1.10.md).
+
+## Versi 1.9 — Pembaruan sistem & tampilan
+
+Rilis 1.9.0 (versionCode 12) merapikan alur kerja Toko dan menambah tema. Tidak ada menu
+atau fitur lama yang dihapus; database lama dimigrasikan otomatis.
+
+| Perubahan | Detail |
+|---|---|
+| **Form Scanner (tanpa harga)** | Setelah barcode terbaca, Scanner mengisi **nama (wajib)** dan **stok (wajib)** + kategori/catatan opsional. Tidak ada kolom harga beli/jual. Tombol **KIRIM KE OPERATOR** hanya aktif bila isian valid. |
+| **Scan Inbox Operator** | Menerima nama, stok, kategori, catatan, nama Scanner, dan waktu. Ada tombol **Setujui & Simpan** dan **Tolak** (wajib alasan, tampil di HP Scanner). |
+| **Stok tidak pernah ditimpa** | Menyetujui scan barang yang sudah ada memakai **penyesuaian** (+/−). Contoh: stok 12, scan 5, operator isi +5 → 17. Semua delta masuk riwayat stok. |
+| **Password bcrypt** | Hash baru `$2b$10$…`; hash PBKDF2 lama tetap diterima lalu dinaikkan otomatis saat login berikutnya. Prasyarat build: `npm install` (bcryptjs) + `node scripts/prepare-web.js`. |
+| **Tema Terang / Gelap / Sistem** | Pengaturan → Tema Tampilan; pilihan tersimpan, mode Sistem mengikuti Android, kontras aman untuk kartu, input, dialog, dan navigasi. |
+| **Uji otomatis** | `node scripts/test-web.js` → 58 lulus; `node scripts/test-server.js` → 52 lulus. |
+
+Laporan lengkap (perubahan, berkas, uji, cara menjalankan server, cara build APK):
+[`docs/LAPORAN-v1.9.md`](docs/LAPORAN-v1.9.md).
+
 ## Versi 1.7 — Login aman, Team Workspace, server lokal
 
 | Kebutuhan | Implementasi |
@@ -26,6 +57,8 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | Chat internal | grup + pribadi, realtime, terkirim/dibaca, timestamp, identitas, online, kartu barcode → form barang |
 | Basis data | SQLite (Node & Android) 13 tabel, isolasi `workspace_id`, transaksi stok, audit aktivitas, cadangan/restore |
 | UI | layar baru: Login, Team Workspace, Toko, Scanner, Scan Inbox, Detail Barang, Chat, Kelola Anggota, Pengaturan Keamanan, QR pairing |
+| **Logo resmi AmanahKu by Riff** | satu aset sumber (`native/res/branding/amanahku-logo-source.png`) → ikon adaptive 5 density + monokrom, splash, halaman Masuk, Tentang Aplikasi, dan identitas di Profil; semua memakai `object-contain` (logo utuh, rasio asli) |
+| **Scanner barcode universal** | EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF — barcode merek apa pun diterima; belum terdaftar = **BARANG BARU** ke Scan Inbox; tidak ada lagi penolakan "bukan barcode AmanahKu" |
 | **Panel server nyata** | START/STOP sungguhan, status RUNNING/STOPPED, port 8787, IP lokal otomatis, Room ID otomatis, jumlah HP terhubung, QR pairing ber-IP LAN, tombol tes koneksi — ada di Pengaturan dan Toko |
 | **Serba otomatis** | server Owner menyala sendiri (port kosong dicari sendiri), HP Scanner **menemukan server lewat siaran UDP 8788** + alamat & Room ID terisi sendiri, sambung ulang otomatis 1–30 dtk, antrean offline terkirim ulang otomatis |
 

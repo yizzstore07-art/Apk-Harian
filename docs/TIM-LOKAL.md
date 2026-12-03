@@ -109,6 +109,32 @@ node server/ak-server.js --status              # ringkasan server
 
 ---
 
+## 3c. Membuka dari PC / laptop lewat browser (tanpa instal)
+
+Server di HP Operator juga menyajikan **aplikasi webnya sendiri**, jadi PC Windows atau laptop
+tidak perlu memasang apa pun dan **tidak memakai database terpisah** — semua memakai data
+workspace di HP Operator.
+
+1. HP Operator: **Pengaturan → Panel Server → START**. Catat alamat **LAN**, misalnya
+   `192.168.1.5:8787`.
+2. PC/laptop (satu Wi-Fi/hotspot yang sama): buka **Chrome, Edge, Firefox, atau Safari** →
+   ketik `http://192.168.1.5:8787`.
+3. Halaman login muncul. Alamat server sudah terisi otomatis (memakai alamat halaman).
+   Masuk dengan akun yang sama seperti di HP.
+4. Scan, stok, chat, dan status anggota tampil **realtime** di HP maupun PC.
+
+Catatan:
+
+* Server mendengarkan **0.0.0.0:8787** — bukan hanya `127.0.0.1`. Kalau tidak bisa dibuka,
+  periksa: HP dan PC satu jaringan, dan Windows Firewall tidak memblokir (di PC klien biasanya
+  tidak perlu aturan apa pun).
+* **Kamera di browser** hanya diizinkan Chrome/Edge pada `https` atau `localhost`. Lewat
+  `http://IP-LAN:8787` kamera diblokir browser; gunakan **Scan dari Foto** atau **input manual**
+  (kamera di APK tetap normal).
+* Layar lebar otomatis memakai **sidebar**, **tabel inventaris**, dan **chat dua kolom**.
+  Di HP tetap navigasi bawah seperti biasa.
+* Mode server lewat PC (opsional): `node server/ak-server.js` → `http://IP-KOMPUTER:8787`.
+
 ## 4. Menghubungkan 3 HP
 
 ### A. Lewat router Wi-Fi (MikroTik, TP-Link, IndiHome, dsb.) — otomatis
@@ -224,25 +250,62 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
 
 ---
 
+## 6b. Scanner barcode produk (semua merek)
+
+* Format yang terbaca: **EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF** (plus QR
+  undangan di layar Masuk — dua mode terpisah).
+* **Semua barcode diterima.** Tidak ada validasi "harus barcode AmanahKu"; UPC-A/EAN-13
+  dinormalkan ke 13 digit supaya satu produk tidak tersimpan dua kali.
+* Setelah barcode terbaca, aplikasi **membuka FORM** (bukan langsung mengirim):
+  barcode terisi otomatis, **nama barang wajib**, **jumlah stok wajib**, kategori & catatan
+  opsional. **Tidak ada kolom harga sama sekali di sisi Scanner** — harga hanya diisi
+  Operator saat menyetujui.
+* Tombol **KIRIM KE OPERATOR** hanya aktif bila nama (≥ 2 karakter) dan stok (angka 0 atau
+  lebih) valid; stok negatif ditolak dengan pesan.
+* Barcode **belum terdaftar** → tetap diterima, masuk Scan Inbox sebagai **BARANG BARU**.
+* Barcode **sudah terdaftar** → form tetap terbuka dan menampilkan data sebelumnya
+  (nama, stok) sebagai pembanding; Scanner tetap harus mengisi nama & stok terbaru.
+* Kiriman realtime lewat WebSocket; saat offline masuk antrean dan dikirim otomatis
+  (isian form ikut tersimpan di antrean).
+* Anti-dobel: kode yang sama diabaikan 2,5 detik; **Kirim Ulang Barcode Ini** di kartu hasil
+  (atau pindai ulang manual) tetap diizinkan.
+
+## 6c. Logo & branding resmi
+
+Gambar logo dari pemilik disimpan apa adanya di `native/res/branding/amanahku-logo-source.png`
+dan diolah `python3 scripts/branding.py` menjadi:
+* ikon launcher 5 density (sudut membulat), ikon bulat, **adaptive foreground** 2,25x
+  (logo utuh 56% kanvas — aman untuk mask bulat/squircle), dan monokrom Android 13;
+* aset UI `www-src/assets/logo-amanahku-512.png` + `-256.png`;
+* warna latar ikon & splash `#04170D` (senada kartu logo).
+
+Semua pemakaian di UI memakai `object-contain` dengan tinggi tetap dan lebar `auto`, jadi
+logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" selalu utuh.
+
 ## 7. Alur kerja Toko sehari-hari
 
 **Scanner (Devan/Syandi)**
-1. **Toko → Pindai Barcode** (kamera) atau ketik manual.
-2. Kode langsung terkirim ke Operator; layar menampilkan nama barang, stok, harga bila
-   barcode sudah terdaftar, atau "barang baru" bila belum.
-3. Daftar **Kiriman Terakhir** menunjukkan status: *Menunggu Operator* → *Diterima* →
-   *Terdaftar*.
-4. **Penting:** memindai ulang **tidak** mengubah stok.
+1. **Toko → Pindai Barcode** (kamera), **Scan dari Foto**, atau ketik nomor barcode manual.
+2. Form terbuka: barcode sudah terisi, isi **nama barang** dan **jumlah stok** (wajib),
+   kategori & catatan bila perlu. Tidak ada kolom harga.
+3. Ketuk **KIRIM KE OPERATOR** (hanya aktif bila nama & stok valid).
+4. Daftar **Kiriman Terakhir** menunjukkan status: *Menunggu Operator* → *Disetujui* (stok
+   tersimpan) atau *Ditolak* beserta alasannya.
+5. **Penting:** memindai ulang **tidak** mengubah stok; Operator yang menentukan penyesuaian.
 
 **Operator (Syarif)**
 1. Notifikasi + bunyi singkat setiap ada scan masuk (juga muncul di **Scan Inbox**).
-2. Kartu scan menampilkan: nomor barcode, nama scanner, waktu, nama barang, stok,
-   harga beli, harga jual.
-3. Barang baru → **Isi Barang** → nama, kategori, stok, harga beli/jual, foto opsional.
-   Setelah disimpan, status scan menjadi *Terdaftar* dan barcode tidak bisa didaftarkan
-   dua kali (server menolak duplikat).
-4. Stok hanya berubah lewat **Detail Barang → Ubah Stok** (tercatat di riwayat stok:
-   siapa, kapan, berapa, alasannya).
+2. Kartu scan menampilkan isian dari HP Scanner (nama, stok dikirim, kategori, catatan),
+   nomor barcode, nama scanner, waktu, dan **data barang sebelumnya** sebagai pembanding.
+3. **Setujui & Simpan**:
+   * barang baru → nama, kategori, stok awal, harga beli/jual (harga opsional, milik Operator);
+   * barang sudah ada → **stok lama tidak pernah ditimpa**; operator mengisi *penyesuaian*
+     (+/−). Contoh: stok 12, Scanner mengirim 5, operator isi +5 → stok 17.
+   * semua perubahan tercatat di riwayat stok (delta, sebelum, sesudah, alasan).
+4. **Tolak** → wajib memberi alasan singkat; alasan tampil di HP Scanner, scan masuk riwayat
+   *Ditolak*, dan tidak membuat/mengubah barang.
+5. Stok juga masih bisa diubah lewat **Detail Barang → Ubah Stok** (tercatat siapa, kapan,
+   berapa, alasannya).
 
 ---
 
@@ -257,6 +320,21 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
 * Pesan disimpan di SQLite server; anggota yang bukan bagian ruang chat mendapat 403.
 
 ---
+
+## 8b. Tema Terang / Gelap / Sistem
+
+**Pengaturan → Tema Tampilan** berisi tiga pilihan: **Terang**, **Gelap**, dan **Sistem**
+(mengikuti setelan Android, termasuk berubah otomatis saat HP masuk mode malam).
+
+* Pilihan disimpan di perangkat (`localStorage`), tetap terpakai setelah aplikasi ditutup.
+* Mode gelap memetakan ulang seluruh palet: latar, kartu, input, dialog, navigasi bawah,
+  sheet, dan badge — sehingga kontras tetap aman tanpa mengubah struktur halaman.
+* Tombol yang sedang dipakai ditandai hijau di daftar pilihan.
+* **Header atas** memakai token tema: Light `#FFFFFF` dengan teks/ikon gelap, Dark `#0F1714`
+  dengan teks/ikon terang. Tidak ada lagi latar putih yang tertinggal di Dark Mode,
+  termasuk header, tombol header, bilah bawah, dan sheet.
+* **Bilah status Android** ikut berubah (warna + ikon terang/gelap) lewat jembatan native
+  `setStatusBarTheme`; di browser, `<meta name="theme-color">` yang menyesuaikan.
 
 ## 9. Keamanan & pemulihan
 

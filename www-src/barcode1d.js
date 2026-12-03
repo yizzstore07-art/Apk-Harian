@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Pemindai barcode 1D (EAN-13 / EAN-8 / UPC-A / Code-128 / Code-39) 100% offline.
+   Pemindai barcode 1D (EAN-13 / EAN-8 / UPC-A / UPC-E / Code-128 / Code-39 / ITF) 100% offline.
    Tidak memakai Google Play Services / BarcodeDetector: semua hitungan di sini.
 
    Dipakai oleh fitur Scan Produk (www-src/market.js) sebagai cadangan bila
@@ -149,6 +149,61 @@
     }
 
     /* -------------------------------------------------------------- EAN/UPC */
+    // Paritas UPC-E → (nomor sistem, digit ke-7). E = paritas genap (G), O = ganjil (L).
+    const UPCE_PARITY_0 = ['EEEOOO', 'EEOEOO', 'EEOOEO', 'EEOOOE', 'EOEEOO',
+        'EOOEEO', 'EOOOEE', 'EOEOEO', 'EOEOOE', 'EOOEOE'];
+    const UPCE_PARITY_1 = ['OOOEEE', 'OOEOEE', 'OOEEOE', 'OOEEEO', 'OEOOEE',
+        'OEEOOE', 'OEEEOO', 'OEOEOE', 'OEOEEO', 'OEEOEO'];
+
+    /**
+     * Kembangkan UPC-E (6 digit + paritas) menjadi EAN-13 (diawali 0) supaya
+     * satu produk tidak tersimpan dua kali (UPC-A 12 digit ≡ EAN-13 13 digit).
+     * Paritas = nomor sistem (0/1) + digit cek, sesuai standar GS1.
+     */
+    function expandUpcE(six, parity) {
+        if (!/^\d{6}$/.test(six)) return null;
+        let ns;
+        let check;
+        const p0 = UPCE_PARITY_0.indexOf(parity);
+        const p1 = UPCE_PARITY_1.indexOf(parity);
+        if (p0 >= 0) { ns = 0; check = p0; } else if (p1 >= 0) { ns = 1; check = p1; } else return null;
+        const d = six.split('');
+        const last = Number(d[5]);
+        let upc11;
+        if (last <= 2) upc11 = String(ns) + d[0] + d[1] + d[5] + '0000' + d[2] + d[3] + d[4];
+        else if (last === 3) upc11 = String(ns) + d[0] + d[1] + d[2] + '00000' + d[3] + d[4];
+        else if (last === 4) upc11 = String(ns) + d[0] + d[1] + d[2] + d[3] + '00000' + d[4];
+        else upc11 = String(ns) + d[0] + d[1] + d[2] + d[3] + d[4] + '0000' + d[5];
+        if (upc11.length !== 11) return null;
+        let sum = 0;
+        for (let i = 0; i < 11; i++) sum += Number(upc11[10 - i]) * (i % 2 === 0 ? 3 : 1);
+        if ((10 - (sum % 10)) % 10 !== check) return null;   // paritas harus cocok dengan cek
+        return '0' + upc11 + check;                           // EAN-13 (13 digit)
+    }
+
+    /** UPC-E: 51 modul (awal 101, 6 digit berparitas, akhir 010101). */
+    function decodeUpcEAt(bits, start, m) {
+        const N = 51;
+        if (!(m >= 0.7)) return null;
+        if (start < 0 || start + N * m > bits.length + 1) return null;
+        const mod = sampleModules(bits, start, m, N);
+        if (!(mod[0] === 1 && mod[1] === 0 && mod[2] === 1)) return null;
+        const endAt = N - 6;
+        for (let k = 0; k < 6; k++) {
+            if (mod[endAt + k] !== (k % 2 === 0 ? 0 : 1)) return null;
+        }
+        let six = '';
+        let parity = '';
+        for (let k = 0; k < 6; k++) {
+            const pat = mod.subarray(3 + k * 7, 3 + k * 7 + 7);
+            const hit = matchDigit(pat, [L, G], ['L', 'G']);
+            if (!hit) return null;
+            six += hit.digit;
+            parity += hit.type === 'G' ? 'E' : 'O';   // G = paritas genap (E)
+        }
+        return expandUpcE(six, parity);
+    }
+
     /**
      * Mencoba membaca EAN-13 (95 modul) atau EAN-8/UPC-E (67 modul) dari
      * `bits` mulai posisi `start` dengan lebar modul `m`.
@@ -194,7 +249,7 @@
             digits = String(first) + left + right;
         } else {
             if (parity !== 'LLLL') return null;
-            digits = left + right;
+            digits = left + right;                      // EAN-8
         }
         if (digits.length !== (is13 ? 13 : 8)) return null;
         return eanChecksumOk(digits) ? digits : null;
@@ -229,6 +284,23 @@
                     const digits = decodeEanAt(bits, r0.start, m, total);
                     if (digits) return digits;
                 }
+            }
+        }
+        return null;
+    }
+
+    /** Cari posisi & lebar modul lalu baca UPC-E. */
+    function tryUpcE(bits, runs) {
+        for (let i = 0; i + 2 < runs.length; i++) {
+            const r0 = runs[i], r1 = runs[i + 1], r2 = runs[i + 2];
+            if (r0.v !== 1 || r1.v !== 0 || r2.v !== 1) continue;
+            const avg = (r0.len + r1.len + r2.len) / 3;
+            if (avg < 0.9) continue;
+            if (Math.min(r0.len, r1.len, r2.len) / avg < 0.45) continue;
+            if (Math.max(r0.len, r1.len, r2.len) / avg > 1.9) continue;
+            for (const adj of [1, 1.015, 0.985, 1.03, 0.97, 1.05, 0.95]) {
+                const hit = decodeUpcEAt(bits, r0.start, avg * adj);
+                if (hit) return hit;
             }
         }
         return null;
@@ -368,17 +440,94 @@
         return null;
     }
 
+    /* ------------------------------------------------------------- ITF 2 of 5 */
+    // Setiap digit ITF = 5 elemen (2 lebar, 3 sempit). Digit genap memakai batang,
+    // digit ganjil memakai celah, saling menyelang (interleaved).
+    const ITF_DIGITS = [
+        [1, 1, 2, 2, 1], [2, 1, 1, 1, 2], [1, 2, 1, 1, 2], [2, 2, 1, 1, 1], [1, 1, 2, 1, 2],
+        [2, 1, 2, 1, 1], [1, 2, 2, 1, 1], [1, 1, 1, 2, 2], [2, 1, 1, 2, 1], [1, 2, 1, 2, 1]
+    ];
+
+    function itfDigit(widths) {
+        let wide = 0;
+        for (const w of widths) if (w > 1.7) wide++;
+        if (wide !== 2) return -1;
+        for (let d = 0; d < 10; d++) {
+            const pat = ITF_DIGITS[d];
+            let ok = true;
+            for (let i = 0; i < 5; i++) {
+                const expectWide = pat[i] === 2;
+                const isWide = widths[i] > 1.7;
+                if (expectWide !== isWide) { ok = false; break; }
+            }
+            if (ok) return d;
+        }
+        return -1;
+    }
+
+    function tryItf(bits, runs) {
+        for (let i = 0; i + 4 < runs.length; i++) {
+            // awal ITF: batang-celah-batang-celah sempit (± sama)
+            const a = runs[i], b = runs[i + 1], c = runs[i + 2], d = runs[i + 3];
+            if (a.v !== 1 || b.v !== 0 || c.v !== 1 || d.v !== 0) continue;
+            const avg = (a.len + b.len + c.len + d.len) / 4;
+            if (avg < 0.8) continue;
+            if (Math.max(a.len, b.len, c.len, d.len) / avg > 1.6) continue;
+            if (Math.min(a.len, b.len, c.len, d.len) / avg < 0.6) continue;
+
+            let digits = '';
+            let j = i + 4;
+            while (j + 9 < runs.length) {
+                const group = [];
+                for (let k = 0; k < 10; k++) group.push(runs[j + k]);
+                let narrowSum = 0;
+                let narrowCount = 0;
+                for (const g of group) {
+                    if (g.len / avg < 1.7) { narrowSum += g.len; narrowCount++; }
+                }
+                if (narrowCount < 6) break;
+                const unit = narrowSum / narrowCount;
+                if (unit < 0.6) break;
+                const bars = [0, 2, 4, 6, 8].map(k => group[k].len / unit);
+                const spaces = [1, 3, 5, 7, 9].map(k => group[k].len / unit);
+                if (bars.some(w => w > 3.4) || spaces.some(w => w > 3.4)) break;
+                const d1 = itfDigit(bars);
+                const d2 = itfDigit(spaces);
+                if (d1 < 0 || d2 < 0) break;
+                digits += String(d1) + String(d2);
+                j += 10;
+            }
+            // pola akhir: batang lebar, celah sempit, batang sempit
+            let ended = false;
+            if (j + 2 < runs.length) {
+                const e0 = runs[j], e1 = runs[j + 1], e2 = runs[j + 2];
+                ended = e0.v === 1 && e0.len / avg > 1.7 && e1.v === 0 && e1.len / avg < 1.4
+                    && e2.v === 1 && e2.len / avg < 1.4;
+            } else if (j >= runs.length - 1) {
+                ended = true;                            // gambar terpotong di akhir
+            }
+            if (ended && digits.length >= 4 && digits.length % 2 === 0) return digits;
+            // minimal 4 digit (2 pasang) dan panjang genap
+            if (digits.length >= 4 && digits.length % 2 === 0) return digits;
+        }
+        return null;
+    }
+
     /* --------------------------------------------------------- pembacaan baris */
     /** Baca satu baris biner (1 = hitam). */
     function decodeLine(bits) {
-        if (!bits || bits.length < 40) return null;
+        if (!bits || bits.length < 30) return null;
         const runs = runsOf(bits);
         if (runs.length < 20) return null;
         let hit = tryEan(bits, runs);
         if (hit) return hit;
+        hit = tryUpcE(bits, runs);
+        if (hit) return hit;
         hit = tryCode128(bits, runs);
         if (hit) return hit;
-        return tryCode39(bits, runs);
+        hit = tryCode39(bits, runs);
+        if (hit) return hit;
+        return tryItf(bits, runs);
     }
 
     /** Binarisasi adaptif satu baris grayscale (tahan bayangan/kilau). */
@@ -476,6 +625,9 @@
             binarizeLine: binarizeLine,
             decodeEanAt: decodeEanAt,
             code128Value: code128Value,
+            tryItf: tryItf,
+            decodeUpcEAt: decodeUpcEAt,
+            expandUpcE: expandUpcE,
             tables: { L: L, G: G, R: R, PARITY: PARITY, CODE128: CODE128 }
         }
     };

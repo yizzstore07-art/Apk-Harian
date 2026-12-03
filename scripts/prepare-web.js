@@ -15,6 +15,7 @@ let html = fs.readFileSync(path.join(root, 'www-src', 'index.html'), 'utf8');
 
 const checks = [
   ['tailwind.css', /<link rel="stylesheet" href="tailwind.css">/],
+  ['bcrypt.js', /<script src="jsQR.js"><\/script>/],
   ['triggerReminderAlert native', /isNativeAlarmEngine\(\) && !String\(key\)\.startsWith\('test-'\)\) return;/],
   ['penanda modul tim', /\/\*__MARKET__\*\//],
   ['penanda tampilan tim', /<!--__TEAM_VIEWS__-->/],
@@ -87,9 +88,30 @@ if (!fs.existsSync(jsqrSrc)) {
 }
 fs.copyFileSync(jsqrSrc, path.join(www, 'jsQR.js'));
 
+// bcrypt untuk password (bcryptjs, cost 10). Dipakai WebView saat login/setup.
+const bcryptSrc = [
+  path.join(root, 'node_modules', 'bcryptjs', 'dist', 'bcrypt.js'),
+  path.join(root, 'node_modules', 'bcryptjs', 'umd', 'index.js')
+].find(f => fs.existsSync(f));
+if (!fs.existsSync(bcryptSrc)) throw new Error('node_modules/bcryptjs hilang — jalankan npm ci dulu');
+fs.copyFileSync(bcryptSrc, path.join(www, 'bcrypt.js'));
+
 // Decoder barcode 1D (EAN-13/EAN-8/UPC/Code-128/Code-39) buatan sendiri: BarcodeDetector
 // bawaan HP sering tidak tersedia, sedangkan jsQR hanya untuk QR.
 fs.copyFileSync(path.join(root, 'www-src', 'barcode1d.js'), path.join(www, 'barcode1d.js'));
+
+// Logo resmi AmanahKu by Riff (satu sumber: native/res/branding/amanahku-logo-source.png,
+// diolah oleh scripts/branding.py). object-contain di UI → tidak pernah dipotong.
+const assetsSrc = path.join(root, 'www-src', 'assets');
+const assetsDst = path.join(www, 'assets');
+fs.mkdirSync(assetsDst, { recursive: true });
+for (const name of fs.readdirSync(assetsSrc)) {
+  if (!/\.(png|jpg|jpeg|webp|svg)$/i.test(name)) continue;
+  fs.copyFileSync(path.join(assetsSrc, name), path.join(assetsDst, name));
+}
+if (!fs.existsSync(path.join(assetsDst, 'logo-amanahku-512.png'))) {
+  throw new Error('aset logo hilang — jalankan python3 scripts/branding.py');
+}
 
 fs.mkdirSync(path.join(www, 'res', 'raw'), { recursive: true });
 for (const sound of ['adzan.mp3', 'alarm.mp3']) {

@@ -246,19 +246,56 @@
         return diff === 0;
     }
 
-    /* ---- Format hash: pbkdf2$sha256$<iterasi>$<salt b64>$<hash b64> ---- */
+    /* ------------------------------------------------------------------
+     * Password: bcrypt (bcryptjs, cost 10) — format `$2b$10$...`
+     * Cadangan PBKDF2-SHA256 40.000 iterasi untuk basis data lama; hash lama
+     * otomatis ditingkatkan ke bcrypt saat pengguna berhasil login.
+     * ------------------------------------------------------------------ */
 
     const ITERATIONS = 40000;
+    const BCRYPT_ROUNDS = 10;
+
+    /** Ambil implementasi bcryptjs (Node: require, WebView: global dari bcrypt.js). */
+    function bcryptLib() {
+        try {
+            if (typeof module === 'object' && module && typeof module.require === 'function') {
+                const mod = module.require('bcryptjs');
+                if (mod && typeof mod.hashSync === 'function') return mod;
+            }
+        } catch (e) { /* bukan Node / tidak terpasang */ }
+        const g = (typeof globalThis !== 'undefined') ? globalThis : null;
+        if (g) {
+            if (g.bcrypt && typeof g.bcrypt.hashSync === 'function') return g.bcrypt;
+            if (g.dcodeIO && g.dcodeIO.bcrypt && typeof g.dcodeIO.bcrypt.hashSync === 'function') return g.dcodeIO.bcrypt;
+        }
+        return null;
+    }
 
     function hashPassword(password, iterations) {
+        const bc = bcryptLib();
+        if (bc) {
+            try { return bc.hashSync(String(password), BCRYPT_ROUNDS); } catch (e) { /* jatuh ke PBKDF2 */ }
+        }
         const iter = iterations || ITERATIONS;
         const salt = randomBytes(16);
         const dk = pbkdf2(utf8(password), salt, iter, 32);
         return 'pbkdf2$sha256$' + iter + '$' + b64(salt) + '$' + b64(dk);
     }
 
+    /** Apakah hash perlu dibuat ulang dengan algoritma terbaru (bcrypt)? */
+    function bcryptReady() { return !!bcryptLib(); }
+
+    function needsRehash(stored) {
+        return !/^\$2[aby]\$\d{2}\$/.test(String(stored || ''));
+    }
+
     function verifyPassword(password, stored) {
         if (typeof stored !== 'string') return false;
+        if (stored.indexOf('$2') === 0) {
+            const bc = bcryptLib();
+            if (!bc) return false;                 // tanpa pustaka bcrypt, jangan pernah anggap cocok
+            try { return bc.compareSync(String(password), stored) === true; } catch (e) { return false; }
+        }
         const parts = stored.split('$');
         if (parts.length !== 5 || parts[0] !== 'pbkdf2' || parts[1] !== 'sha256') return false;
         const iter = parseInt(parts[2], 10);
@@ -282,7 +319,7 @@
     return {
         sha256, hmacSha256, pbkdf2, hex, b64, unb64,
         randomBytes, randomToken, randomInt, safeEqual,
-        hashPassword, verifyPassword, passwordProblem,
-        ITERATIONS, utf8, concat, toBytes
+        hashPassword, verifyPassword, passwordProblem, needsRehash, bcryptReady,
+        BCRYPT_ROUNDS, ITERATIONS, utf8, concat, toBytes
     };
 });

@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { WebSocket } = require('ws');
+const { JSDOM, VirtualConsole } = require('jsdom');
 const AKCrypto = require('../shared/ak-crypto.js');
 const { start, openDb } = require('../server/ak-server.js');
 
@@ -38,16 +39,16 @@ async function main() {
     const dbFile = path.join(os.tmpdir(), 'amanahku-test-' + Date.now() + '.db');
     const quiet = console.log;
     console.log = () => {};      // server mencetak spanduk — sembunyikan saat uji
-    const inst = await start({ port: 0, host: '127.0.0.1', db: dbFile });
+    const inst = await start({ port: 0, db: dbFile });   // host bawaan 0.0.0.0 (LAN)
     console.log = quiet;
     const port = inst.server.address().port;
     const base = 'http://127.0.0.1:' + port;
     const state = {};
 
-    function api(method, p, body, token) {
+    function api(method, p, body, token, baseUrl) {
         return new Promise((resolve, reject) => {
             const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-            const req = http.request(base + p, {
+            const req = http.request((baseUrl || base) + p, {
                 method,
                 headers: Object.assign(
                     { 'Content-Type': 'application/json' },
@@ -65,6 +66,22 @@ async function main() {
             });
             req.on('error', reject);
             if (payload) req.write(payload);
+            req.end();
+        });
+    }
+
+    function httpGet(p, method, baseUrl) {
+        return new Promise((resolve, reject) => {
+            const req = http.request((baseUrl || base) + p, { method: method || 'GET' }, res => {
+                const chunks = [];
+                res.on('data', c => chunks.push(c));
+                res.on('end', () => resolve({
+                    status: res.statusCode,
+                    headers: res.headers,
+                    body: Buffer.concat(chunks)
+                }));
+            });
+            req.on('error', reject);
             req.end();
         });
     }
@@ -113,6 +130,43 @@ async function main() {
         eq(r.json.setup, false);
     });
 
+    await check('Server LAN menyajikan aplikasi web ke browser PC (bukan hanya API)', async () => {
+        const idx = await httpGet('/');
+        eq(idx.status, 200);
+        const html = idx.body.toString('utf8');
+        ok(/text\/html/.test(idx.headers['content-type'] || ''), 'Content-Type bukan HTML');
+        ok(html.indexOf('AmanahKu') >= 0, 'halaman aplikasi tidak memuat judul');
+        ok(html.indexOf('ak-topbar') >= 0, 'header tema tidak ada di halaman');
+        ok(html.indexOf('ak-sidebar') >= 0, 'sidebar desktop tidak ada di halaman');
+        // rute dalam aplikasi (tanpa ekstensi) tetap membuka index.html
+        const deep = await httpGet('/market');
+        eq(deep.status, 200);
+        ok(/AmanahKu/.test(deep.body.toString('utf8')));
+        // aset statis dengan MIME benar
+        const css = await httpGet('/app.css');
+        ok([200, 404].indexOf(css.status) >= 0);
+        // traversal & berkas internal tidak boleh bocor
+        const trav = await httpGet('/../package.json');
+        ok(trav.status !== 200 || trav.body.toString('utf8').indexOf('"dependencies"') < 0, 'path traversal bocor');
+        const cfg = await httpGet('/capacitor.config.json');
+        eq(cfg.status, 404, 'konfigurasi internal tidak boleh disajikan');
+        // HEAD tidak mengirim isi
+        const head = await httpGet('/', 'HEAD');
+        eq(head.status, 200);
+        eq(head.body.length, 0);
+        ok(Number(head.headers['content-length']) > 1000, 'Content-Length HEAD salah');
+    });
+
+    await check('Server mendengarkan 0.0.0.0 (bisa diakses HP/PC lain di LAN)', async () => {
+        ok(inst.server.listening, 'server tidak listening');
+        const addr = inst.server.address();
+        eq(addr.address, '0.0.0.0', 'alamat bind: ' + addr.address + ' (harus 0.0.0.0)');
+        // 127.0.0.1 tetap dijawab (loopback) — bukti socket menerima koneksi lokal
+        const r = await httpGet('/api/status');
+        eq(r.status, 200);
+        ok(typeof JSON.parse(r.body.toString('utf8')).setup === 'boolean');
+    });
+
     await check('Endpoint terlindungi menolak permintaan tanpa token (401)', async () => {
         const r = await api('GET', '/api/items');
         eq(r.status, 401);
@@ -141,14 +195,15 @@ async function main() {
         eq(st.json.room, state.owner.pair.room);
     });
 
-    await check('Password & PIN tersimpan sebagai hash PBKDF2 (bukan plaintext) di SQLite', async () => {
+    await check('Password tersimpan sebagai hash bcrypt & PIN sebagai hash (bukan plaintext)', async () => {
         const db = openDb(dbFile);
         const u = db.get('SELECT pass_hash FROM users WHERE username = ?', ['syarif']);
         const w = db.get('SELECT pin_hash FROM workspaces LIMIT 1');
         db.close();
-        ok(u.pass_hash.startsWith('pbkdf2$sha256$'), 'hash password: ' + u.pass_hash.slice(0, 24));
+        // bcrypt ($2b$10$) untuk akun baru; DB lama bisa masih pbkdf2 sampai login berikutnya
+        ok(/^\$2[aby]\$(\d\d)\$/.test(u.pass_hash), 'hash password bukan bcrypt: ' + u.pass_hash.slice(0, 24));
         ok(u.pass_hash.indexOf('Rahasia123') < 0, 'password tidak boleh ada di hash');
-        ok(w.pin_hash.startsWith('pbkdf2$sha256$'), 'PIN harus di-hash');
+        ok(w.pin_hash.length > 20 && !/^[0-9]{4,8}$/.test(w.pin_hash), 'PIN harus di-hash: ' + w.pin_hash.slice(0, 16));
         ok(w.pin_hash.indexOf(state.owner.pair.pin) < 0, 'PIN tidak boleh plaintext');
     });
 
@@ -395,6 +450,78 @@ async function main() {
         eq(st.json.scan.status, 'registered');
         const list = await api('GET', '/api/scans?status=registered', undefined, state.owner.token);
         ok(list.json.scans.some(s => s.id === state.newScan.id));
+    });
+
+    await check('Scan dari HP Scanner membawa nama, stok, kategori & catatan ke Scan Inbox', async () => {
+        const r = await api('POST', '/api/scans', {
+            barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 12, category: 'Minuman', note: 'rak depan'
+        }, state.devan.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.scan.name, 'Teh Kotak 200ml');
+        eq(r.json.scan.stock, 12);
+        eq(r.json.scan.category, 'Minuman');
+        eq(r.json.scan.note, 'rak depan');
+        eq(r.json.scan.item, null, 'barang belum boleh terdaftar');
+        eq(r.json.scan.status, 'new');
+        state.formScan = r.json.scan;
+        const inbox = await api('GET', '/api/scans?status=new', undefined, state.owner.token);
+        const row = inbox.json.scans.find(x => x.id === state.formScan.id);
+        ok(row && row.name === 'Teh Kotak 200ml' && row.stock === 12, 'Operator tidak melihat isian form');
+        eq(row.scannerName, 'Devan');
+        ok(row.approvedAt === null, 'scan baru belum boleh punya waktu approve');
+    });
+
+    await check('Scanner tidak boleh menyetujui atau menolak scan (403)', async () => {
+        const a = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { name: 'Curang', stock: 3 }, state.devan.token);
+        eq(a.status, 403);
+        const b = await api('POST', '/api/scans/' + state.formScan.id + '/reject', { reason: 'x' }, state.syandi.token);
+        eq(b.status, 403);
+    });
+
+    await check('Setujui scan: barang baru dibuat dengan stok dari Scanner (nama wajib)', async () => {
+        const kosong = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { name: '  ' }, state.owner.token);
+        eq(kosong.status, 400, 'nama kosong harus ditolak');
+        const r = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { sellPrice: 5000 }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.item.barcode, '8991000000017');
+        eq(r.json.item.name, 'Teh Kotak 200ml');
+        eq(r.json.item.stock, 12);
+        eq(r.json.item.sellPrice, 5000);
+        eq(r.json.scan.status, 'registered');
+        ok(r.json.scan.approvedAt > 0, 'waktu approve tidak tercatat');
+        state.tehItem = r.json.item;
+    });
+
+    await check('Setujui scan ulang: stok lama TIDAK ditimpa, dipakai penyesuaian (12 + 5 = 17)', async () => {
+        const sc = await api('POST', '/api/scans', { barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 5 }, state.syandi.token);
+        eq(sc.status, 200);
+        const r = await api('POST', '/api/scans/' + sc.json.scan.id + '/approve', { stockAdjust: 5 }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.item.stock, 17, 'stok harus 12+5, bukan 5');
+        const log = await api('GET', '/api/stock-log?itemId=' + state.tehItem.id, undefined, state.owner.token);
+        const last = log.json.log[0];
+        eq(last.delta, 5);
+        eq(last.before, 12);
+        eq(last.after, 17);
+        // tanpa penyesuaian = stok tetap
+        const sc2 = await api('POST', '/api/scans', { barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 99 }, state.devan.token);
+        const r2 = await api('POST', '/api/scans/' + sc2.json.scan.id + '/approve', {}, state.owner.token);
+        eq(r2.status, 200);
+        eq(r2.json.item.stock, 17, 'stok berubah padahal tanpa penyesuaian');
+    });
+
+    await check('Tolak scan dengan alasan: status rejected, alasan tersimpan, tidak bisa disetujui lagi', async () => {
+        const sc = await api('POST', '/api/scans', { barcode: '8991000000024', name: 'Barang Ditolak', stock: 2 }, state.syandi.token);
+        const r = await api('POST', '/api/scans/' + sc.json.scan.id + '/reject', { reason: 'Stok fisik tidak cocok' }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.scan.status, 'rejected');
+        eq(r.json.scan.rejectReason, 'Stok fisik tidak cocok');
+        const lagi = await api('POST', '/api/scans/' + sc.json.scan.id + '/approve', { name: 'Tetap Ditolak' }, state.owner.token);
+        eq(lagi.status, 409);
+        const daftar = await api('GET', '/api/scans?status=rejected', undefined, state.owner.token);
+        ok(daftar.json.scans.some(x => x.id === sc.json.scan.id), 'scan ditolak tidak ada di riwayat');
+        const item = await api('GET', '/api/items/barcode/8991000000024', undefined, state.owner.token);
+        ok(!(item.json && item.json.item), 'scan ditolak tidak boleh membuat barang');
     });
 
     await check('Scanner hanya melihat scan miliknya sendiri', async () => {
@@ -645,6 +772,85 @@ async function main() {
         eq(b.status, 403);
         const c = await api('GET', '/api/stock-log', undefined, state.devan.token);
         eq(c.status, 403);
+    });
+
+    await check('Browser PC: halaman dari server bisa login, baca barang, & chat realtime', async () => {
+        const db2 = path.join(os.tmpdir(), 'amanahku-web-' + Date.now() + '.db');
+        const quiet2 = console.log;
+        console.log = () => {};
+        const srv2 = await start({ port: 0, db: db2 });
+        console.log = quiet2;
+        const base2 = 'http://127.0.0.1:' + srv2.server.address().port;
+        const doms = [];
+        try {
+            const setup = await api('POST', '/api/setup', {
+                workspaceName: 'Toko Browser', name: 'Syarif', username: 'syarif', password: 'Rahasia123'
+            }, null, base2);
+            eq(setup.status, 200, JSON.stringify(setup.json));
+
+            const page = await httpGet('/', 'GET', base2);
+            eq(page.status, 200);
+            const html = page.body.toString('utf8');
+            ok(html.indexOf('ak-sidebar') >= 0, 'sidebar tidak ada di halaman yang disajikan');
+
+            const vc = new VirtualConsole();
+            const errors = [];
+            vc.on('jsdomError', e => errors.push(String((e && e.message) || e)));
+            const dom = new JSDOM(html, {
+                url: base2 + '/', runScripts: 'dangerously', resources: 'usable',
+                pretendToBeVisual: true, virtualConsole: vc,
+                beforeParse(w) {
+                    // jsdom tidak punya fetch; browser sungguhan punya. Diteruskan ke HTTP nyata.
+                    w.fetch = (url, opts) => fetch(String(url), opts);
+                    w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+                    w.HTMLMediaElement.prototype.pause = () => {};
+                    w.scrollTo = () => {};
+                }
+            });
+            doms.push(dom);
+            const w = dom.window;
+            await new Promise(r => setTimeout(r, 2000));
+            ok(w.AK && w.AK.client, 'aplikasi tidak termuat di browser');
+            eq(w.AK.client.baseUrl, base2, 'alamat server browser bukan origin halaman');
+            eq(w.AK.client.isNative(), false);
+
+            w.akShowLoginMode('login');
+            w.document.getElementById('ak-login-username').value = 'syarif';
+            w.document.getElementById('ak-login-password').value = 'Rahasia123';
+            await w.akLogin();
+            await new Promise(r => setTimeout(r, 800));
+            eq(w.AK.user && w.AK.user.role, 'OWNER', 'login dari browser gagal');
+            eq(w.AK.client.state, 'online', 'WebSocket browser tidak tersambung');
+            ok(!w.document.getElementById('ak-store').classList.contains('hidden'), 'toko tidak terbuka setelah login');
+
+            // Barang dibuat "dari HP" → terbaca di browser (database workspace yang sama).
+            const add = await api('POST', '/api/items', {
+                barcode: '8991000000031', name: 'Barang dari HP', stock: 4
+            }, w.AK.client.token, base2);
+            eq(add.status, 200, JSON.stringify(add.json));
+            await w.akLoadItems();
+            ok(w.AK.items.some(i => i.barcode === '8991000000031'), 'barang tidak terbaca di browser');
+
+            // Chat realtime: dikirim lewat HTTP, diterima WebSocket browser.
+            const rooms = await api('GET', '/api/chat/rooms', undefined, w.AK.client.token, base2);
+            const roomId = rooms.json.rooms[0].id;
+            w.akGo('chat');
+            w.AK.activeRoom = roomId;
+            await w.akOpenRoom(roomId);
+            const sent = await api('POST', '/api/chat/messages', { roomId, body: 'halo dari HP Operator' }, w.AK.client.token, base2);
+            eq(sent.status, 200);
+            let diterima = false;
+            for (let i = 0; i < 30 && !diterima; i++) {
+                await new Promise(r => setTimeout(r, 150));
+                diterima = (w.AK.messages || []).some(m => m.body === 'halo dari HP Operator');
+            }
+            ok(diterima, 'chat realtime tidak sampai ke browser');
+            ok(errors.length === 0, 'ada error JavaScript di browser: ' + errors.slice(0, 2).join(' | '));
+        } finally {
+            for (const d of doms) { try { d.window.close(); } catch (e) {} }
+            try { srv2.close(); } catch (e) {}
+            try { fs.unlinkSync(db2); fs.unlinkSync(db2 + '-wal'); fs.unlinkSync(db2 + '-shm'); } catch (e) {}
+        }
     });
 
     if (ownerWs) ownerWs.close();

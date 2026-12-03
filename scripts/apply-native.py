@@ -228,8 +228,16 @@ def merge_strings() -> None:
         else:
             dst_text = dst_text.replace("</resources>",
                                         f'    <color name="ic_launcher_background">{hex_value}</color>\n</resources>')
+        splash_match = re.search(r'<color name="ak_splash_bg">([^<]+)</color>', src_text)
+        splash_value = splash_match.group(1) if splash_match else "#04170D"
+        if 'name="ak_splash_bg"' in dst_text:
+            dst_text = re.sub(r'<color name="ak_splash_bg">[^<]*</color>',
+                              f'<color name="ak_splash_bg">{splash_value}</color>', dst_text)
+        else:
+            dst_text = dst_text.replace("</resources>",
+                                        f'    <color name="ak_splash_bg">{splash_value}</color>\n</resources>')
         colors_dst.write_text(dst_text)
-        print("  values/colors.xml: warna ikon =", hex_value)
+        print("  values/colors.xml: warna ikon =", hex_value, "· splash =", splash_value)
 
 
 def merge_manifest() -> None:
@@ -273,6 +281,75 @@ def merge_manifest() -> None:
         x = re.sub(r"<manifest\b", '<manifest android:testOnly="false"', x, count=1)
     MANIFEST.write_text(x)
     print("  AndroidManifest.xml dipatch")
+
+
+def patch_splash_theme() -> None:
+    """Jendela pembuka: latar hijau gelap senada logo (bukan gambar template Capacitor).
+
+    Logo ditampilkan oleh splash HTML di dalam WebView (object-contain, utuh), jadi
+    jendela native cukup berwarna tanpa memuat gambar apa pun.
+    """
+    for name in ("styles.xml",):
+        f = MAIN / "res" / "values" / name
+        if not f.exists():
+            continue
+        x = f.read_text()
+        if "@drawable/splash" in x:
+            x = x.replace("@drawable/splash", "@color/ak_splash_bg")
+            f.write_text(x)
+            print("  values/styles.xml: splash memakai @color/ak_splash_bg")
+
+
+def patch_status_bar_theme() -> None:
+    """Bilah status Android: terang saat tema terang, gelap saat tema gelap.
+
+    Warna awal (sebelum HTML memanggil setStatusBarTheme) disetel di styles.xml;
+    sisanya diatur langsung oleh jembatan native setiap tema berubah.
+    """
+    colors = MAIN / "res" / "values" / "colors.xml"
+    if colors.exists():
+        x = colors.read_text()
+        if "ak_header_light" not in x:
+            x = x.replace("</resources>",
+                          '    <color name="ak_header_light">#FFFFFF</color>\n'
+                          '    <color name="ak_header_dark">#0F1714</color>\n'
+                          "</resources>")
+            colors.write_text(x)
+    styles = MAIN / "res" / "values" / "styles.xml"
+    if not styles.exists():
+        return
+    x = styles.read_text()
+    if "ak_header_light" in x:
+        return
+    items = ('        <item name="android:statusBarColor">@color/ak_header_light</item>\n'
+             '        <item name="android:navigationBarColor">@color/ak_header_light</item>\n'
+             '        <item name="android:windowLightStatusBar">true</item>\n')
+    x = x.replace('<item name="android:background">@null</item>',
+                  '<item name="android:background">@null</item>\n' + items.rstrip("\n"), 1)
+    styles.write_text(x)
+    print("  values/styles.xml: bilah status mengikuti tema (putih/terang bawaan)")
+
+
+def verify_branding() -> None:
+    """Pastikan logo resmi ikut terpaket dengan ukuran & kanvas benar."""
+    problems = []
+    logo = MAIN / "assets" / "public" / "assets" / "logo-amanahku-512.png"
+    if not logo.exists():
+        problems.append("assets/public/assets/logo-amanahku-512.png tidak ada")
+    html = MAIN / "assets" / "public" / "index.html"
+    if html.exists():
+        text = html.read_text()
+        for marker in ("ak-splash", "ak-about", "logo-amanahku-512.png", "logo-amanahku-256.png"):
+            if marker not in text:
+                problems.append("index.html tidak memuat " + marker)
+        if re.search(r'logo-amanahku-[^"]*"[^>]*object-cover', text):
+            problems.append("logo memakai object-cover (bisa terpotong)")
+    styles = MAIN / "res" / "values" / "styles.xml"
+    if styles.exists() and "@drawable/splash" in styles.read_text():
+        problems.append("splash masih memakai gambar template Capacitor")
+    if problems:
+        raise SystemExit("Branding belum siap:\n  " + "\n  ".join(problems))
+    print("  branding terverifikasi (logo utuh, splash, ikon adaptive)")
 
 
 def patch_config() -> None:
@@ -390,10 +467,10 @@ def patch_signing() -> None:
     x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
     x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 10", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.7.2"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 13", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.10.0"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + release minify + versionCode 10 / versionName 1.7.1")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 13 / versionName 1.10.0")
 
 
 LOCAL_SERVER_FILES = [
@@ -442,6 +519,9 @@ def main() -> int:
     merge_manifest()
     patch_signing()
     patch_config()
+    patch_splash_theme()
+    patch_status_bar_theme()
+    verify_branding()
     verify_local_server()
     print("Selesai. Kode native siap dikompilasi.")
     return 0

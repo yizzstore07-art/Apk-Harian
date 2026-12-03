@@ -129,6 +129,14 @@
             for (const stmt of SCHEMA) db.exec(stmt);
             const cols = db.all('PRAGMA table_info(scans)').map(r => r.name);
             if (cols.indexOf('client_id') < 0) db.exec('ALTER TABLE scans ADD COLUMN client_id TEXT');
+            // Form Scanner: nama + stok + kategori dikirim bersama barcode.
+            const scanCols = {
+                scan_name: 'TEXT', stock_qty: 'INTEGER', category: 'TEXT',
+                reject_reason: 'TEXT', approved_by: 'TEXT', approved_at: 'INTEGER'
+            };
+            for (const name of Object.keys(scanCols)) {
+                if (cols.indexOf(name) < 0) db.exec('ALTER TABLE scans ADD COLUMN ' + name + ' ' + scanCols[name]);
+            }
             const ucols = db.all('PRAGMA table_info(users)').map(r => r.name);
             if (ucols.indexOf('deleted_at') < 0) db.exec('ALTER TABLE users ADD COLUMN deleted_at INTEGER');
             db.run('INSERT OR IGNORE INTO meta(k, v) VALUES(?, ?)', ['schema', '1']);
@@ -177,6 +185,9 @@
             return {
                 id: s.id, barcode: s.barcode, scannerId: s.scanner_id, scannerName: s.scanner_name,
                 at: s.at, status: s.status, itemId: s.item_id || null, note: s.note || null,
+                name: s.scan_name || null, stock: s.stock_qty === null || s.stock_qty === undefined ? null : s.stock_qty,
+                category: s.category || null, rejectReason: s.reject_reason || null,
+                approvedAt: s.approved_at || null,
                 item: s.item_name ? {
                     id: s.item_id, name: s.item_name, stock: s.item_stock,
                     buyPrice: s.item_buy, sellPrice: s.item_sell, category: s.item_category
@@ -442,6 +453,10 @@
             if (user.status !== 'active') fail(403, 'disabled', 'Akun dinonaktifkan. Hubungi Operator.');
             if (!user.workspace_id) fail(403, 'no_workspace', 'Akun belum tergabung ke workspace.');
             throttle.delete(key);
+            // Hash lama (PBKDF2) ditingkatkan ke bcrypt saat berhasil login — transparan bagi pengguna.
+            if (C.needsRehash && C.needsRehash(user.pass_hash) && C.bcryptReady && C.bcryptReady()) {
+                try { db.run('UPDATE users SET pass_hash = ? WHERE id = ?', [C.hashPassword(password), user.id]); } catch (e) { /* biarkan hash lama */ }
+            }
             db.run('UPDATE users SET last_login = ? WHERE id = ?', [now(), user.id]);
             const session = createSession(user, body.deviceName, body.platform);
             audit(user.workspace_id, user.id, 'auth.login', user.id, { deviceId: session.deviceId, ip: ip || null });
@@ -928,10 +943,20 @@
             const item = db.get('SELECT * FROM items WHERE workspace_id = ? AND barcode = ? AND deleted_at IS NULL',
                 [s.user.workspace_id, barcode]);
             const id = 'x' + C.randomToken(8);
-            db.run(`INSERT INTO scans(id, workspace_id, barcode, scanner_id, scanner_name, at, status, item_id, note, client_id)
-                    VALUES(?,?,?,?,?,?,?,?,?,?)`,
+            // Isian form Scanner (nama & stok wajib diisi di aplikasi; server tetap memvalidasi).
+            const scanName = str(body.name, 100);
+            const stockRaw = body.stock === undefined || body.stock === null || body.stock === '' ? null : int(body.stock, -1);
+            if (scanName && scanName.length < 2) fail(400, 'invalid', 'Nama barang minimal 2 karakter.');
+            if (stockRaw !== null && (stockRaw < 0 || stockRaw > 1000000)) fail(400, 'invalid', 'Jumlah stok tidak masuk akal.');
+            // Form Scanner mengirim nama + stok sekaligus: jangan sampai salah satunya hilang.
+            if ((scanName || stockRaw !== null) && !scanName) fail(400, 'invalid', 'Nama barang wajib diisi.');
+            if ((scanName || stockRaw !== null) && stockRaw === null) fail(400, 'invalid', 'Jumlah stok wajib diisi.');
+            db.run(`INSERT INTO scans(id, workspace_id, barcode, scanner_id, scanner_name, at, status, item_id, note,
+                                        client_id, scan_name, stock_qty, category)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
                 [id, s.user.workspace_id, barcode, s.user.id, s.user.name, t, 'new',
-                    item ? item.id : null, str(body.note, 200) || null, clientId]);
+                    item ? item.id : null, str(body.note, 200) || null, clientId,
+                    scanName || null, stockRaw, str(body.category, 40) || null]);
             const scan = publicScan(scanRow(s, id));
             broadcast(s.user.workspace_id, { t: 'scan', scan });
             return { scan, duplicate: false };
@@ -952,6 +977,7 @@
                 try {
                     const r = insertScan(s, {
                         barcode: row.barcode, note: row.note,
+                        name: row.name, stock: row.stock, category: row.category,
                         clientId: row.clientId || ('q-' + C.randomToken(6))
                     });
                     results.push({ clientId: row.clientId || null, ok: true, scan: r.scan, duplicate: r.duplicate });
@@ -986,9 +1012,93 @@
             const sc = db.get('SELECT * FROM scans WHERE id = ? AND workspace_id = ?', [id, s.user.workspace_id]);
             if (!sc) fail(404, 'not_found', 'Data scan tidak ditemukan.');
             const status = str(body.status, 20) || 'received';
-            if (['new', 'received', 'registered', 'ignored'].indexOf(status) < 0) fail(400, 'invalid', 'Status tidak dikenal.');
-            db.run('UPDATE scans SET status = ? WHERE id = ?', [status, id]);
+            if (['new', 'received', 'registered', 'ignored', 'rejected'].indexOf(status) < 0) fail(400, 'invalid', 'Status tidak dikenal.');
+            const reason = status === 'rejected' ? (str(body.reason, 200) || 'Tidak sesuai') : null;
+            db.run('UPDATE scans SET status = ?, reject_reason = ? WHERE id = ?', [status, reason, id]);
             audit(s.user.workspace_id, s.user.id, 'scan.status', id, { status, barcode: sc.barcode });
+            const scan = publicScan(scanRow(s, id));
+            broadcast(s.user.workspace_id, { t: 'scan.status', scan, by: s.user.name });
+            return { scan };
+        }
+
+        /** Operator menyetujui scan: buat barang baru ATAU sesuaikan stok barang lama. */
+        function approveScan(s, id, body) {
+            requireRole(s, ROLES.OPERATOR);
+            const sc = db.get('SELECT * FROM scans WHERE id = ? AND workspace_id = ?', [id, s.user.workspace_id]);
+            if (!sc) fail(404, 'not_found', 'Data scan tidak ditemukan.');
+            if (sc.status === 'rejected') fail(409, 'invalid', 'Scan ini sudah ditolak.');
+            const barcode = str(body.barcode, 64) || sc.barcode;
+            if (!barcode) fail(400, 'invalid', 'Barcode wajib diisi.');
+            if (body.name !== undefined && !str(body.name, 100)) fail(400, 'invalid', 'Nama barang wajib diisi.');
+            const name = str(body.name, 100) || str(sc.scan_name, 100);
+            const stock = body.stock === undefined || body.stock === null
+                ? (sc.stock_qty === null || sc.stock_qty === undefined ? 0 : sc.stock_qty)
+                : Math.max(0, int(body.stock, 0));
+            const category = body.category !== undefined ? (str(body.category, 40) || null) : (sc.category || null);
+            const buyPrice = Math.max(0, int(body.buyPrice, 0));
+            const sellPrice = Math.max(0, int(body.sellPrice, 0));
+            if (!name) fail(400, 'invalid', 'Nama barang wajib diisi.');
+            const t = now();
+            const existing = db.get('SELECT * FROM items WHERE workspace_id = ? AND barcode = ? AND deleted_at IS NULL',
+                [s.user.workspace_id, barcode]);
+            let itemId;
+            db.exec('BEGIN IMMEDIATE');
+            try {
+                if (!existing) {
+                    itemId = 'i' + C.randomToken(8);
+                    db.run(`INSERT INTO items(id, workspace_id, barcode, name, category, stock, buy_price, sell_price,
+                                                photo, created_at, updated_at, created_by)
+                            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+                        [itemId, s.user.workspace_id, barcode, name, category, stock, buyPrice, sellPrice,
+                            null, t, t, s.user.id]);
+                    if (stock !== 0) {
+                        db.run(`INSERT INTO stock_log(id, workspace_id, item_id, delta, before_qty, after_qty, reason, actor_id, at)
+                                VALUES(?,?,?,?,?,?,?,?,?)`,
+                            ['s' + C.randomToken(8), s.user.workspace_id, itemId, stock, 0, stock,
+                                'stok awal dari scan ' + (sc.scanner_name || 'Scanner'), s.user.id, t]);
+                    }
+                } else {
+                    itemId = existing.id;
+                    // Stok LAMA tidak pernah ditimpa diam-diam: operator menentukan penyesuaian (delta).
+                    const delta = Math.max(-1000000, Math.min(1000000, int(body.stockAdjust, 0)));
+                    const after = existing.stock + delta;
+                    if (after < 0) fail(400, 'invalid', 'Stok tidak boleh negatif (stok sekarang ' + existing.stock + ').');
+                    db.run(`UPDATE items SET name = ?, category = ?, buy_price = ?, sell_price = ?, stock = ?, updated_at = ?
+                             WHERE id = ?`,
+                        [name, category, buyPrice || existing.buy_price, sellPrice || existing.sell_price, after, t, itemId]);
+                    if (delta !== 0) {
+                        db.run(`INSERT INTO stock_log(id, workspace_id, item_id, delta, before_qty, after_qty, reason, actor_id, at)
+                                VALUES(?,?,?,?,?,?,?,?,?)`,
+                            ['s' + C.randomToken(8), s.user.workspace_id, itemId, delta, existing.stock, after,
+                                'penyesuaian dari scan ' + (sc.scanner_name || 'Scanner'), s.user.id, t]);
+                    }
+                }
+                db.run(`UPDATE scans SET status = 'registered', item_id = ?, scan_name = ?, stock_qty = ?, category = ?,
+                                            approved_by = ?, approved_at = ?, reject_reason = NULL WHERE id = ?`,
+                    [itemId, name, stock, category, s.user.id, t, id]);
+                db.exec('COMMIT');
+            } catch (e) {
+                db.exec('ROLLBACK');
+                throw e;
+            }
+            audit(s.user.workspace_id, s.user.id, 'scan.approve', id, { barcode, name, stock, existing: !!existing });
+            const item = publicItem(db.get('SELECT * FROM items WHERE id = ?', [itemId]));
+            const scan = publicScan(scanRow(s, id));
+            broadcast(s.user.workspace_id, { t: 'item', action: existing ? 'update' : 'create', item, by: s.user.name });
+            broadcast(s.user.workspace_id, { t: 'scan.status', scan, by: s.user.name });
+            return { scan, item };
+        }
+
+        /** Operator menolak scan disertai alasan (tampil di HP Scanner). */
+        function rejectScan(s, id, body) {
+            requireRole(s, ROLES.OPERATOR);
+            const sc = db.get('SELECT * FROM scans WHERE id = ? AND workspace_id = ?', [id, s.user.workspace_id]);
+            if (!sc) fail(404, 'not_found', 'Data scan tidak ditemukan.');
+            if (sc.status === 'registered') fail(409, 'invalid', 'Scan ini sudah tersimpan sebagai barang.');
+            const reason = str(body.reason, 200) || 'Tidak sesuai';
+            db.run(`UPDATE scans SET status = 'rejected', reject_reason = ?, approved_by = ?, approved_at = ? WHERE id = ?`,
+                [reason, s.user.id, now(), id]);
+            audit(s.user.workspace_id, s.user.id, 'scan.reject', id, { reason, barcode: sc.barcode });
             const scan = publicScan(scanRow(s, id));
             broadcast(s.user.workspace_id, { t: 'scan.status', scan, by: s.user.name });
             return { scan };
@@ -1348,6 +1458,8 @@
         route('POST', /^\/api\/scans$/, ctx => createScan(ctx.s, ctx.body));
         route('POST', /^\/api\/scans\/batch$/, ctx => createScanBatch(ctx.s, ctx.body));
         route('POST', /^\/api\/scans\/([^/]+)\/status$/, ctx => setScanStatus(ctx.s, ctx.params[0], ctx.body));
+        route('POST', /^\/api\/scans\/([^/]+)\/approve$/, ctx => approveScan(ctx.s, ctx.params[0], ctx.body));
+        route('POST', /^\/api\/scans\/([^/]+)\/reject$/, ctx => rejectScan(ctx.s, ctx.params[0], ctx.body));
 
         // chat
         route('GET', /^\/api\/chat\/rooms$/, ctx => ({ rooms: listRooms(ctx.s.user) }));

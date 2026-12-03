@@ -13,7 +13,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#FFFFFF">
+    <meta name="theme-color" id="ak-theme-color" content="#FFFFFF">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -24,6 +24,7 @@
     <!-- Pemindai barcode offline: decoder 1D sendiri (EAN/UPC/Code-128/Code-39) + jsQR -->
     <script src="barcode1d.js"></script>
     <script src="jsQR.js"></script>
+    <script src="bcrypt.js"></script>
     
     <style>
         /* Font lokal (Plus Jakarta Sans variable) supaya tampilan tetap sama tanpa internet */
@@ -185,8 +186,318 @@
             padding-bottom: max(env(safe-area-inset-bottom, 8px), 10px);
         }
     </style>
+
+    <!-- ===================== TEMA LIGHT / DARK / SYSTEM =====================
+         Markup lama memakai utilitas Tailwind terang. Supaya SELURUH halaman ikut
+         berubah tanpa menyentuh ribuan kelas, palet dipetakan ulang saat <html class="dark">. -->
+    <style id="ak-theme-style">
+        html.dark { color-scheme: dark; }
+        html.dark body { background-color: #0B110F; color: #E8F0ED; }
+        html.dark .bg-white { background-color: #131A17 !important; }
+        html.dark .bg-white\/70 { background-color: rgba(19,26,23,0.72) !important; }
+        html.dark .bg-white\/80 { background-color: rgba(19,26,23,0.82) !important; }
+        html.dark .bg-zinc-50 { background-color: #101614 !important; }
+        html.dark .bg-zinc-100 { background-color: #1A2320 !important; }
+        html.dark .bg-zinc-200 { background-color: #24312C !important; }
+        html.dark .bg-zinc-300 { background-color: #2E3D37 !important; }
+        html.dark .bg-zinc-800 { background-color: #16201C !important; }
+        html.dark .bg-zinc-900 { background-color: #0E1512 !important; }
+        html.dark .bg-zinc-950 { background-color: #060B09 !important; }
+        html.dark .hover\:bg-zinc-50:hover { background-color: #182220 !important; }
+        html.dark .hover\:bg-zinc-100:hover { background-color: #1E2A26 !important; }
+        html.dark .hover\:bg-zinc-200:hover { background-color: #26332E !important; }
+        html.dark .text-zinc-900 { color: #EAF3EF !important; }
+        html.dark .text-zinc-800 { color: #D8E4DF !important; }
+        html.dark .text-zinc-700 { color: #C2D0CA !important; }
+        html.dark .text-zinc-600 { color: #A6B7B0 !important; }
+        html.dark .text-zinc-500 { color: #8FA19A !important; }
+        html.dark .text-zinc-400 { color: #74857F !important; }
+        html.dark .border-zinc-100 { border-color: #1D2824 !important; }
+        html.dark .border-zinc-200,
+        html.dark .border-zinc-200\/80,
+        html.dark .border-zinc-200\/90,
+        html.dark .border-zinc-300 { border-color: #26332E !important; }
+        html.dark input, html.dark select, html.dark textarea {
+            background-color: #0F1613 !important; color: #EAF3EF !important;
+            border-color: #2B3A34 !important;
+        }
+        html.dark input::placeholder, html.dark textarea::placeholder { color: #6F807A !important; }
+        /* kartu berwarna lembut */
+        html.dark .bg-emerald-50 { background-color: #0E2A20 !important; }
+        html.dark .bg-amber-50 { background-color: #2A2110 !important; }
+        html.dark .bg-rose-50 { background-color: #2A1518 !important; }
+        html.dark .bg-indigo-50 { background-color: #151C31 !important; }
+        html.dark .bg-emerald-100 { background-color: #12392B !important; }
+        html.dark .text-emerald-700, html.dark .text-emerald-800, html.dark .text-emerald-900 { color: #6EE7B7 !important; }
+        html.dark .text-amber-700, html.dark .text-amber-800, html.dark .text-amber-900 { color: #FCD34D !important; }
+        html.dark .text-rose-500, html.dark .text-rose-600, html.dark .text-rose-700, html.dark .text-rose-900 { color: #FCA5A5 !important; }
+        html.dark .text-indigo-700, html.dark .text-indigo-900 { color: #A5B4FC !important; }
+        html.dark .border-emerald-200 { border-color: #1E4A38 !important; }
+        html.dark .border-amber-200 { border-color: #4A3B12 !important; }
+        html.dark .border-rose-200 { border-color: #4B2226 !important; }
+        html.dark .border-indigo-200 { border-color: #2A3358 !important; }
+        /* navigasi bawah & sheet */
+        html.dark nav, html.dark .sheet-panel { background-color: #111917 !important; border-color: #26332E !important; }
+        html.dark .shadow-2xs, html.dark .shadow-sm, html.dark .shadow-md, html.dark .shadow-lg { box-shadow: 0 1px 2px rgba(0,0,0,0.5) !important; }
+        /* tombol utama tetap kontras */
+        html.dark .bg-zinc-900.text-white, html.dark button.bg-zinc-900 { background-color: #1D2A25 !important; }
+        /* grafik & aksen */
+        html.dark .bg-emerald-600 { background-color: #0F8A5F !important; }
+        html.dark .bg-indigo-600 { background-color: #4F46E5 !important; }
+        html.dark ::-webkit-scrollbar { width: 8px; height: 8px; }
+        html.dark ::-webkit-scrollbar-thumb { background: #2A3733; border-radius: 8px; }
+
+        /* ============ TOKEN TEMA TERPUSAT (header, nav, sidebar, halaman) ============
+           Semua komponen memakai variabel ini supaya Light/Dark/System benar-benar konsisten.
+           Light: header PUTIH murni, teks/ikon gelap. Dark: header gelap, teks/ikon terang. */
+        :root {
+            --ak-page: #F6F8F7;
+            --ak-header-bg: #FFFFFF;
+            --ak-header-fg: #0B1512;
+            --ak-header-sub: #5A6B64;
+            --ak-header-border: #E3E9E6;
+            --ak-header-chip: #F3F6F5;
+            --ak-header-chip-hover: #E8EEEC;
+            --ak-sidebar-bg: #FFFFFF;
+            --ak-sidebar-fg: #4B5A54;
+            --ak-sidebar-muted: #7C8A84;
+            --ak-sidebar-border: #E9EEEC;
+            --ak-sidebar-active-bg: #E9F6F0;
+            --ak-sidebar-active-fg: #0B7A55;
+            --ak-overlay: rgba(255, 255, 255, 0.9);
+        }
+        html.dark {
+            --ak-page: #0B110F;
+            --ak-header-bg: #0F1714;
+            --ak-header-fg: #EAF3EF;
+            --ak-header-sub: #8CA099;
+            --ak-header-border: #1E2A26;
+            --ak-header-chip: #18221F;
+            --ak-header-chip-hover: #22302B;
+            --ak-sidebar-bg: #0E1512;
+            --ak-sidebar-fg: #A8BAB3;
+            --ak-sidebar-muted: #7C8F88;
+            --ak-sidebar-border: #1B2723;
+            --ak-sidebar-active-bg: #12301F;
+            --ak-sidebar-active-fg: #6EE7B7;
+            --ak-overlay: rgba(15, 23, 20, 0.9);
+        }
+
+        /* ---- Top header: satu sumber warna untuk semua mode ---- */
+        header.ak-topbar {
+            background: var(--ak-header-bg) !important;
+            color: var(--ak-header-fg) !important;
+            border-bottom-color: var(--ak-header-border) !important;
+        }
+        html.dark header.ak-topbar {
+            background: var(--ak-header-bg) !important;
+            color: var(--ak-header-fg) !important;
+        }
+        header.ak-topbar #topbar-name { color: var(--ak-header-fg) !important; }
+        header.ak-topbar #topbar-date { color: var(--ak-header-sub) !important; }
+        header.ak-topbar #topbar-avatar {
+            background: var(--ak-header-chip) !important;
+            color: var(--ak-header-sub) !important;
+        }
+        header.ak-topbar .ak-chip {
+            background: var(--ak-header-chip) !important;
+            color: var(--ak-header-fg) !important;
+            border: 1px solid transparent;
+        }
+        header.ak-topbar .ak-chip:hover { background: var(--ak-header-chip-hover) !important; }
+        header.ak-topbar .ak-chip svg { color: var(--ak-header-sub) !important; }
+        html.dark header.ak-topbar .ak-chip svg { color: var(--ak-header-sub) !important; }
+
+        /* ---- Navigasi bawah ---- */
+        nav.ak-bottomnav {
+            background: var(--ak-overlay) !important;
+            border-top-color: var(--ak-header-border) !important;
+        }
+        html.dark nav.ak-bottomnav { background: var(--ak-overlay) !important; }
+
+        /* ---- Sisa latar putih transparan saat Dark Mode (bug lama) ----
+           Hanya opasitas terang (50–95%). Chip putih/10 & putih/5 di kartu hijau
+           (header tim) sengaja dibiarkan karena memang di atas latar gelap. */
+        html.dark .bg-white\/50, html.dark .bg-white\/60, html.dark .bg-white\/70,
+        html.dark .bg-white\/80, html.dark .bg-white\/90, html.dark .bg-white\/95,
+        html.dark .bg-zinc-50\/60, html.dark .bg-zinc-50\/80,
+        html.dark .bg-zinc-100\/80 { background-color: rgba(19, 26, 23, 0.94) !important; }
+        html.dark .bg-zinc-200\/70, html.dark .bg-zinc-200\/80 { background-color: rgba(38, 51, 46, 0.8) !important; }
+        html.dark .bg-zinc-950\/40 { background-color: rgba(0, 0, 0, 0.62) !important; }
+        /* Dokumen laporan (kertas) tetap putih walau mode gelap */
+        html.dark .pkl-report, html.dark .pkl-report *,
+        html.dark #pkl-report-body { background-color: #FFFFFF !important; color: #111827 !important; }
+        html.dark .pkl-report * { border-color: #111 !important; }
+
+        /* ============================ DESKTOP / PC / LAPTOP ============================ */
+        .ak-sidebar { display: none; }
+
+        @media (min-width: 1024px) {
+            body { background: var(--ak-page); }
+            main {
+                margin-left: 264px;
+                max-width: 1240px;
+                padding: 32px 40px 56px !important;
+            }
+            header.ak-topbar { padding-left: 288px; padding-right: 40px; padding-top: 14px; padding-bottom: 14px; }
+            nav.ak-bottomnav { display: none !important; }
+            .ak-sidebar {
+                display: flex;
+                flex-direction: column;
+                position: fixed;
+                top: 0; left: 0; bottom: 0;
+                width: 248px;
+                z-index: 40;
+                background: var(--ak-sidebar-bg);
+                border-right: 1px solid var(--ak-sidebar-border);
+                padding: 20px 14px 18px;
+                gap: 4px;
+            }
+            .ak-sidebar-brand {
+                display: flex; align-items: center; gap: 10px;
+                padding: 6px 8px 18px; cursor: pointer;
+            }
+            .ak-sidebar-logo { width: 40px; height: 40px; object-fit: contain; }
+            .ak-sidebar-title { font-size: 15px; font-weight: 800; color: var(--ak-header-fg); line-height: 1.1; }
+            .ak-sidebar-sub { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ak-sidebar-muted); }
+            .ak-sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
+            .ak-side-link {
+                display: flex; align-items: center; gap: 11px;
+                padding: 10px 12px; border-radius: 12px;
+                font-size: 13px; font-weight: 600;
+                color: var(--ak-sidebar-fg);
+                background: transparent; border: 0; width: 100%; text-align: left;
+                cursor: pointer; transition: background .15s ease, color .15s ease;
+            }
+            .ak-side-link:hover { background: var(--ak-header-chip); }
+            .ak-side-link svg { width: 18px; height: 18px; flex-shrink: 0; }
+            .ak-side-link.ak-nav-on {
+                background: var(--ak-sidebar-active-bg);
+                color: var(--ak-sidebar-active-fg);
+                font-weight: 800;
+            }
+            .ak-sidebar-foot {
+                margin-top: auto; padding: 12px; border-radius: 14px;
+                background: var(--ak-header-chip);
+            }
+            .ak-sidebar-foot p:first-child { font-size: 12px; font-weight: 700; color: var(--ak-header-fg); }
+            .ak-sidebar-foot p:last-child { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ak-sidebar-muted); margin-top: 2px; }
+
+            /* Dashboard lebih luas: kartu beranda mengalir 2 kolom */
+            #view-beranda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+            #view-beranda > *:first-child { grid-column: 1 / -1; }
+            #view-keuangan .ak-grid-desktop,
+            #view-sholat .ak-grid-desktop,
+            #view-pkl .ak-grid-desktop { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+
+            /* Toko/workspace lebih lega di layar besar */
+            #view-market { max-width: 1080px; }
+            #ak-scan-panel { position: sticky; top: 96px; }
+
+            /* Chat: daftar ruang di kiri, percakapan di kanan */
+            .ak-chat-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+            .ak-chat-side { display: flex; flex-direction: column; gap: 10px; }
+            .ak-chat-side #ak-chat-rooms { display: flex; flex-direction: column; gap: 6px; overflow: visible; padding-bottom: 0; }
+            .ak-chat-side #ak-chat-rooms button { width: 100%; text-align: left; white-space: normal; }
+            .ak-chat-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+            .ak-chat-main #ak-chat-messages { height: calc(100vh - 330px); min-height: 340px; }
+
+            /* Dialog/sheet di layar besar: modal di tengah, tidak lagi menempel bawah. */
+            #ak-sheet, #sheet-settings, #sheet-finance, #sheet-activity, #sheet-note,
+            #sheet-install, #sheet-pkl-entry, #sheet-pkl-info, #sheet-pkl-jamkerja,
+            #sheet-pkl-template, #sheet-pkl-content, #sheet-savings-goal, #sheet-savings-tx {
+                align-items: center !important;
+                justify-content: center;
+            }
+            #ak-sheet > div, #sheet-settings > div, #sheet-finance > div, #sheet-activity > div,
+            #sheet-note > div, #sheet-install > div, #sheet-pkl-entry > div, #sheet-pkl-info > div,
+            #sheet-pkl-jamkerja > div, #sheet-pkl-template > div, #sheet-pkl-content > div,
+            #sheet-savings-goal > div, #sheet-savings-tx > div {
+                max-width: 620px;
+                width: 100%;
+                margin: 24px auto;
+                border-radius: 24px;
+                max-height: 86vh;
+                border: 1px solid var(--ak-header-border);
+            }
+            #ak-sheet > div > div:first-child,
+            #sheet-settings > div > div:first-child { display: none; }   /* garis tarik (khusus HP) */
+        }
+    </style>
 </head>
 <body class="selection:bg-zinc-900 selection:text-white">
+
+
+    <script>
+        /* Tema: light / dark / system — tersimpan dan diterapkan sebelum konten tampil. */
+        (function () {
+            var KEY = 'amanahku.theme.v1';
+            function baca() {
+                try { var m = localStorage.getItem(KEY); return (m === 'light' || m === 'dark' || m === 'system') ? m : 'system'; }
+                catch (e) { return 'system'; }
+            }
+            function sistemGelap() {
+                try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
+                catch (e) { return false; }
+            }
+            function terapkan() {
+                var mode = baca();
+                var gelap = mode === 'dark' || (mode === 'system' && sistemGelap());
+                document.documentElement.classList.toggle('dark', gelap);
+                document.documentElement.setAttribute('data-theme', mode);
+                // Warna bilah status Android mengikuti header (Light=putih, Dark=gelap).
+                try {
+                    var meta = document.getElementById('ak-theme-color');
+                    if (meta) meta.setAttribute('content', gelap ? '#0F1714' : '#FFFFFF');
+                    if (window.Android && typeof window.Android.setStatusBarTheme === 'function') {
+                        window.Android.setStatusBarTheme(gelap);
+                    }
+                } catch (e) {}
+            }
+            window.akGetTheme = baca;
+            window.renderThemePicker = function () {
+            var aktif = (window.akGetTheme && window.akGetTheme()) || 'system';
+            var opts = document.querySelectorAll('.ak-theme-opt');
+            for (var i = 0; i < opts.length; i++) {
+                var on = opts[i].getAttribute('data-theme-mode') === aktif;
+                opts[i].classList.toggle('bg-emerald-600', on);
+                opts[i].classList.toggle('text-white', on);
+                opts[i].classList.toggle('border-emerald-600', on);
+                opts[i].classList.toggle('bg-white', !on);
+                opts[i].classList.toggle('text-zinc-700', !on);
+                opts[i].classList.toggle('border-zinc-200', !on);
+                opts[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+            }
+        };
+        window.akAfterThemeChange = function () {
+            try { if (typeof window.renderThemePicker === 'function') window.renderThemePicker(); } catch (e) {}
+        };
+        document.addEventListener('DOMContentLoaded', function () {
+            try { if (typeof window.renderThemePicker === 'function') window.renderThemePicker(); } catch (e) {}
+        });
+        window.akSetTheme = function (mode) {
+                if (['light', 'dark', 'system'].indexOf(mode) < 0) return;
+                try { localStorage.setItem(KEY, mode); } catch (e) {}
+                terapkan();
+                if (typeof window.akAfterThemeChange === 'function') window.akAfterThemeChange(mode);
+            };
+            terapkan();
+            try {
+                var mq = window.matchMedia('(prefers-color-scheme: dark)');
+                var ubah = function () { if (baca() === 'system') { terapkan(); if (typeof window.akAfterThemeChange === 'function') window.akAfterThemeChange('system'); } };
+                if (mq.addEventListener) mq.addEventListener('change', ubah); else if (mq.addListener) mq.addListener(ubah);
+            } catch (e) {}
+        })();
+    </script>
+
+    <!-- Splash: logo AmanahKu by Riff UTUH (object-contain, rasio asli, tanpa crop) -->
+    <div id="ak-splash" class="fixed inset-0 z-[100] bg-[#04170D] flex flex-col items-center justify-center gap-6 transition-opacity duration-500 opacity-100">
+        <div class="w-64 max-w-[72vw] aspect-square flex items-center justify-center">
+            <img src="assets/logo-amanahku-512.png" alt="AmanahKu by Riff"
+                 class="w-full h-full object-contain select-none" draggable="false">
+        </div>
+        <p class="text-[11px] font-semibold tracking-[0.3em] uppercase text-emerald-300/70">AmanahKu</p>
+    </div>
 
     <!-- Style dokumen laporan yang dikirim ke pencetak / PrintManager (dokumen cetak mandiri).
          Diletakkan di body agar tidak ikut memengaruhi tampilan aplikasi. -->
@@ -246,7 +557,7 @@
     </style>
 
     <!-- ================= TOP BAR MINIMALIS (STICKY FULL WIDTH) ================= -->
-    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 px-5 py-3.5 flex items-center justify-between">
+    <header class="ak-topbar sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 px-5 py-3.5 flex items-center justify-between">
         <div class="flex items-center gap-3 cursor-pointer tap-scale" onclick="switchTab('profil')">
             <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-200 text-zinc-500 flex items-center justify-center text-xs font-bold tracking-wider shrink-0 overflow-hidden">
                 ?
@@ -258,16 +569,71 @@
         </div>
 
         <div class="flex items-center gap-2">
-            <button onclick="switchTab('sholat')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 text-xs font-semibold transition tap-scale max-w-[115px]">
+            <button onclick="switchTab('sholat')" class="ak-chip flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 text-xs font-semibold transition tap-scale max-w-[115px]">
                 <svg class="w-3.5 h-3.5 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
                 <span id="topbar-city" class="truncate">Cirebon</span>
             </button>
-            <button onclick="openSettingsSheet()" aria-label="Pengaturan" class="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 transition tap-scale relative">
+            <button onclick="openSettingsSheet()" aria-label="Pengaturan" class="ak-chip p-2 rounded-full bg-zinc-100 hover:bg-zinc-200/70 text-zinc-700 transition tap-scale relative">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 <span id="alarm-active-dot" class="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5"></span>
             </button>
         </div>
     </header>
+
+    <!-- ================= SIDEBAR DESKTOP (PC/laptop ≥1024px) =================
+         Navigasi yang sama dengan bilah bawah pada HP; hanya tampil di layar lebar.
+         Fungsi & urutan menu tidak berubah — murni tampilan desktop. -->
+    <aside id="ak-sidebar" class="ak-sidebar" aria-label="Navigasi utama desktop">
+        <div class="ak-sidebar-brand" onclick="switchTab('beranda')" role="button" tabindex="0">
+            <img src="assets/logo-amanahku-256.png" alt="AmanahKu by Riff" class="ak-sidebar-logo object-contain" draggable="false">
+            <div>
+                <p class="ak-sidebar-title">AmanahKu</p>
+                <p class="ak-sidebar-sub">by Riff</p>
+            </div>
+        </div>
+        <div class="ak-sidebar-nav">
+            <button class="ak-side-link" data-ak-nav="beranda" onclick="switchTab('beranda')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span>Beranda</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="keuangan" onclick="switchTab('keuangan')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                <span>Keuangan</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="sholat" onclick="switchTab('sholat')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Sholat</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="agenda" onclick="switchTab('agenda')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                <span>Agenda</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="pkl" onclick="switchTab('pkl')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>PKL</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="market" onclick="akOpenMarket()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+                <span>Toko</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="chat" onclick="akOpenChat()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                <span>Chat</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="catatan" onclick="switchTab('catatan')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/></svg>
+                <span>Catatan</span>
+            </button>
+            <button class="ak-side-link" data-ak-nav="profil" onclick="switchTab('profil')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>Profil</span>
+            </button>
+        </div>
+        <div class="ak-sidebar-foot">
+            <p id="ak-sidebar-user">AmanahKu</p>
+            <p id="ak-sidebar-role">mode lokal</p>
+        </div>
+    </aside>
 
     <!-- ================= BANNER ALARM / PENGINGAT AKTIF ================= -->
     <div id="alarm-banner" class="fixed top-4 left-4 right-4 z-50 bg-zinc-900 text-white p-4 rounded-2xl shadow-2xl border border-zinc-700 hidden transition-all">
@@ -771,6 +1137,15 @@
             <input type="file" id="profile-photo-input" accept="image/*" class="hidden" onchange="handleProfilePhoto(event)">
 
             <!-- Form Edit Profil -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 flex items-center gap-3">
+                <img src="assets/logo-amanahku-256.png" alt="AmanahKu by Riff"
+                     class="w-12 h-12 object-contain select-none shrink-0" draggable="false">
+                <div class="min-w-0">
+                    <p class="text-sm font-extrabold text-zinc-900">AmanahKu <span class="text-zinc-400 font-semibold">by Riff</span></p>
+                    <p class="text-[11px] text-zinc-500">Aplikasi pribadi &amp; tim · 100% offline</p>
+                </div>
+            </div>
+
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-4">
                 <h3 class="text-sm font-bold text-zinc-900">Edit Profil Pribadi</h3>
                 <form onsubmit="saveProfileForm(event)" class="space-y-4">
@@ -881,7 +1256,7 @@
         <!--__TEAM_VIEWS__-->
 
     <!-- ================= BOTTOM NAVIGATION BAR (FIXED FULL WIDTH) ================= -->
-    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-1 pt-2 nav-safe flex justify-around items-center">
+    <nav class="ak-bottomnav fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-1 pt-2 nav-safe flex justify-around items-center">
         <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-900 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="text-[9.5px] font-bold">Beranda</span>
@@ -1063,6 +1438,26 @@
             </div>
 
             <div class="space-y-4">
+                <!-- Tema: Terang / Gelap / Ikuti Sistem -->
+                <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80">
+                    <h4 class="text-xs font-bold text-zinc-900">Tema Tampilan</h4>
+                    <p class="text-[11px] text-zinc-500 mt-0.5">Pilihan tersimpan dan tetap dipakai setelah aplikasi ditutup.</p>
+                    <div class="grid grid-cols-3 gap-2 mt-3" id="ak-theme-picker">
+                        <button type="button" data-theme-mode="light" onclick="akSetTheme('light')" class="ak-theme-opt flex flex-col items-center gap-1 py-2.5 rounded-xl border text-[11px] font-bold tap-scale">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                            Terang
+                        </button>
+                        <button type="button" data-theme-mode="dark" onclick="akSetTheme('dark')" class="ak-theme-opt flex flex-col items-center gap-1 py-2.5 rounded-xl border text-[11px] font-bold tap-scale">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                            Gelap
+                        </button>
+                        <button type="button" data-theme-mode="system" onclick="akSetTheme('system')" class="ak-theme-opt flex flex-col items-center gap-1 py-2.5 rounded-xl border text-[11px] font-bold tap-scale">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                            Sistem
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Izin Notifikasi Sistem & Status APK -->
                 <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 flex items-center justify-between gap-3">
                     <div class="min-w-0">
@@ -1183,6 +1578,20 @@
                     <button onclick="requestBatteryExemption()" class="py-2.5 px-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
                         Baterai Tanpa Batas
                     </button>
+                </div>
+
+                <!-- Tentang Aplikasi: identitas resmi AmanahKu by Riff -->
+                <div id="ak-about" class="p-4 rounded-2xl bg-[#04170D] text-white">
+                    <div class="flex items-center gap-3">
+                        <img src="assets/logo-amanahku-256.png" alt="AmanahKu by Riff"
+                             class="h-16 w-16 object-contain select-none shrink-0" draggable="false">
+                        <div class="min-w-0">
+                            <p class="text-sm font-extrabold">AmanahKu</p>
+                            <p class="text-[11px] text-emerald-300">by Riff</p>
+                            <p class="text-[10px] text-emerald-100/70 mt-1">Versi 1.8 · keuangan, agenda, PKL, toko &amp; tim</p>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-emerald-100/60 mt-3 leading-relaxed">Semua data tersimpan di perangkat Anda. Server Tim berjalan di HP Operator pada Wi-Fi/hotspot yang sama — tanpa internet.</p>
                 </div>
             </div>
         </div>
@@ -1846,7 +2255,9 @@
         }
 
         function notify(msg) {
+            if (typeof document === 'undefined' || !document) return;   // halaman sudah ditutup
             const el = document.getElementById('toast');
+            if (!el) return;
             document.getElementById('toast-message').textContent = msg;
             el.classList.remove('opacity-0', 'pointer-events-none');
             setTimeout(() => {
@@ -1867,6 +2278,30 @@
         function parseAmountInput(str) {
             return Number(String(str || '').replace(/\D/g, '')) || 0;
         }
+
+        // --- NAVIGASI DESKTOP: tandai menu sidebar yang aktif ---
+        function akSidebarActive(key) {
+            document.querySelectorAll('[data-ak-nav]').forEach(btn => {
+                const on = btn.getAttribute('data-ak-nav') === key;
+                btn.classList.toggle('ak-nav-on', on);
+                btn.setAttribute('aria-current', on ? 'page' : 'false');
+            });
+        }
+        window.akSidebarActive = akSidebarActive;
+
+        document.addEventListener('DOMContentLoaded', function () {
+            // Sidebar mengikuti profil tanpa mengubah data apa pun.
+            const nameEl = document.getElementById('topbar-name');
+            const userEl = document.getElementById('ak-sidebar-user');
+            const roleEl = document.getElementById('ak-sidebar-role');
+            const salin = () => { if (nameEl && userEl) userEl.textContent = nameEl.textContent || 'AmanahKu'; };
+            if (nameEl && window.MutationObserver) {
+                new MutationObserver(salin).observe(nameEl, { childList: true, characterData: true, subtree: true });
+            }
+            salin();
+            if (typeof roleEl !== 'undefined' && roleEl && window.AK && AK.user) roleEl.textContent = AK.user.role || 'mode lokal';
+            akSidebarActive('beranda');
+        });
 
         // --- 5. NAVIGASI TAB ---
         function switchTab(tabId) {
@@ -1899,6 +2334,7 @@
             }
             if (tabId === 'chat') akMarkRead();
             if (tabId === 'market') akRenderAll();
+            if (typeof akSidebarActive === 'function') akSidebarActive(tabId);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
@@ -3050,6 +3486,16 @@
             } catch (e) {}
         }
 
+        // Splash logo: hilang setelah halaman siap (tidak menahan interaksi bila lambat).
+        function akSplashHide() {
+            const el = document.getElementById('ak-splash');
+            if (!el) return;
+            el.style.opacity = '0';
+            setTimeout(() => { el.style.display = 'none'; }, 600);
+        }
+        window.addEventListener('load', () => setTimeout(akSplashHide, 250));
+        setTimeout(akSplashHide, 2500);
+
         document.addEventListener('pointerdown', unlockAudioEngine, { passive: true });
         document.addEventListener('keydown', unlockAudioEngine, { passive: true });
 
@@ -3071,6 +3517,7 @@
 
             updateNotifStatusLabel();
             refreshNativePermissionStatus();
+            if (typeof renderThemePicker === 'function') renderThemePicker();
             document.getElementById('sheet-settings').classList.remove('hidden');
             if (window.__alarmHealthTimer) clearInterval(window.__alarmHealthTimer);
             window.__alarmHealthTimer = setInterval(() => {
