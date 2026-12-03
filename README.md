@@ -13,6 +13,18 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.11.2 — scan benar-benar sampai & pesan galat jujur
+
+| Masalah | Penyebab (ditemukan di kode) | Perbaikan |
+|---|---|---|
+| Scanner kirim, **admin tidak menerima apa pun** | `akScanSend()` langsung memasukkan scan ke **antrean offline** bila status realtime “offline”, walau HTTP masih hidup. Scan tidak pernah dicoba dikirim | Scan **selalu dicoba lewat HTTP**; antrean hanya bila server benar-benar tidak menjawab (status 0) |
+| **“Gagal membuat workspace.”** tanpa penjelasan | Pesan generik saat jawaban server tidak terbaca | Pesan kini menyebut **kode HTTP / penyebab** (`server tidak menjawab (jaringan/timeout)`), plus tombol **Cek Ulang Status Server** |
+| Server ternyata sudah punya akun | Form setup tetap ditampilkan | Jawaban **409 `already_setup`** otomatis memindahkan ke form **Masuk** |
+| Server di HP yang sama | Permintaan lewat IP Wi-Fi bisa gagal | Jika server berjalan di HP ini, permintaan penting diulang lewat **127.0.0.1** |
+| Kirim data (POST) gagal di sebagian HP | Klien native memakai keep-alive + timeout 15 dtk | `Connection: close`, timeout **30 dtk**, dan **satu kali coba ulang** otomatis |
+
+Uji: `test-web.js` → **65 lulus**, `test-server.js` → **56 lulus**.
+
 ## Versi 1.11.1 — data tidak lagi “menunggu dibuka ulang”
 
 Keluhan nyata di lapangan (Scan Inbox kosong, chat harus refresh, sheet tidak bisa ditutup,

@@ -265,6 +265,25 @@ Build v1.11.1: workflow `47217389275` **success**, APK **7.818.220 byte**,
 SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`
 (`sha256sum -c` OK di branch `ci-artifact`).
 
+### v1.11.2 (versionCode 20) — “Gagal membuat workspace” & scan tak sampai
+
+* **Bug nyata ditemukan:** `akScanSend()` mengantrekan scan begitu status realtime
+  `offline`, tanpa mencoba HTTP. Di HP yang WebSocket-nya mati (kasus yang sama dengan
+  keluhan chat), scan **tidak pernah** sampai ke Scan Inbox admin. Sekarang scan selalu
+  dicoba lewat HTTP dan hanya diantrekan bila server benar-benar tidak menjawab.
+* **Pesan galat jujur:** setup/login menampilkan kode HTTP + pesan server
+  (`akPesanGalat`), bukan lagi “Gagal membuat workspace.”; ada tombol
+  **Cek Ulang Status Server**; jawaban `409 already_setup` langsung memindahkan ke
+  form Masuk.
+* **Jalur 127.0.0.1:** bila server berjalan di HP itu sendiri, permintaan penting
+  (`/api/setup`, `/api/auth/login`) diulang lewat loopback sehingga bebas masalah
+  hotspot/router (`akKirimPenting`, `akAlamatLocalhost`).
+* **Klien native (POST):** `Connection: close`, batas baca 30 dtk, dan satu kali coba
+  ulang (`AkNet`, `AkLocalServerPlugin`).
+* **Anti data basi:** polling tidak lagi menimpa daftar scan dengan jawaban yang diminta
+  sebelum scan terakhir dikirim (`AK.lastScanWriteAt`), dan scan baru tidak terduplikasi.
+* Uji: web **65**, server **56**. Versi **1.11.2 / versionCode 20**.
+
 ### C. Build APK
 
 ```bash
