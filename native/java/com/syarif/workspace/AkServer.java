@@ -96,6 +96,9 @@ public final class AkServer {
             acceptThread.start();
             acquireWakeLock();
             AkLog.i("server lokal aktif di 0.0.0.0:" + port);
+            // HP Scanner menemukan alamat ini otomatis lewat siaran UDP.
+            AkDiscovery.setPort(port);
+            AkDiscovery.startResponder();
             notifyState();
             return "";
         } catch (Exception e) {
@@ -130,6 +133,7 @@ public final class AkServer {
             }
         }
         wakeLock = null;
+        AkDiscovery.stopResponder();
         AkLog.i("server lokal dihentikan");
         notifyState();
     }

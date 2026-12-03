@@ -77,6 +77,8 @@ jobs:
           grep -q 'id="view-inbox"' android/app/src/main/assets/public/index.html
           grep -q "usesCleartextTraffic" android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/java/com/syarif/workspace/AkServer.java
+          test -f android/app/src/main/java/com/syarif/workspace/AkDiscovery.java
+          grep -q "Cari Server Otomatis" android/app/src/main/assets/public/index.html
           test -f android/app/src/main/java/com/syarif/workspace/AkLocalServerPlugin.java
           grep -q "AkLocalServerPlugin" android/app/src/main/java/com/syarif/workspace/MainActivity.java
 

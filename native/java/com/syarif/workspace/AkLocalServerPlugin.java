@@ -113,6 +113,36 @@ public class AkLocalServerPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** Umumkan Room ID + nama workspace agar HP Scanner bisa menemukan server ini. */
+    @PluginMethod
+    public void announce(PluginCall call) {
+        String room = call.getString("room", "");
+        String name = call.getString("name", "");
+        int port = server == null ? DEFAULT_PORT : server.getPort();
+        AkDiscovery.setInfo(room, name, port);
+        if (server != null && server.isRunning()) AkDiscovery.startResponder();
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("room", room == null ? "" : room);
+        ret.put("port", port);
+        ret.put("portUdp", AkDiscovery.PORT);
+        call.resolve(ret);
+    }
+
+    /** Cari server di LAN (dipakai HP Scanner agar tidak perlu mengetik IP). */
+    @PluginMethod
+    public void discover(PluginCall call) {
+        Integer asked = call.getInt("timeout", 2000);
+        final int timeout = asked == null ? 2000 : asked;
+        new Thread(() -> {
+            JSObject ret = new JSObject();
+            String json = AkDiscovery.find(timeout);
+            ret.put("servers", json == null ? "[]" : json);
+            ret.put("count", 0);
+            call.resolve(ret);
+        }, "ak-discovery-find").start();
+    }
+
     /** HTTP ke server (HP Operator sendiri atau HP Operator lain di LAN). */
     @PluginMethod
     public void request(final PluginCall call) {

@@ -107,16 +107,19 @@ node server/ak-server.js --status              # ringkasan server
 
 ## 4. Menghubungkan 3 HP
 
-### A. Lewat router Wi-Fi (MikroTik, TP-Link, IndiHome, dsb.)
+### A. Lewat router Wi-Fi (MikroTik, TP-Link, IndiHome, dsb.) — otomatis
 
 1. Sambungkan **ketiga HP** ke SSID yang sama (band 2,4 GHz biasanya paling stabil).
-2. Di HP Operator: **Toko → nama Anda → Server Lokal → Nyalakan**, lihat alamat LAN,
-   mis. `http://192.168.1.5:8787`.
+2. Di HP Operator: **Toko → nama Anda → Server Lokal → Nyalakan** (HP Owner juga
+   menyalakannya sendiri setelah login; port kosong dicari otomatis 8787 → 8790 → 8791 → 8792).
 3. **Matikan "AP isolation" / "Client isolation"** di router bila ada — fitur itu
    memblokir HP saling terhubung (penyebab paling sering "server tidak ditemukan").
-4. Di HP Scanner: pasang APK → **Toko → Masuk / Gabung Tim**:
-   * **Ubah** alamat server → isi `http://192.168.1.5:8787` (alamat HP Operator), atau
-   * pindai **QR pairing** (lihat bagian 5) yang sudah memuat alamat + Room ID + PIN.
+4. Di HP Scanner: pasang APK → buka aplikasi. **Tidak perlu mengetik alamat IP**:
+   aplikasi menyiarkan pencarian (UDP 8788) setiap 7 detik, menemukan HP Operator,
+   mengisi alamat server **dan Room ID** sendiri, lalu menampilkan
+   *"Tersambung otomatis: http://192.168.1.5:8787 · Toko Berkah · AK-7XQ2P9"*.
+   Bila ingin memilih server lain (ada 2 toko di jaringan yang sama), ketuk
+   **Cari Server Otomatis** atau **Ubah** dan isi alamat manual / pindai **QR pairing**.
 
 ### B. Lewat hotspot HP Operator (tanpa router)
 
@@ -160,6 +163,19 @@ tersambung ke situ. Alamat server tetap `http://<ip-operator>:8787`.
    Owner/Operator. Undangan kedaluwarsa dalam 48 jam atau setelah dipakai (sekali pakai).
 
 ---
+
+## 5b. Apa saja yang otomatis (tanpa disetel)
+
+| Hal | Otomatis? | Cara kerjanya |
+|---|---|---|
+| Server menyala di HP Owner | ✅ | dinyalakan setelah login Owner; port kosong dicari sendiri (8787→8792) |
+| HP Scanner menemukan server | ✅ | siaran UDP 8788 + balasan berisi port, Room ID, nama toko; diulang tiap 7 detik saat terputus |
+| Alamat server terisi | ✅ | hasil penemuan langsung dipakai (tidak ada IP diketik) |
+| Room ID terisi | ✅ | diambil dari balasan penemuan; PIN & kode undangan tetap manual (keamanan) |
+| Sambung ulang setelah Wi-Fi putus/hp tidur | ✅ | WebSocket menyambung ulang 1→30 detik; data tertunda dikirim ulang tanpa duplikat |
+| Data scan & chat saat offline | ✅ | masuk antrean di HP lalu dikirim otomatis begitu tersambung |
+| Server menyala saat aplikasi dibuka lagi | ✅ | sesi tersimpan → login ulang otomatis → server ikut menyala |
+| Menemukan server bila router memblokir broadcast | ❌ | ketuk **Cari Server Otomatis** sekali lagi, pindai QR, atau isi alamat manual (**Ubah**) |
 
 ## 6. Peran & izin (divalidasi di server, bukan hanya tampilan)
 

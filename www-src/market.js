@@ -16,6 +16,12 @@ var AK_ROLE_LABEL = { OWNER: 'Owner', OPERATOR: 'Operator', SCANNER: 'Scanner' }
 var AK = {
     started: false,
     ready: false,
+    booting: false,
+    discovering: false,
+    discoverTimer: null,
+    discoverTriedAt: 0,
+    discovered: [],
+    localPort: 0,
     client: null,
     server: null,
     user: null,
@@ -191,6 +197,16 @@ function akBindClient() {
 }
 
 async function akBoot() {
+    if (AK.booting) return;
+    AK.booting = true;
+    try {
+        await akBootInti();
+    } finally {
+        AK.booting = false;
+    }
+}
+
+async function akBootInti() {
     akRenderAll();
     const st = await AK.client.health();
     AK.server = st;
@@ -198,8 +214,18 @@ async function akBoot() {
         AK.client._setState('offline', 'Server tidak ditemukan');
         akShowLoginMode('offline');
         akRenderAll();
+        // OTOMATIS: cari server di Wi-Fi/hotspot ini, lalu sambung sendiri.
+        // Dibatasi sekali per 5 detik agar tidak berputar saat server memang mati.
+        if (akServerPlugin()) {
+            if (Date.now() - (AK.discoverTriedAt || 0) > 5000) {
+                AK.discoverTriedAt = Date.now();
+                akCariServerOtomatis({ silent: true, timeout: 1500 });
+            }
+            akJadwalkanCariServer();
+        }
         return;
     }
+    akStopCariServer();
     if (!st.setup) {
         akShowLoginMode('setup');
         akRenderLoginInfo();
@@ -225,9 +251,10 @@ async function akBoot() {
 function akAfterLogin() {
     if (!AK.user) return;
     AK.ready = true;
-    // HP Owner menjadi server utama: nyalakan port LAN otomatis di APK.
+    // HP Owner menjadi server utama: nyalakan port LAN otomatis di APK (cari port kosong sendiri).
     if (AK.user.role === 'OWNER' && akServerPlugin()) {
         akStartLocalServer(true).then(status => { if (status) AK.serverStatus = status; });
+        akAnnounceServer();
     }
     AK.client.connect();
     akGo('market');
@@ -253,6 +280,7 @@ function akShowLoginMode(mode) {
 }
 
 function akRenderLoginInfo() {
+    akShow('ak-discover-row', !!akServerPlugin());
     const url = akEl('ak-login-server-url');
     const state = akEl('ak-login-server-state');
     if (url) url.textContent = AK.client.baseUrl || 'belum diatur';
@@ -291,6 +319,7 @@ async function akLogin(event) {
     }
     akLoading(true);
     try {
+        if (akServerPlugin() && !AK.server) await akCariServerOtomatis({ silent: true, timeout: 2000 });
         const r = await AK.client.request('POST', '/api/auth/login', {
             username, password, deviceName: AK.client.deviceLabel(), platform: AK.client.isNative() ? 'android' : 'web'
         });
@@ -379,6 +408,8 @@ async function akJoinWorkspace(event) {
     }
     akLoading(true);
     try {
+        // Bila belum tersambung dan HP ini APK, cari server dulu (tanpa mengetik IP).
+        if (akServerPlugin() && !AK.server) await akCariServerOtomatis({ silent: true, timeout: 2000 });
         const r = await AK.client.request('POST', '/api/pair/join', payload);
         if (r.status !== 200) {
             err.textContent = (r.json && r.json.message) || 'Tidak bisa bergabung.';
@@ -1188,18 +1219,118 @@ async function akRefreshServerStatus() {
     }
 }
 
+const AK_SERVER_PORTS = [8787, 8790, 8791, 8792];
+
+function akAnnounceServer() {
+    const plugin = akServerPlugin();
+    if (!plugin || !plugin.announce) return;
+    const ws = AK.workspace || {};
+    try {
+        plugin.announce({ room: ws.room || '', name: ws.name || '' }).catch(() => {});
+    } catch (e) { /* diabaikan: penemuan otomatis hanya pelengkap */ }
+}
+
 async function akStartLocalServer(silent) {
     const plugin = akServerPlugin();
     if (!plugin) { if (!silent) akNotify('Hanya di APK Android'); return null; }
-    try {
-        const status = await plugin.start({ port: 8787 });
-        akRenderServerCard(status);
-        if (!silent) akNotify(status.running ? 'Server aktif di port ' + status.port : ('Gagal: ' + (status.error || 'port dipakai')));
-        return status;
-    } catch (e) {
-        if (!silent) akNotify('Gagal menyalakan server: ' + (e.message || e));
-        return null;
+    let last = null;
+    for (const port of AK_SERVER_PORTS) {
+        try {
+            const status = await plugin.start({ port });
+            last = status;
+            if (status && status.running) {
+                AK.serverStatus = status;
+                AK.localPort = status.port || port;
+                // HP ini servernya sendiri → arahkan klien ke localhost port yang berhasil.
+                AK.client.setBaseUrl('http://127.0.0.1:' + AK.localPort);
+                akRenderServerCard(status);
+                akAnnounceServer();
+                if (!silent) akNotify('Server aktif di port ' + AK.localPort);
+                return status;
+            }
+        } catch (e) { last = null; }
     }
+    akRenderServerCard(last);
+    if (!silent) akNotify('Server gagal dinyalakan: ' + ((last && last.error) || 'semua port terpakai'));
+    return last;
+}
+
+/* ------------------------------------------- penemuan server otomatis */
+function akDiscoverRow() { return akEl('ak-discover-info'); }
+
+async function akDiscoverServers(timeoutMs) {
+    const plugin = akServerPlugin();
+    if (!plugin || !plugin.discover) return [];
+    try {
+        const res = await plugin.discover({ timeout: timeoutMs || 2000 });
+        const list = JSON.parse((res && res.servers) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+}
+
+function akStopCariServer() {
+    if (AK.discoverTimer) {
+        clearInterval(AK.discoverTimer);
+        AK.discoverTimer = null;
+    }
+}
+
+function akJadwalkanCariServer() {
+    if (!akServerPlugin() || AK.discoverTimer) return;
+    AK.discoverTimer = setInterval(async () => {
+        if (AK.server) { akStopCariServer(); return; }
+        if (AK.discovering) return;
+        AK.discovering = true;
+        try {
+            await akCariServerOtomatis({ silent: true, timeout: 1500, fromLoop: true });
+        } finally {
+            AK.discovering = false;
+        }
+    }, 7000);
+}
+
+/**
+ * Cari server di LAN dan sambungkan otomatis — pengguna tidak perlu mengetik IP.
+ * Bila lebih dari satu server, yang Room ID-nya cocok dengan isian dipilih.
+ */
+async function akCariServerOtomatis(opts) {
+    opts = opts || {};
+    const plugin = akServerPlugin();
+    const info = akDiscoverRow();
+    if (!plugin || !plugin.discover) {
+        if (info && !opts.silent) {
+            info.classList.remove('hidden');
+            info.textContent = 'Pencarian otomatis hanya tersedia di APK Android.';
+        }
+        return [];
+    }
+    if (info) {
+        info.classList.remove('hidden');
+        info.className = 'text-[11px] font-semibold text-zinc-500 mt-2';
+        info.textContent = 'Mencari server di jaringan…';
+    }
+    AK.discoverTriedAt = Date.now();
+    const list = await akDiscoverServers(opts.timeout || 2000);
+    AK.discovered = list;
+    if (!list.length) {
+        if (info) info.textContent = 'Belum ada server. Pastikan HP Operator menyalakan server dan Wi-Fi/hotspot-nya sama.';
+        return [];
+    }
+    const roomField = akEl('ak-join-room');
+    const typedRoom = ((roomField && roomField.value) || '').trim().toUpperCase();
+    const pick = list.find(s => typedRoom && String(s.room || '').toUpperCase() === typedRoom) || list[0];
+    if (roomField && !roomField.value && pick.room) roomField.value = pick.room;
+    const changed = AK.client.baseUrl !== pick.http;
+    AK.client.setBaseUrl(pick.http);
+    if (info) {
+        info.className = 'text-[11px] font-semibold text-emerald-700 mt-2';
+        info.textContent = 'Tersambung otomatis: ' + pick.http +
+            (pick.name ? ' · ' + pick.name : '') + (pick.room ? ' · ' + pick.room : '');
+    }
+    akRenderLoginInfo();
+    if (changed || !opts.fromLoop) akBoot();
+    if (!opts.silent) akNotify('Server ditemukan: ' + pick.http);
+    return list;
 }
 
 async function akStopLocalServer() {

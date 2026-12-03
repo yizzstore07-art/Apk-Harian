@@ -1209,6 +1209,80 @@ async function main() {
     return 'tidak ada aset CDN; kegagalan jaringan ditangani halaman';
   });
 
+  // ------------------------------------ MODE APK: penemuan server otomatis
+  await check('APK: HP Scanner menemukan server sendiri (tanpa mengetik IP) & Room ID terisi', async () => {
+    const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
+    const realPort = srv.server.address().port;
+    const discovers = [];
+    // Stub plugin native: discover() meniru jawaban UDP dari HP Operator.
+    const plugin = {
+      async discover(opts) {
+        discovers.push(opts);
+        return {
+          servers: JSON.stringify([{
+            app: 'amanahku', host: '127.0.0.1', port: realPort,
+            http: netState.base, room: pair.room, name: 'Toko Berkah',
+          }]),
+        };
+      },
+      async request(o) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (o.token) headers.Authorization = 'Bearer ' + o.token;
+        const res = await fetch(o.baseUrl + o.path, {
+          method: o.method, headers, body: o.bodyJson || undefined,
+        });
+        return { status: res.status, body: await res.text(), error: '' };
+      },
+      async wsOpen() { return { ok: true, error: '' }; },
+      async wsSend() { return { ok: true }; },
+      async wsClose() { return { ok: true }; },
+      addListener() { return { remove() {} }; },
+      async start() { return { running: false, error: 'uji tanpa port' }; },
+      async status() { return { running: false, port: 8787, ips: '', clients: 0 }; },
+      async announce() { return { ok: true }; },
+    };
+    const apk = new JSDOM(html, {
+      runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://localhost/',
+      virtualConsole: vc,
+      beforeParse(w) {
+        w.localStorage.clear();
+        w.Capacitor = { Plugins: { AkLocalServer: plugin } };
+        w.AKBarcode = require(path.join(wwwDir, 'barcode1d.js'));
+        w.Android = { isNativeAlarmEngine: () => true, syncAlarms: () => 1, showNotification: () => {},
+          requestNotificationPermission: () => {}, getStatus: () => '{}' };
+        w.AudioContext = undefined; w.webkitAudioContext = undefined;
+        w.navigator.vibrate = () => true; w.scrollTo = () => {};
+        w.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
+        w.HTMLMediaElement.prototype.pause = function () {};
+      },
+    });
+    await new Promise(r => setTimeout(r, 900));
+    const aw = apk.window;
+    const ad = aw.document;
+    // Tanpa diisi siapa pun: aplikasi mencari server lalu menyambung sendiri.
+    await waitFor(() => disc(ad).includes(netState.base), 9000, 'alamat server terisi otomatis');
+    assert(discovers.length >= 1, 'discover() tidak pernah dipanggil');
+    assert(aw.AKClient.isNative(), 'jalur native tidak aktif');
+    assert(aw.AKClient.baseUrl === netState.base, 'alamat server tidak memakai hasil penemuan');
+    await waitFor(() => !ad.getElementById('ak-form-login').classList.contains('hidden'), 8000, 'form login tampil');
+    assert((ad.getElementById('ak-join-room').value || '').toUpperCase() === pair.room, 'Room ID tidak terisi otomatis');
+    const info = ad.getElementById('ak-discover-info');
+    assert(!info.classList.contains('hidden') && /Tersambung otomatis/.test(info.textContent), 'status penemuan tidak tampil: ' + info.textContent);
+    assert(!ad.getElementById('ak-discover-row').classList.contains('hidden'), 'tombol cari server tidak tampil di APK');
+    // Login lewat plugin native (bukan fetch browser) harus berhasil.
+    ad.getElementById('ak-login-username').value = 'syarif';
+    ad.getElementById('ak-login-password').value = 'Rahasia123';
+    await aw.akLogin();
+    await waitFor(() => aw.AK.user && aw.AK.user.role === 'OWNER', 8000, 'login lewat plugin native');
+    assert(aw.AKClient.baseUrl === netState.base, 'alamat berubah setelah login');
+    apk.window.close();
+    return 'discover() → ' + netState.base + ' → Room ' + pair.room + ' → login OWNER lewat plugin';
+  });
+
+  function disc(doc) {
+    return doc.getElementById('ak-login-server-url').textContent || '';
+  }
+
   win.close();
 
   // --- laporkan ---
