@@ -217,6 +217,23 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * **Belum diuji di 3 HP fisik** — perilaku audio (kebijakan autoplay WebView) diverifikasi
   lewat uji jsdom + pemeriksaan isi APK, bukan telinga di perangkat nyata.
 
+### v1.10.4 (versionCode 17) — diagnosa “PC tidak bisa masuk”
+
+* Pengguna melaporkan PC tetap tidak bisa membuka `http://IP-HP:8787` (hotspot/LAN sama).
+  Tunnel (ngrok/Cloudflare) **ditolak** sebagai solusi: butuh internet di HP + relay di luar,
+  bertentangan dengan syarat tanpa internet/VPS, dan APK tidak memuat klien tunnel.
+* Fitur baru:
+  * Server mencatat IP perangkat yang menghubungi (maks 8 IP, 10 menit, tanpa data pribadi):
+    Node → `devices` di `/api/status`; APK → `devices` di `AkLocalServer.status()` (native
+    `AkServer.recentPeers()`).
+  * Panel server menampilkan **“Perangkat yang sampai ke server (10 menit)”** + waktu
+    terakhir. Kosong = PC belum menjangkau server (jaringan), bukan masalah login.
+  * Tombol **“PC Tidak Bisa Masuk?”** → panduan 5 langkah: Tethering USB, hotspot dari PC,
+    hotspot HP 2,4 GHz/WPA2, `ipconfig`/`ping` di Windows, dan cara membaca daftar perangkat.
+* Uji: `test-web.js` **63** (termasuk daftar perangkat & isi panduan), `test-server.js` **56**
+  (termasuk `X-Forwarded-For` 192.168.1.77 tercatat, loopback ditandai `self`).
+* Versi **1.10.4 / versionCode 17**.
+
 ### C. Build APK
 
 ```bash

@@ -401,6 +401,22 @@ yang diketik — server tetap hidup.
 3. Jangan pakai Wi-Fi tamu yang mengaktifkan *AP isolation* (perangkat tidak bisa saling lihat).
 4. Uji dari HP Operator: `http://127.0.0.1:8787` — kalau terbuka, server sehat.
 5. Cara cepat: **Panel Server → QR Alamat Web**, pindai dari HP lain (langsung membuka browser).
+6. **PC tetap tidak bisa?** Tombol **PC Tidak Bisa Masuk?** di panel server membuka panduan
+   5 langkah. Urutan yang paling sering berhasil:
+   * **Kabel USB + Tethering USB** (paling ampuh, tanpa internet): colok kabel data →
+     HP → *Hotspot & Tethering* → **Tethering USB** → buka alamat berlabel **USB / Tethering**.
+   * **Hotspot dari PC**: Windows → *Pengaturan → Jaringan → Hotspot seluler* → nyalakan,
+     lalu HP disambungkan ke Wi-Fi PC itu dan PC memakai alamat **Wi-Fi**.
+   * **Hotspot HP**: set band **2,4 GHz**, keamanan **WPA2**, matikan *AP isolation*.
+     PC yang hanya mendukung 2,4 GHz atau menolak WPA3 akan gagal mendapat IP.
+   * Di Windows: `ipconfig` harus memberi **192.168.x.x** (bukan 169.254.x.x), lalu
+     `ping <IP-HP>`; matikan VPN dan firewall profil publik.
+7. **Cek apakah PC benar-benar sampai ke server:** buka alamatnya di PC, lalu lihat daftar
+   **Perangkat yang sampai ke server (10 menit)** di panel. IP PC muncul → jaringan benar,
+   sisanya soal login. Tetap kosong → PC belum menjangkau server (masalah jaringan).
+8. **Tunnel (ngrok/Cloudflare) tidak dipakai.** Layanan itu butuh internet di HP **dan**
+   relay di luar, jadi melanggar syarat “tanpa internet/VPS”; APK ini juga tidak memuat
+   klien tunnel. Gunakan salah satu jalur lokal di atas.
 
 ## 10. Pemecahan masalah
 
@@ -435,5 +451,5 @@ yang diketik — server tetap hidup.
 | `native/java/.../AkServer.java` | socket HTTP + WebSocket native Android |
 | `native/java/.../AkLocalServerPlugin.java` | plugin Capacitor: start/stop/status + klien HTTP/WS |
 | `native/java/.../AkDb.java` + `AkStoreBridge.java` | SQLite Android untuk inti server |
-| `scripts/test-server.js` | 47 uji server nyata (HTTP, WebSocket, isolasi, antrean, cadangan) |
-| `scripts/test-web.js` | 51 uji UI nyata di jsdom + server lokal sungguhan |
+| `scripts/test-server.js` | 56 uji server nyata (HTTP, WebSocket, isolasi, antrean, cadangan) |
+| `scripts/test-web.js` | 63 uji UI nyata di jsdom + server lokal sungguhan |

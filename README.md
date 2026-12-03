@@ -13,6 +13,21 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.10.4 — diagnosa “PC tidak bisa masuk”
+
+Kalau PC/laptop tidak bisa membuka `http://IP-HP:8787`, sekarang ada alat bantu di
+**Pengaturan → Server Lokal** (dan di menu Team):
+
+| Alat | Fungsi |
+|---|---|
+| **Perangkat yang sampai ke server (10 menit)** | Daftar IP yang benar-benar menghubungi server + waktu terakhir. IP PC muncul? Berarti jaringan sudah benar dan sisanya soal login. Tetap kosong? PC belum menjangkau server — masalah jaringan, bukan akun. |
+| **Tombol “PC Tidak Bisa Masuk?”** | Panduan 5 langkah: kabel USB/tethering, hotspot dari PC, hotspot HP 2,4 GHz + WPA2, cek `ipconfig`/`ping` di Windows, dan cara memastikan lewat daftar perangkat. |
+| **Catatan tunnel** | ngrok/Cloudflare **tidak dipakai** karena butuh internet di HP + layanan relay di luar — melanggar syarat tanpa internet/VPS. |
+
+Teknis: server Node (`server/ak-server.js`) dan server APK (`AkServer.java`) mencatat IP
+pengunjung (maksimal 8, 10 menit terakhir, tanpa data pribadi) dan melaporkannya di
+`/api/status` (`devices`) / `status()` plugin. Uji: `test-web.js` **63**, `test-server.js` **56**.
+
 ## Versi 1.10.3 — bunyi scanner: cukup satu “bip”
 
 * Bunyi hanya keluar **saat barcode terbaca**: satu **bip pendek 2,7 kHz** (khas mesin kasir),
