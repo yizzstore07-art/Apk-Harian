@@ -537,6 +537,73 @@ public class AlarmFlowTest {
     }
 
     @Test
+    public void adzanSelesai_notifikasiMatikanTetapAdaAgarBisaDihentikan() {
+        // Keluhan asli: "adzan berbunyi tetapi notifikasinya tidak ada, jadi tidak bisa
+        // dimatikan, harus menunggu habis". Setelah audio selesai, service tidak boleh
+        // langsung mati — notifikasi + tombol Matikan harus tetap ada.
+        prepareMediaPlayer();
+        long at = System.currentTimeMillis() + 60_000L;
+        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{9101, at})));
+
+        Intent fired = new Intent(context, AlarmReceiver.class)
+                .putExtra(AlarmScheduler.EXTRA_ID, 9101)
+                .putExtra(AlarmScheduler.EXTRA_TITLE, "Adzan Subuh")
+                .putExtra(AlarmScheduler.EXTRA_BODY, "Cirebon · Pukul 04:12")
+                .putExtra(AlarmScheduler.EXTRA_SOUND, "adzan");
+        new AlarmReceiver().onReceive(context, fired);
+        Intent svc = shadowApp().getNextStartedService();
+        AlarmService service = Robolectric.buildService(AlarmService.class, svc).create().startCommand(0, 0).get();
+
+        // tiru audio adzan selesai (memanggil callback internal service)
+        invokeAudioFinished(service);
+
+        // tidak lagi berbunyi ...
+        assertFalse("setelah audio selesai isRinging() harus false", AlarmService.isRinging());
+        // ... tetapi notifikasi dengan tombol Matikan tetap ada
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        Notification n = null;
+        for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+            if (sbn.getId() == 9101) n = sbn.getNotification();
+        }
+        assertNotNull("notifikasi kontrol harus tetap tampil setelah audio selesai", n);
+        boolean adaMatikan = false;
+        for (Notification.Action a : n.actions) {
+            if ("Matikan".equals(a.title.toString())) adaMatikan = true;
+        }
+        assertTrue("tombol Matikan harus tetap ada setelah adzan selesai", adaMatikan);
+        assertTrue("notifikasi kontrol tetap tidak bisa digeser hilang",
+                (n.flags & Notification.FLAG_ONGOING_EVENT) != 0);
+
+        Robolectric.buildService(AlarmService.class).destroy();
+    }
+
+    @Test
+    public void klikNotifikasiMembawaIdAlarm_agarPanelMatikanMuncul() {
+        // Bug: intent klik notifikasi tidak membawa EXTRA_ID sehingga MainActivity tidak
+        // tahu ada alarm berbunyi -> panel Matikan tidak pernah tampil.
+        PendingIntent pi = Notifications.openTabIntent(context, 9501, "adzan", "Adzan Isya", "Cirebon");
+        Intent saved = Shadows.shadowOf(pi).getSavedIntent();
+        assertEquals(9501, saved.getIntExtra(AlarmScheduler.EXTRA_ID, 0));
+        assertEquals("adzan", saved.getStringExtra(AlarmScheduler.EXTRA_SOUND));
+        assertEquals("Adzan Isya", saved.getStringExtra(AlarmScheduler.EXTRA_TITLE));
+
+        // Panel mode "suara sudah selesai" hanya punya tombol Matikan (besar, mudah ditekan).
+        android.widget.LinearLayout panel = AlarmOverlay.build(context, "Adzan Isya", "", "adzan",
+                () -> { }, () -> { }, false);
+        assertNotNull("tombol Matikan wajib ada di panel", AlarmOverlay.findStopButton(panel));
+        // baris tombol adalah anak terakhir panel; pada mode kontrol hanya Matikan di dalamnya
+        android.widget.LinearLayout row = (android.widget.LinearLayout) panel.getChildAt(panel.getChildCount() - 1);
+        assertEquals("panel mode kontrol hanya menyisakan tombol Matikan", 1, row.getChildCount());
+    }
+
+    @Test
+    public void statusMelaporkanIzinLayarPenuh() {
+        String status = new AndroidBridge(Robolectric.buildActivity(MainActivity.class).get()).getStatus();
+        assertTrue("status harus memuat fullScreen", status.contains("\"fullScreen\""));
+        assertTrue("status harus memuat ringing", status.contains("\"ringing\""));
+    }
+
+    @Test
     public void tombolMatikanDariApp_menghentikanSuaraDanMenandaiTidakBerbunyi() {
         prepareMediaPlayer();
         long at = System.currentTimeMillis() + 60_000L;
@@ -613,6 +680,17 @@ public class AlarmFlowTest {
     private void prepareMediaPlayer() {
         register("alarm", 9_000);
         register("adzan", 120_000);
+    }
+
+    /** Memanggil handler internal "audio selesai" (private) untuk menguji perilaku kontrol. */
+    private void invokeAudioFinished(AlarmService service) {
+        try {
+            java.lang.reflect.Method m = AlarmService.class.getDeclaredMethod("onAudioFinished");
+            m.setAccessible(true);
+            m.invoke(service);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private void register(String rawName, int durationMs) {

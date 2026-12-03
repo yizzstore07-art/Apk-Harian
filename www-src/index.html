@@ -3317,11 +3317,12 @@
                 `Notifikasi: ${ok(st.notifications)}`,
                 `Alarm & pengingat: ${ok(st.exactAlarm)}`,
                 `Baterai tanpa batas: ${ok(st.batteryUnrestricted)}`,
+                `Layar penuh: ${ok(st.fullScreen !== false)}`,
                 `${st.scheduled || 0} alarm terjadwal`
             ];
             const channelBlocked = !!st.channelBlocked;
             el.textContent = parts.join(' · ') + (channelBlocked ? ' · Channel notifikasi MATI' : '');
-            const allOk = st.notifications && st.exactAlarm && st.batteryUnrestricted && !channelBlocked;
+            const allOk = st.notifications && st.exactAlarm && st.batteryUnrestricted && !channelBlocked && st.fullScreen !== false;
             el.className = allOk
                 ? "text-[11px] font-semibold text-emerald-600 mt-0.5"
                 : "text-[11px] font-semibold text-amber-600 mt-0.5";
@@ -3341,6 +3342,7 @@
             if (st.channelBlocked) out.push('Channel notifikasi alarm dimatikan di pengaturan Android.');
             if (st.exactAlarm === false) out.push('Izin "Alarm & pengingat" belum aktif, jadwal bisa terlambat.');
             if (st.batteryUnrestricted === false) out.push('Baterai masih dibatasi, sistem bisa mematikan alarm saat app ditutup.');
+            if (st.fullScreen === false) out.push('Izin "notifikasi layar penuh" belum aktif — tombol Matikan tidak tampil saat HP terkunci.');
             return out;
         }
 
@@ -3365,6 +3367,11 @@
             if (st.channelBlocked && window.Android && window.Android.openNotificationSettings) {
                 window.Android.openNotificationSettings();
                 notify('Aktifkan channel alarm di pengaturan notifikasi');
+                return;
+            }
+            if (st.fullScreen === false && window.Android && window.Android.openFullScreenSettings) {
+                window.Android.openFullScreenSettings();
+                notify('Aktifkan "Notifikasi layar penuh" agar tombol Matikan muncul di layar kunci');
                 return;
             }
             if (st.exactAlarm === false) {

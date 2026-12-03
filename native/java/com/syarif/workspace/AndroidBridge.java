@@ -101,16 +101,25 @@ public class AndroidBridge {
     public void requestNotificationPermission() {
         activity.runOnUiThread(() -> {
             if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+                boolean blockedForever = hasAskedBefore()
+                        && !activity.shouldShowRequestPermissionRationale(
+                        android.Manifest.permission.POST_NOTIFICATIONS);
+                if (blockedForever) {
+                    // Dialog izin tidak akan muncul lagi (ditolak permanen). Membuka
+                    // layar pengaturan adalah satu-satunya cara — tanpa ini notifikasi
+                    // alarm tidak akan pernah tampil.
+                    Notifications.openNotificationSettings(activity);
+                    return;
+                }
                 activity.requestPermissions(
                         new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
                         MainActivity.REQ_POST_NOTIFICATIONS);
                 activity.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply();
-                // Sudah pernah ditolak permanen -> dialog izin tidak akan muncul lagi,
-                // jadi pengguna harus diarahkan ke pengaturan notifikasi.
-                if (!activity.shouldShowRequestPermissionRationale(
-                        android.Manifest.permission.POST_NOTIFICATIONS) && hasAskedBefore()) {
-                    Notifications.openNotificationSettings(activity);
-                }
+            } else if (!hasNotificationPermission()) {
+                // Android < 13 tapi semua notifikasi dimatikan pengguna (areNotificationsEnabled=false).
+                Notifications.openNotificationSettings(activity);
+            } else if (!Notifications.canUseFullScreen(activity)) {
+                Notifications.openFullScreenSettings(activity);
             } else if (!AlarmScheduler.canScheduleExact(activity)) {
                 openExactAlarmSettings();
             } else {
@@ -196,6 +205,18 @@ public class AndroidBridge {
         AlarmService.stopAlarm(activity.getApplicationContext());
         MainActivity act = MainActivity.current;
         if (act != null) act.runOnUiThread(act::hideAlarmOverlay);
+    }
+
+    /** Apakah notifikasi alarm boleh tampil penuh di layar kunci (Android 14+). */
+    @JavascriptInterface
+    public boolean canUseFullScreenIntent() {
+        return Notifications.canUseFullScreen(activity);
+    }
+
+    /** Membuka izin "notifikasi layar penuh" agar tombol Matikan muncul saat HP terkunci. */
+    @JavascriptInterface
+    public void openFullScreenSettings() {
+        activity.runOnUiThread(() -> Notifications.openFullScreenSettings(activity));
     }
 
     /** Membuka pengaturan notifikasi aplikasi ini (bila notifikasi diblokir). */
@@ -419,6 +440,7 @@ public class AndroidBridge {
                     .put("now", System.currentTimeMillis())
                     .put("sdk", Build.VERSION.SDK_INT)
                     .put("channelBlocked", Notifications.isChannelBlocked(activity))
+                    .put("fullScreen", Notifications.canUseFullScreen(activity))
                     .put("ringing", AlarmService.isRinging())
                     .toString();
         } catch (Exception e) {

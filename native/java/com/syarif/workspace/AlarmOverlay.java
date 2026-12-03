@@ -31,6 +31,15 @@ final class AlarmOverlay {
      */
     static LinearLayout build(Context ctx, String title, String body, String soundType,
                               Runnable onStop, Runnable onSnooze) {
+        return build(ctx, title, body, soundType, onStop, onSnooze, true);
+    }
+
+    /**
+     * @param sounding true saat suara masih berbunyi (tampil tombol Tunda + Matikan),
+     *                 false bila hanya menyisakan kontrol "Matikan" setelah audio selesai.
+     */
+    static LinearLayout build(Context ctx, String title, String body, String soundType,
+                              Runnable onStop, Runnable onSnooze, boolean sounding) {
         float d = ctx.getResources().getDisplayMetrics().density;
         boolean adzan = AlarmScheduler.SOUND_ADZAN.equals(AlarmScheduler.normalizeSound(soundType));
 
@@ -45,7 +54,8 @@ final class AlarmOverlay {
         box.setElevation(18 * d);
 
         TextView tag = new TextView(ctx);
-        tag.setText(adzan ? "WAKTU SHOLAT TIBA" : "PENGINGAT");
+        tag.setText(!sounding ? "ALARM SELESAI — MATIKAN?"
+                : adzan ? "WAKTU SHOLAT TIBA" : "PENGINGAT");
         tag.setTextColor(0xFFF5C451);
         tag.setTextSize(11);
         tag.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -79,10 +89,17 @@ final class AlarmOverlay {
         stop.setOnClickListener(v -> {
             if (onStop != null) onStop.run();
         });
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp1.setMargins(0, 0, (int) (8 * d), 0);
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
+                sounding ? 0 : LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, sounding ? 1f : 0f);
+        if (sounding) lp1.setMargins(0, 0, (int) (8 * d), 0);
         row.addView(stop, lp1);
+
+        if (!sounding) {
+            // Suara sudah selesai: cukup satu tombol besar "Matikan".
+            box.addView(row);
+            return box;
+        }
 
         Button snooze = new Button(ctx);
         snooze.setTag("alarm-snooze");

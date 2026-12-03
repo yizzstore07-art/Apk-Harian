@@ -49,7 +49,17 @@ public class AlarmService extends Service {
     private static final int REQUIRED_NOTIFICATION_ID = 7101; // notifikasi foreground wajib
     private static final long SNOOZE_MS = 5 * 60 * 1000L;
     private static final long MAX_STANDARD_MS = 60 * 1000L;   // alarm kegiatan berhenti sendiri
-    private static final long MAX_ADZAN_MS = 5 * 60 * 1000L;  // pengaman adzan
+    /** Batas keras pengaman: apa pun yang terjadi, audio berhenti sendiri setelah ini. */
+    private static final long MAX_ADZAN_MS = 10 * 60 * 1000L;
+    /**
+     * Berapa lama notifikasi "Matikan" tetap tersedia setelah suara selesai.
+     *
+     * <p>Ini memperbaiki keluhan "notifikasinya tidak ada, jadi tidak bisa dimatikan":
+     * dulu service langsung berhenti saat audio habis sehingga tombol Matikan ikut hilang.
+     * Sekarang notifikasi alarm bertahan (tanpa suara) sampai pengguna menekan Matikan
+     * atau setelah lama ini.
+     */
+    private static final long KEEP_CONTROLS_MS = 3 * 60 * 1000L;
 
     private MediaPlayer player;
     private PowerManager.WakeLock wakeLock;
@@ -57,6 +67,8 @@ public class AlarmService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable autoStop;
     private boolean ringing;
+    /** True selama audio benar-benar diputar (dipakai diagnosa "apakah masih berbunyi"). */
+    private static volatile boolean soundPlaying = false;
 
     /** Instrumentasi untuk unit test: suara terakhir yang diputar & jumlah pemutaran. */
     static volatile String lastPlayedSound = "";
@@ -94,7 +106,7 @@ public class AlarmService extends Service {
     private static volatile boolean active = false;
 
     static boolean isRinging() {
-        return active;
+        return soundPlaying;
     }
 
     /** Dihentikan dari UI aplikasi (bukan dari notifikasi). */
@@ -207,6 +219,7 @@ public class AlarmService extends Service {
         Notifications.ensureChannels(this);
         releaseAudio();
         ringing = true;
+        soundPlaying = true;
         active = true;
 
         Notification n = Notifications.buildAlarm(this, alarmId, title, body, soundType,
@@ -224,10 +237,14 @@ public class AlarmService extends Service {
         startPlayer();
         startVibration();
 
+        // Pengaman: bunyi alarm kegiatan maksimal 60 detik, adzan maksimal 10 menit.
+        // Setelah itu suara berhenti sendiri (bukan service-nya) — notifikasi dengan
+        // tombol Matikan tetap ada lewat onAudioFinished()/timer di bawah.
         autoStop = new Runnable() {
             @Override
             public void run() {
-                stopRinging(NotificationManager.IMPORTANCE_DEFAULT);
+                // Suara berhenti; notifikasi + tombol "Matikan" tetap tampil.
+                onAudioFinished();
             }
         };
         handler.postDelayed(autoStop, isAdzan() ? MAX_ADZAN_MS : MAX_STANDARD_MS);
@@ -269,9 +286,11 @@ public class AlarmService extends Service {
             // Suara adzan diputar sekali sampai selesai, alarm kegiatan berulang.
             player.setLooping(!isAdzan());
             player.setVolume(1f, 1f);
-            player.setOnCompletionListener(mp -> stopRinging(NotificationManager.IMPORTANCE_DEFAULT));
+            // Audio selesai / gagal: HENTIKAN SUARA, tetapi notifikasi dengan tombol
+            // "Matikan" tetap tampil supaya pengguna tidak terjebak tanpa kontrol.
+            player.setOnCompletionListener(mp -> onAudioFinished());
             player.setOnErrorListener((mp, what, extra) -> {
-                stopRinging(NotificationManager.IMPORTANCE_DEFAULT);
+                onAudioFinished();
                 return true;
             });
             player.prepare();
@@ -281,6 +300,69 @@ public class AlarmService extends Service {
         } catch (Exception e) {
             // Suara gagal (mis. file tidak terbaca): notifikasi + getaran tetap jalan.
             player = null;
+        }
+    }
+
+    /**
+     * Suara adzan/alarm selesai (atau gagal diputar): suara & getaran dihentikan,
+     * tetapi service + notifikasi kontrol tetap hidup sebentar agar tombol "Matikan"
+     * masih bisa ditekan. Tanpa ini, notifikasi hilang lebih dulu daripada suara
+     * (mis. HP lambat / adzan panjang) sehingga pengguna merasa "tidak ada notifikasi".
+     */
+    private void onAudioFinished() {
+        if (!ringing) return;
+        soundPlaying = false;
+        releasePlayerOnly();
+        stopVibrationOnly();
+        // Notifikasi berubah jadi info (bukan alarm lagi) tetapi tetap non-ongoing removal;
+        // tombol "Matikan" tetap ada sampai pengguna menekannya atau waktu habis.
+        Notification n = Notifications.buildAlarm(this, alarmId, title, body, soundType,
+                actionIntent(ACTION_SNOOZE, 1), actionIntent(ACTION_STOP, 2), false);
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        try {
+            if (nm != null) nm.notify(alarmId, n);
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(REQUIRED_NOTIFICATION_ID, n, foregroundType());
+            } else {
+                startForeground(REQUIRED_NOTIFICATION_ID, n);
+            }
+        } catch (Exception ignored) {
+        }
+        if (autoStop != null) handler.removeCallbacks(autoStop);
+        autoStop = new Runnable() {
+            @Override
+            public void run() {
+                if (ringing) stopRinging(-1);
+            }
+        };
+        handler.postDelayed(autoStop, KEEP_CONTROLS_MS);
+    }
+
+    private void releasePlayerOnly() {
+        if (player != null) {
+            try {
+                if (player.isPlaying()) player.stop();
+            } catch (Exception ignored) {
+            }
+            try {
+                player.release();
+            } catch (Exception ignored) {
+            }
+            player = null;
+        }
+    }
+
+    private void stopVibrationOnly() {
+        if (vibrateRunnable != null) {
+            handler.removeCallbacks(vibrateRunnable);
+            vibrateRunnable = null;
+        }
+        if (vibrator != null) {
+            try {
+                vibrator.cancel();
+            } catch (Exception ignored) {
+            }
+            vibrator = null;
         }
     }
 
@@ -351,6 +433,7 @@ public class AlarmService extends Service {
     private void stopRinging(int remainingImportance) {
         boolean wasRinging = ringing;
         ringing = false;
+        soundPlaying = false;
         active = false;
         releaseAudio();
         if (vibrateRunnable != null) {

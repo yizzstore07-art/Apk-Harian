@@ -110,6 +110,41 @@ final class Notifications {
         return ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
+    /**
+     * Android 14+ membatasi "full screen intent" (notifikasi yang muncul di layar kunci
+     * lengkap dengan tombol Matikan). Bila belum diizinkan, alarm tetap berbunyi tetapi
+     * tombol Matikan hanya terlihat setelah notifikasi ditarik — ini sumber keluhan
+     * "tidak bisa dimatikan". Fungsi ini dipakai aplikasi untuk meminta izin tersebut.
+     */
+    static boolean canUseFullScreen(Context context) {
+        if (Build.VERSION.SDK_INT < 34) return true;
+        try {
+            NotificationManager nm =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            return nm == null || nm.canUseFullScreenIntent();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Membuka layar izin "notifikasi layar penuh" (Android 14+). */
+    static void openFullScreenSettings(Context context) {
+        try {
+            Intent i;
+            if (Build.VERSION.SDK_INT >= 34) {
+                i = new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT",
+                        Uri.parse("package:" + context.getPackageName()));
+            } else {
+                i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(i);
+        } catch (Exception e) {
+            openNotificationSettings(context);
+        }
+    }
+
     static String channelIdFor(String soundType) {
         return AlarmScheduler.SOUND_ADZAN.equals(soundType)
                 ? AlarmService.CHANNEL_ADZAN_V2
@@ -118,11 +153,24 @@ final class Notifications {
 
     /** Notifikasi yang membuka tab terkait saat diketuk (agenda untuk kegiatan, sholat untuk adzan). */
     static PendingIntent openTabIntent(Context context, int alarmId, String soundType) {
+        return openTabIntent(context, alarmId, soundType, null, null);
+    }
+
+    /** Versi lengkap: judul & isi alarm dibawa agar panel Matikan menampilkan teksnya. */
+    static PendingIntent openTabIntent(Context context, int alarmId, String soundType,
+                                      String title, String body) {
         String tab = AlarmScheduler.SOUND_ADZAN.equals(soundType) ? "sholat" : "agenda";
         Intent open = new Intent(context, MainActivity.class)
                 .setAction(Intent.ACTION_VIEW)
                 .setData(Uri.parse("syarif://open/" + tab + "/" + alarmId))
                 .putExtra(MainActivity.EXTRA_OPEN_TAB, tab)
+                // Id + judul wajib ikut: tanpa ini MainActivity tidak tahu ada alarm
+                // yang berbunyi, sehingga panel besar "Matikan" tidak pernah muncul
+                // (penyebab keluhan "tidak ada tombol matikan").
+                .putExtra(AlarmScheduler.EXTRA_ID, alarmId)
+                .putExtra(AlarmScheduler.EXTRA_SOUND, soundType)
+                .putExtra(AlarmScheduler.EXTRA_TITLE, title)
+                .putExtra(AlarmScheduler.EXTRA_BODY, body)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP
                         | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -134,7 +182,7 @@ final class Notifications {
                                    String soundType, PendingIntent snooze, PendingIntent stop,
                                    boolean fullScreen) {
         ensureChannels(context);
-        PendingIntent open = openTabIntent(context, alarmId, soundType);
+        PendingIntent open = openTabIntent(context, alarmId, soundType, title, body);
         boolean adzan = AlarmScheduler.SOUND_ADZAN.equals(soundType);
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(context, channelIdFor(soundType))
@@ -148,8 +196,10 @@ final class Notifications {
                 .setColor(adzan ? 0xFF059669 : 0xFF18181B)
                 .setContentIntent(open)
                 .setAutoCancel(false)
-                // Ongoing + no-clear: notifikasi alarm tidak bisa digeser hilang,
-                // jadi tombol "Matikan" selalu bisa dijangkau selama suara berbunyi.
+                // Ongoing: notifikasi alarm tidak bisa digeser hilang, jadi tombol
+                // "Matikan" selalu bisa dijangkau — baik saat suara berbunyi maupun
+                // setelah adzan selesai (dulu notifikasi hilang lebih dulu sehingga
+                // pengguna tidak punya cara menghentikan suara).
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setLocalOnly(false)

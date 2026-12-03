@@ -38,6 +38,7 @@ public class MainActivity extends BridgeActivity {
         attachBridge();
         Notifications.ensureChannels(this);
         showAlarmControlIfNeeded(getIntent());
+        watchRingingAlarm();
         // Jadwal dipasang ulang setiap app dibuka: menutup celah bila izin exact alarm baru diberikan,
         // jadwal hilang karena HP dimatikan paksa, atau aplikasi baru di-update.
         new Thread(() -> {
@@ -58,7 +59,20 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        watchRingingAlarm();
+    }
+
+    @Override
+    protected void onPause() {
+        if (overlayHandler != null) overlayHandler.removeCallbacksAndMessages(null);
+        super.onPause();
+    }
+
+    @Override
     public void onDestroy() {
+        if (overlayHandler != null) overlayHandler.removeCallbacksAndMessages(null);
         if (current == this) current = null;
         super.onDestroy();
     }
@@ -89,6 +103,38 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(this::showAlarmOverlay);
     }
 
+    private android.os.Handler overlayHandler;
+
+    /**
+     * Saat app dibuka TANPA lewat notifikasi (mis. pengguna membuka app saat azan
+     * sedang berbunyi), panel "Matikan" tetap dipasang selama alarm berbunyi.
+     * Sebelumnya panel hanya muncul bila app dibuka dari notifikasi.
+     */
+    private void watchRingingAlarm() {
+        if (overlayHandler == null) overlayHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        overlayHandler.removeCallbacksAndMessages(null);
+        overlayHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    boolean ringing = AlarmService.isRinging();
+                    boolean shown = findViewById(android.R.id.content) != null
+                            && ((android.view.ViewGroup) findViewById(android.R.id.content))
+                            .findViewWithTag(AlarmOverlay.TAG_VIEW) != null;
+                    if (ringing && !shown) {
+                        ringingAlarmId = ringingAlarmId == 0 ? 7100 : ringingAlarmId;
+                        ringingTitle = ringingTitle.isEmpty() ? "Waktu sholat / pengingat" : ringingTitle;
+                        showAlarmOverlay();
+                    } else if (!ringing && shown) {
+                        hideAlarmOverlay();
+                    }
+                } catch (Exception ignored) {
+                }
+                if (overlayHandler != null) overlayHandler.postDelayed(this, 1500);
+            }
+        });
+    }
+
     private void showAlarmOverlay() {
         try {
             android.widget.FrameLayout root = findViewById(android.R.id.content);
@@ -96,6 +142,7 @@ public class MainActivity extends BridgeActivity {
             View old = root.findViewWithTag(AlarmOverlay.TAG_VIEW);
             if (old != null) root.removeView(old);
 
+            boolean sounding = AlarmService.isRinging();
             LinearLayout panel = AlarmOverlay.build(this, ringingTitle, ringingBody, ringingSound,
                     () -> {
                         AlarmService.stopAlarm(this);
@@ -104,7 +151,7 @@ public class MainActivity extends BridgeActivity {
                     () -> {
                         AlarmService.snoozeFromUi(this, ringingAlarmId, ringingTitle, ringingBody, ringingSound);
                         hideAlarmOverlay();
-                    });
+                    }, sounding);
             root.addView(panel, AlarmOverlay.layoutParams(this));
         } catch (Exception e) {
             Log.e(TAG, "gagal menampilkan tombol matikan alarm", e);
