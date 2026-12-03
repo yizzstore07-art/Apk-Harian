@@ -1,17 +1,21 @@
 {
   "name": "syarif-workspace",
-  "version": "1.0.0",
+  "version": "1.7.0",
   "private": true,
   "scripts": {
     "prepare:web": "node scripts/prepare-web.js",
     "test:web": "node scripts/test-web.js",
-    "sync:android": "npx cap sync android && python3 scripts/apply-native.py"
+    "test:server": "node scripts/test-server.js",
+    "test": "node scripts/prepare-web.js && node scripts/test-web.js && node scripts/test-server.js",
+    "sync:android": "npx cap sync android && python3 scripts/apply-native.py",
+    "server": "node server/ak-server.js --port 8787 --www"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
     "@capacitor/cli": "^6.2.0",
     "@capacitor/core": "^6.2.0",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "jsdom": "^24.1.3",

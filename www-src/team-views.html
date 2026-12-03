@@ -1,0 +1,443 @@
+<!-- =====================================================================
+     AMANAHKU TEAM — tampilan baru: Login, Team Workspace, Toko, Scanner,
+     Scan Inbox, Detail Barang, Chat, Kelola Anggota, Pengaturan Keamanan.
+     Berkas ini disisipkan oleh scripts/prepare-web.js di dalam index.html,
+     menggantikan tampilan toko/chat lama (penanda __TEAM_VIEWS__).
+     ===================================================================== -->
+
+<!-- ==================== LOGIN / SETUP / GABUNG ==================== -->
+<section id="view-login" class="view-section hidden space-y-4">
+    <div class="pt-2">
+        <div class="w-12 h-12 rounded-2xl bg-zinc-900 flex items-center justify-center mb-4">
+            <span class="text-white font-extrabold text-lg">A</span>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900">Masuk ke Tim</h1>
+        <p class="text-sm text-zinc-500 mt-1 leading-relaxed">Akun pribadi dengan username &amp; password. Akses Toko dan Chat hanya untuk anggota workspace.</p>
+    </div>
+
+    <div id="ak-login-server" class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Server</p>
+                <p id="ak-login-server-url" class="text-sm font-bold text-zinc-900 truncate">—</p>
+                <p id="ak-login-server-state" class="text-[11px] text-zinc-500 mt-0.5">Belum terhubung</p>
+            </div>
+            <button onclick="akUbahAlamatServer()" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale shrink-0">Ubah</button>
+        </div>
+    </div>
+
+    <!-- 1. Login akun yang sudah ada -->
+    <form id="ak-form-login" onsubmit="akLogin(event)" class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-extrabold text-zinc-900">Masuk</h2>
+        <div>
+            <label class="block text-[11px] font-semibold text-zinc-600 mb-1">Username</label>
+            <input id="ak-login-username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: syarif"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+        </div>
+        <div>
+            <label class="block text-[11px] font-semibold text-zinc-600 mb-1">Password</label>
+            <input id="ak-login-password" type="password" autocomplete="current-password" placeholder="••••••••"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+        </div>
+        <p id="ak-login-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-zinc-900 text-white text-sm font-bold tap-scale">Masuk</button>
+        <p class="text-[10px] text-zinc-400 leading-relaxed">Percobaan berulang dibatasi server. Password disimpan sebagai hash PBKDF2 — tidak pernah plaintext.</p>
+    </form>
+
+    <!-- 2. Ganti password wajib -->
+    <form id="ak-form-mustchange" onsubmit="akChangePassword(event, true)" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-extrabold text-amber-900">Ganti password sementara</h2>
+        <p class="text-[11px] text-amber-800 leading-relaxed">Akun ini memakai password sementara dari Operator. Buat password pribadi sebelum melanjutkan.</p>
+        <input id="ak-mc-current" type="password" placeholder="Password sementara" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-200 text-sm">
+        <input id="ak-mc-next" type="password" placeholder="Password baru (min. 8, huruf+angka)" class="w-full px-3.5 py-2.5 rounded-xl border border-amber-200 text-sm">
+        <button type="submit" class="w-full py-3 rounded-xl bg-amber-600 text-white text-sm font-bold tap-scale">Simpan Password</button>
+    </form>
+
+    <!-- 3. Setup server pertama kali -->
+    <form id="ak-form-setup" onsubmit="akSetupServer(event)" class="hidden bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <div>
+            <h2 class="text-sm font-extrabold text-zinc-900">Buat Workspace Baru</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">Server ini belum punya akun. Akun pertama menjadi OWNER.</p>
+        </div>
+        <input id="ak-setup-ws" placeholder="Nama toko / tim (contoh: Toko Berkah)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <input id="ak-setup-name" placeholder="Nama Anda (contoh: Syarif)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <input id="ak-setup-username" autocapitalize="none" placeholder="Username (huruf kecil)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <input id="ak-setup-password" type="password" placeholder="Password (min. 8, huruf+angka)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <p id="ak-setup-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold tap-scale">Buat Workspace</button>
+        <p class="text-[10px] text-zinc-400">Room ID &amp; PIN akan ditampilkan sekali — dipakai HP Scanner untuk bergabung.</p>
+    </form>
+
+    <!-- 4. Gabung lewat QR / undangan -->
+    <form id="ak-form-join" onsubmit="akJoinWorkspace(event)" class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <div>
+            <h2 class="text-sm font-extrabold text-zinc-900">Gabung lewat Undangan</h2>
+            <p class="text-[11px] text-zinc-500 mt-0.5">Pindai QR dari HP Owner/Operator, atau isi manual.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <input id="ak-join-room" placeholder="Room ID (AK-XXXXXX)" autocapitalize="characters" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm uppercase">
+            <input id="ak-join-pin" placeholder="PIN 6 angka" inputmode="numeric" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        </div>
+        <input id="ak-join-invite" placeholder="Kode undangan (INV-XXXXXXXX)" autocapitalize="characters" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm uppercase">
+        <div class="grid grid-cols-2 gap-2">
+            <input id="ak-join-name" placeholder="Nama Anda" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">
+            <input id="ak-join-username" placeholder="Username baru" autocapitalize="none" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        </div>
+        <input id="ak-join-password" type="password" placeholder="Password (min. 8, huruf+angka)" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <p id="ak-join-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="akScanPairingQr()" class="py-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Pindai QR</button>
+            <button type="submit" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Gabung</button>
+        </div>
+        <p class="text-[10px] text-zinc-400 leading-relaxed">Tanpa undangan sah dari Owner/Operator, server menolak permintaan bergabung.</p>
+    </form>
+</section>
+
+<!-- ==================== TEAM WORKSPACE ==================== -->
+<section id="view-team" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Team Workspace</p>
+            <h2 id="ak-team-name" class="text-lg font-extrabold text-zinc-900 truncate">—</h2>
+        </div>
+        <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+    </div>
+
+    <div class="bg-zinc-900 text-white rounded-2xl p-5">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Room ID</p>
+                <p id="ak-team-room" class="text-xl font-extrabold tracking-[0.12em] mt-0.5">—</p>
+                <p id="ak-team-server" class="text-[11px] text-zinc-400 mt-1 truncate">—</p>
+            </div>
+            <span id="ak-team-live" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-[10px] font-bold">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> menunggu
+            </span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-4 text-center">
+            <div class="rounded-xl bg-white/5 py-2">
+                <p id="ak-team-count" class="text-lg font-extrabold">0</p>
+                <p class="text-[10px] text-zinc-400">anggota</p>
+            </div>
+            <div class="rounded-xl bg-white/5 py-2">
+                <p id="ak-team-online" class="text-lg font-extrabold">0</p>
+                <p class="text-[10px] text-zinc-400">online</p>
+            </div>
+            <div class="rounded-xl bg-white/5 py-2">
+                <p id="ak-team-pending" class="text-lg font-extrabold">0</p>
+                <p class="text-[10px] text-zinc-400">antrean</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="ak-team-actions" class="grid grid-cols-2 gap-2.5"></div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Anggota</h3>
+            <button onclick="akGo('members')" class="text-[11px] font-bold text-zinc-500">Kelola &rarr;</button>
+        </div>
+        <div id="ak-team-members" class="space-y-2 mt-3"></div>
+    </div>
+
+    <div id="ak-server-card" class="hidden bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Server Lokal HP Ini</h3>
+            <span id="ak-server-pill" class="px-2 py-1 rounded-full bg-zinc-100 text-[10px] font-bold text-zinc-600">mati</span>
+        </div>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">HP ini menjadi server untuk Scanner lewat Wi-Fi/hotspot yang sama. Tidak perlu internet.</p>
+        <div id="ak-server-info" class="text-[11px] font-mono text-zinc-700 leading-relaxed"></div>
+        <div class="grid grid-cols-2 gap-2">
+            <button onclick="akStartLocalServer()" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Nyalakan</button>
+            <button onclick="akStopLocalServer()" class="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold tap-scale">Hentikan</button>
+        </div>
+        <button onclick="akRefreshServerStatus()" class="w-full py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Periksa Status Server</button>
+    </div>
+
+    <button onclick="akShowPairQr()" class="w-full py-3 rounded-xl border border-dashed border-zinc-300 text-xs font-bold text-zinc-700 tap-scale">Tampilkan QR Pairing HP Scanner</button>
+</section>
+
+<!-- ==================== TOKO ==================== -->
+<section id="view-market" class="view-section hidden space-y-4">
+    <div id="ak-store-gate" class="bg-white border border-zinc-200 rounded-2xl p-6 text-center space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-zinc-100 flex items-center justify-center">
+            <svg class="w-6 h-6 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <div>
+            <h3 class="text-sm font-extrabold text-zinc-900">Toko khusus anggota tim</h3>
+            <p class="text-[11px] text-zinc-500 mt-1 leading-relaxed">Masuk dengan akun tim untuk membuka inventaris, scanner, dan chat internal.</p>
+        </div>
+        <button onclick="akGo('login')" class="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Masuk / Gabung Tim</button>
+    </div>
+
+    <div id="ak-store" class="hidden space-y-4">
+        <div class="flex items-center justify-between gap-3">
+            <button onclick="akGo('team')" class="flex items-center gap-2.5 min-w-0 tap-scale text-left">
+                <span id="ak-me-avatar" class="w-9 h-9 rounded-full bg-zinc-900 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">?</span>
+                <span class="min-w-0">
+                    <span id="ak-me-name" class="block text-sm font-extrabold text-zinc-900 truncate">—</span>
+                    <span id="ak-me-role" class="block text-[10px] font-bold uppercase tracking-wide text-zinc-400">—</span>
+                </span>
+            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span id="ak-sync-pill" class="px-2 py-1 rounded-full bg-zinc-100 text-[10px] font-bold text-zinc-600">offline</span>
+                <button onclick="akLogout()" class="px-2.5 py-1.5 rounded-lg border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Keluar</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+            <div class="bg-white border border-zinc-200 rounded-2xl p-3">
+                <p class="text-[10px] font-semibold text-zinc-400">Barang</p>
+                <p id="ak-stat-items" class="text-lg font-extrabold text-zinc-900">0</p>
+            </div>
+            <div class="bg-white border border-zinc-200 rounded-2xl p-3">
+                <p class="text-[10px] font-semibold text-zinc-400">Total stok</p>
+                <p id="ak-stat-stock" class="text-lg font-extrabold text-zinc-900">0</p>
+            </div>
+            <div class="bg-white border border-zinc-200 rounded-2xl p-3">
+                <p class="text-[10px] font-semibold text-zinc-400">Scan baru</p>
+                <p id="ak-stat-inbox" class="text-lg font-extrabold text-emerald-600">0</p>
+            </div>
+        </div>
+
+        <div id="ak-store-actions" class="grid grid-cols-2 gap-2.5"></div>
+
+        <div class="flex gap-1 p-1 rounded-xl bg-zinc-100">
+            <button onclick="akStoreTab('items')" id="ak-tab-items" class="flex-1 py-2 rounded-lg text-[11px] font-bold text-zinc-900 bg-white">Barang</button>
+            <button onclick="akStoreTab('inbox')" id="ak-tab-inbox" class="flex-1 py-2 rounded-lg text-[11px] font-bold text-zinc-500">Scan Inbox</button>
+            <button onclick="akStoreTab('stock')" id="ak-tab-stock" class="flex-1 py-2 rounded-lg text-[11px] font-bold text-zinc-500">Riwayat Stok</button>
+        </div>
+
+        <div id="ak-pane-items" class="space-y-3">
+            <div class="relative">
+                <input id="ak-search-items" oninput="akCariBarang(this.value)" placeholder="Cari nama / barcode / kategori"
+                    class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                <svg class="w-4 h-4 text-zinc-400 absolute left-3 top-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </div>
+            <div id="ak-items-list" class="space-y-2"></div>
+        </div>
+
+        <div id="ak-pane-inbox" class="hidden space-y-2">
+            <div id="ak-inbox-list" class="space-y-2"></div>
+        </div>
+
+        <div id="ak-pane-stock" class="hidden space-y-2">
+            <div id="ak-stock-list" class="space-y-2"></div>
+        </div>
+    </div>
+</section>
+
+<!-- ==================== SCANNER ==================== -->
+<section id="view-scan" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Scanner</p>
+            <h2 class="text-lg font-extrabold text-zinc-900">Pindai Barcode</h2>
+        </div>
+        <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Tutup">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+
+    <div class="rounded-2xl overflow-hidden bg-zinc-950 relative">
+        <video id="ak-scan-video" class="w-full h-60 object-cover" muted playsinline></video>
+        <div class="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div class="w-4/5 h-24 border-2 border-white/70 rounded-xl"></div>
+        </div>
+        <p id="ak-scan-cam-info" class="absolute bottom-2 left-0 right-0 text-center text-[10px] font-bold text-white/90">Arahkan kamera ke barcode</p>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="akScanCamera(true)" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Nyalakan Kamera</button>
+        <button onclick="akScanCamera(false)" class="py-3 rounded-xl bg-zinc-100 text-zinc-800 text-xs font-bold tap-scale">Matikan Kamera</button>
+    </div>
+    <label class="block">
+        <span class="text-[11px] font-semibold text-zinc-600">Atau ketik barcode manual</span>
+        <div class="flex gap-2 mt-1">
+            <input id="ak-scan-manual" inputmode="numeric" placeholder="contoh: 8994324300583" onkeydown="if(event.key==='Enter'){event.preventDefault();akScanManual();}"
+                class="flex-1 min-w-0 px-3.5 py-3 rounded-xl border border-zinc-200 text-sm font-bold tracking-wide">
+            <button onclick="akScanManual()" class="px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 tap-scale">Kirim</button>
+        </div>
+    </label>
+
+    <div id="ak-scan-result" class="hidden rounded-2xl p-4 border"></div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Kiriman Terakhir</h3>
+            <span id="ak-scan-pending" class="text-[10px] font-bold text-amber-600 hidden">0 menunggu</span>
+        </div>
+        <div id="ak-my-scans" class="space-y-2 mt-2.5"></div>
+    </div>
+</section>
+
+<!-- ==================== SCAN INBOX (Operator) ==================== -->
+<section id="view-inbox" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Scan Inbox</p>
+            <h2 class="text-lg font-extrabold text-zinc-900">Kode Masuk</h2>
+        </div>
+        <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+    </div>
+    <div class="flex gap-1 p-1 rounded-xl bg-zinc-100">
+        <button onclick="akInboxFilter('new')" id="ak-ifilter-new" class="flex-1 py-2 rounded-lg text-[11px] font-bold bg-white text-zinc-900">Baru</button>
+        <button onclick="akInboxFilter('received')" id="ak-ifilter-received" class="flex-1 py-2 rounded-lg text-[11px] font-bold text-zinc-500">Diterima</button>
+        <button onclick="akInboxFilter('')" id="ak-ifilter-all" class="flex-1 py-2 rounded-lg text-[11px] font-bold text-zinc-500">Semua</button>
+    </div>
+    <div id="ak-inbox-full" class="space-y-2"></div>
+</section>
+
+<!-- ==================== DETAIL BARANG ==================== -->
+<section id="view-item" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <h2 class="text-lg font-extrabold text-zinc-900">Detail Barang</h2>
+        <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+    <div id="ak-item-body" class="space-y-3"></div>
+</section>
+
+<!-- ==================== CHAT ==================== -->
+<section id="view-chat" class="view-section hidden space-y-3">
+    <div id="ak-chat-gate" class="bg-white border border-zinc-200 rounded-2xl p-6 text-center space-y-3">
+        <h3 class="text-sm font-extrabold text-zinc-900">Chat internal tim</h3>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">Grup &amp; chat pribadi, status terkirim/dibaca, dan kartu barcode. Hanya anggota workspace.</p>
+        <button onclick="akGo('login')" class="px-4 py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Masuk</button>
+    </div>
+
+    <div id="ak-chat" class="hidden space-y-3">
+        <div class="flex items-center justify-between gap-2 pt-1">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Chat Tim</p>
+                <h2 id="ak-chat-title" class="text-lg font-extrabold text-zinc-900 truncate">—</h2>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="akNewDm()" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Chat pribadi">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
+                </button>
+                <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Tutup">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <div id="ak-chat-rooms" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+        <p id="ak-chat-members" class="text-[10px] text-zinc-400"></p>
+
+        <div class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3">
+            <div id="ak-chat-messages" class="space-y-2 h-[48vh] overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="flex items-end gap-2">
+            <button onclick="akSendBarcodeCard()" class="p-3 rounded-xl border border-zinc-200 text-zinc-700 tap-scale shrink-0" aria-label="Kirim barcode">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14M6 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>
+            </button>
+            <textarea id="ak-chat-input" rows="1" placeholder="Tulis pesan…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();akSendChat();}"
+                class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm resize-none focus:outline-none focus:border-zinc-900"></textarea>
+            <button onclick="akSendChat()" aria-label="Kirim" class="p-3 rounded-xl bg-zinc-900 text-white tap-scale shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+        </div>
+        <p id="ak-chat-status" class="text-[10px] text-zinc-400"></p>
+    </div>
+</section>
+
+<!-- ==================== KELOLA ANGGOTA ==================== -->
+<section id="view-members" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Workspace</p>
+            <h2 class="text-lg font-extrabold text-zinc-900">Kelola Anggota</h2>
+        </div>
+        <button onclick="akGo('team')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+    </div>
+    <button id="ak-btn-add-member" onclick="akOpenAddMember()" class="w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tambah Akun Baru</button>
+    <div id="ak-members-list" class="space-y-2"></div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Undangan</h3>
+            <button onclick="akBuatUndangan()" class="text-[11px] font-bold text-emerald-700">+ Buat</button>
+        </div>
+        <div id="ak-invites-list" class="space-y-2"></div>
+        <p class="text-[10px] text-zinc-400 leading-relaxed">Undangan sekali pakai + PIN ruang. Bagikan lewat QR; tanpa undangan sah server menolak.</p>
+    </div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <h3 class="text-sm font-extrabold text-zinc-900">Riwayat Aktivitas</h3>
+        <div id="ak-activity-list" class="space-y-1.5 mt-2"></div>
+    </div>
+</section>
+
+<!-- ==================== PENGATURAN KEAMANAN ==================== -->
+<section id="view-security" class="view-section hidden space-y-4">
+    <div class="flex items-center justify-between pt-1">
+        <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Akun</p>
+            <h2 class="text-lg font-extrabold text-zinc-900">Pengaturan Keamanan</h2>
+        </div>
+        <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+    </div>
+
+    <form onsubmit="akChangePassword(event,false)" class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-sm font-extrabold text-zinc-900">Ganti Password</h3>
+        <input id="ak-pw-current" type="password" placeholder="Password sekarang" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <input id="ak-pw-next" type="password" placeholder="Password baru" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm">
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan</button>
+    </form>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Perangkat</h3>
+            <button onclick="akLoadDevices()" class="text-[11px] font-bold text-zinc-500">Muat ulang</button>
+        </div>
+        <div id="ak-devices-list" class="space-y-2 mt-2.5"></div>
+    </div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-zinc-900">Sesi Aktif</h3>
+            <button onclick="akLoadSessions()" class="text-[11px] font-bold text-zinc-500">Muat ulang</button>
+        </div>
+        <div id="ak-sessions-list" class="space-y-2 mt-2.5"></div>
+    </div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2">
+        <h3 class="text-sm font-extrabold text-zinc-900">PIN Ruang</h3>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">PIN dipakai HP Scanner saat pairing. Rotasi membuat PIN lama tidak berlaku.</p>
+        <div id="ak-pin-box" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">PIN Baru (catat sekarang)</p>
+            <p id="ak-pin-value" class="text-2xl font-extrabold tracking-[0.25em] text-emerald-900">------</p>
+        </div>
+        <button id="ak-btn-rotate-pin" onclick="akRotatePin()" class="w-full py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Buat PIN Baru (Owner)</button>
+    </div>
+
+    <div class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2">
+        <h3 class="text-sm font-extrabold text-zinc-900">Cadangan Data</h3>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">Ekspor seluruh data workspace ke berkas JSON, atau pulihkan dari cadangan.</p>
+        <div class="grid grid-cols-2 gap-2">
+            <button onclick="akBackup()" class="py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Ekspor</button>
+            <button onclick="akRestorePrompt()" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Pulihkan</button>
+        </div>
+    </div>
+
+    <button onclick="akLogout()" class="w-full py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tap-scale">Keluar dari Akun</button>
+</section>
+
+<!-- ==================== BOTTOM SHEET GENERIK ==================== -->
+<div id="ak-sheet" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden items-end">
+    <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+        <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+        <div id="ak-sheet-body"></div>
+    </div>
+</div>
