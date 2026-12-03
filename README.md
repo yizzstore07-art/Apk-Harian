@@ -44,7 +44,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/AmanahKu-release.apk` (9,1 MB) · versionCode 6 / versionName 1.5 |
 | Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
-| SHA-256 APK | `7f5ae75a0b3ffaf5aa7c7ddd158679afb94c28995b7febbb2680ff68be1b6ec2` |
+| SHA-256 APK | `8964edbe240f19014190b8f122dd0ddce7dddfad93d19eaafc0b8dd9847d8829` |
 | Build CI | GitHub Actions → artifact `AmanahKu-release-apk`, salinan juga di branch `ci-artifact` |
 
 ## Perbaikan alarm 1.5 (notifikasi tidak muncul & suara berbunyi terus)
