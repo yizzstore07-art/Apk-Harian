@@ -15,6 +15,19 @@
         <p class="text-sm text-zinc-500 mt-1 leading-relaxed">Akun pribadi dengan username &amp; password. Akses Toko dan Chat hanya untuk anggota workspace.</p>
     </div>
 
+    <div id="ak-onboard" class="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-2">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Belum punya akun?</p>
+        <ul class="text-[11px] text-zinc-600 leading-relaxed space-y-1">
+            <li><b>Owner (admin)</b> — dibuat sekali di HP ini lewat <b>Buat Workspace</b>. Boleh mengelola semua anggota.</li>
+            <li><b>Operator</b> — dibuat Owner di menu <b>Anggota → Tambah Akun Baru</b> (peran Operator).</li>
+            <li><b>Scanner</b> — dibuat Owner/Operator, atau gabung sendiri lewat <b>undangan</b>.</li>
+        </ul>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="akShowLoginMode('setup')" class="py-2.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold tap-scale">Buat Workspace</button>
+            <button type="button" onclick="akShowLoginMode('login')" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Masuk / Gabung</button>
+        </div>
+    </div>
+
     <div id="ak-login-server" class="bg-white border border-zinc-200 rounded-2xl p-4">
         <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
@@ -146,19 +159,7 @@
         <div id="ak-team-members" class="space-y-2 mt-3"></div>
     </div>
 
-    <div id="ak-server-card" class="hidden bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-zinc-900">Server Lokal HP Ini</h3>
-            <span id="ak-server-pill" class="px-2 py-1 rounded-full bg-zinc-100 text-[10px] font-bold text-zinc-600">mati</span>
-        </div>
-        <p class="text-[11px] text-zinc-500 leading-relaxed">HP ini menjadi server untuk Scanner lewat Wi-Fi/hotspot yang sama. Tidak perlu internet.</p>
-        <div id="ak-server-info" class="text-[11px] font-mono text-zinc-700 leading-relaxed"></div>
-        <div class="grid grid-cols-2 gap-2">
-            <button onclick="akStartLocalServer()" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Nyalakan</button>
-            <button onclick="akStopLocalServer()" class="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold tap-scale">Hentikan</button>
-        </div>
-        <button onclick="akRefreshServerStatus()" class="w-full py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Periksa Status Server</button>
-    </div>
+    <div id="ak-server-card" class="bg-white border border-zinc-200 rounded-2xl p-4"></div>
 
     <button onclick="akShowPairQr()" class="w-full py-3 rounded-xl border border-dashed border-zinc-300 text-xs font-bold text-zinc-700 tap-scale">Tampilkan QR Pairing HP Scanner</button>
 </section>
@@ -256,6 +257,13 @@
     <div class="grid grid-cols-2 gap-2.5">
         <button onclick="akScanCamera(true)" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Nyalakan Kamera</button>
         <button onclick="akScanCamera(false)" class="py-3 rounded-xl bg-zinc-100 text-zinc-800 text-xs font-bold tap-scale">Matikan Kamera</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2.5">
+        <label class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold text-center tap-scale">
+            Scan dari Foto
+            <input id="ak-scan-photo-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="akScanFromPhoto(event)">
+        </label>
+        <button onclick="akScanCamera(true)" class="py-2.5 rounded-xl border border-zinc-200 text-zinc-600 text-[11px] font-bold tap-scale">Coba Kamera Lagi</button>
     </div>
     <label class="block">
         <span class="text-[11px] font-semibold text-zinc-600">Atau ketik barcode manual</span>

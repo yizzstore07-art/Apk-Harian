@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
     static final String EXTRA_OPEN_TAB = "open_tab";
     static final int REQ_POST_NOTIFICATIONS = 4001;
     static final int REQ_OPEN_BACKUP = 4002;
+    static final int REQ_CAMERA_PERMISSION = 4003;
 
     /** Instance aktif, dipakai jembatan untuk mengirim hasil pemilihan berkas cadangan. */
     static MainActivity current;
@@ -170,9 +171,24 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Kabari halaman bahwa izin kamera sudah dijawab pengguna. */
+    static void tellCameraPermission(boolean granted) {
+        MainActivity act = current;
+        WebView wv = act == null || act.getBridge() == null ? null : act.getBridge().getWebView();
+        if (wv == null) return;
+        wv.post(() -> wv.evaluateJavascript(
+                "window.akCameraPermission&&window.akCameraPermission(" + (granted ? "true" : "false") + ");", null));
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA_PERMISSION) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) toast("Izin kamera ditolak — aktifkan di Setelan → Aplikasi → AmanahKu → Izin");
+            tellCameraPermission(granted);
+            return;
+        }
         if (requestCode == REQ_POST_NOTIFICATIONS) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (!granted) {

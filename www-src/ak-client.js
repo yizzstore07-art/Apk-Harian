@@ -382,7 +382,8 @@
         pairUri(extra) {
             const e = extra || {};
             const ws = this.workspace || {};
-            const host = String(this.baseUrl || '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+            // host boleh ditimpa (mis. IP LAN hasil penemuan) supaya QR bisa dipakai HP lain.
+            const host = String(e.host || this.baseUrl || '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
             const params = [
                 'h=' + encodeURIComponent(host),
                 'r=' + encodeURIComponent(e.room || ws.room || ''),

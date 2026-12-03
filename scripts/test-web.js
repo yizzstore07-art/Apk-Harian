@@ -1210,6 +1210,36 @@ async function main() {
   });
 
   // ------------------------------------ MODE APK: penemuan server otomatis
+  await check('Pengaturan menampilkan panel server nyata (START/STOP, IP, port, status)', () => {
+    const box = d.getElementById('ak-settings-server');
+    assert(box, 'wadah panel server di Pengaturan tidak ada');
+    assert(box.querySelector('[data-srv="start"]'), 'tombol START tidak ada');
+    assert(box.querySelector('[data-srv="stop"]'), 'tombol STOP tidak ada');
+    assert(box.querySelector('[data-srv="ip"]'), 'baris IP lokal tidak ada');
+    assert(box.querySelector('[data-srv="status"]'), 'baris status tidak ada');
+    assert(box.querySelector('[data-srv="port"]').textContent === '8787', 'port default bukan 8787');
+    const hint = box.querySelector('[data-srv="hint"]').textContent;
+    assert(/APK|browser/i.test(hint), 'keterangan panel tidak jelas: ' + hint);
+    return 'panel ada di Pengaturan & Team; di browser dijelaskan bahwa port hanya bisa dibuka APK';
+  });
+
+  await check('Layar masuk menjelaskan siapa yang membuat akun (Owner/Operator/Scanner)', async () => {
+    win.akGo('login');
+    win.akShowLoginMode('login');
+    const box = d.getElementById('ak-onboard');
+    assert(!box.classList.contains('hidden'), 'penjelasan akun tidak tampil');
+    const t = box.textContent;
+    for (const who of ['Owner', 'Operator', 'Scanner', 'Buat Workspace', 'Anggota']) {
+      assert(t.includes(who), 'penjelasan tidak menyebut ' + who);
+    }
+    // tombol "Buat Workspace" membuka form Owner
+    win.akShowLoginMode('setup');
+    assert(!d.getElementById('ak-form-setup').classList.contains('hidden'), 'form setup tidak terbuka');
+    assert(box.classList.contains('hidden'), 'penjelasan masih tampil di form setup');
+    win.akShowLoginMode('login');
+    return 'Owner dibuat di HP ini; Operator & Scanner lewat Anggota/undangan';
+  });
+
   await check('APK: HP Scanner menemukan server sendiri (tanpa mengetik IP) & Room ID terisi', async () => {
     const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
     const realPort = srv.server.address().port;
@@ -1228,17 +1258,24 @@ async function main() {
       async request(o) {
         const headers = { 'Content-Type': 'application/json' };
         if (o.token) headers.Authorization = 'Bearer ' + o.token;
-        const res = await fetch(o.baseUrl + o.path, {
-          method: o.method, headers, body: o.bodyJson || undefined,
-        });
-        return { status: res.status, body: await res.text(), error: '' };
+        try {
+          const res = await fetch(o.baseUrl + o.path, {
+            method: o.method, headers, body: o.bodyJson || undefined,
+          });
+          return { status: res.status, body: await res.text(), error: '' };
+        } catch (e) {
+          // seperti plugin native: kegagalan jaringan jadi status 0, bukan exception
+          return { status: 0, body: '', error: 'offline' };
+        }
       },
       async wsOpen() { return { ok: true, error: '' }; },
       async wsSend() { return { ok: true }; },
       async wsClose() { return { ok: true }; },
       addListener() { return { remove() {} }; },
-      async start() { return { running: false, error: 'uji tanpa port' }; },
-      async status() { return { running: false, port: 8787, ips: '', clients: 0 }; },
+      running: false,
+      async start() { return this.running ? this.status() : { running: false, port: 8787, ips: '', clients: 0, error: 'uji' }; },
+      async stop() { this.running = false; return this.status(); },
+      async status() { return { running: this.running, port: 8787, ips: this.running ? '192.168.1.5' : '', clients: this.running ? 1 : 0 }; },
       async announce() { return { ok: true }; },
     };
     const apk = new JSDOM(html, {
@@ -1275,8 +1312,54 @@ async function main() {
     await aw.akLogin();
     await waitFor(() => aw.AK.user && aw.AK.user.role === 'OWNER', 8000, 'login lewat plugin native');
     assert(aw.AKClient.baseUrl === netState.base, 'alamat berubah setelah login');
+
+    // --- panel server nyata: START/STOP, status, IP, port, Room ID
+    plugin.running = true;
+    await aw.akStartLocalServer(true);
+    const srvText = (name) => ad.querySelector('[data-srv="' + name + '"]').textContent;
+    assert(srvText('status') === 'RUNNING', 'status panel bukan RUNNING: ' + srvText('status'));
+    assert(srvText('pill') === 'RUNNING', 'pill bukan RUNNING');
+    assert(srvText('port') === '8787', 'port bukan 8787: ' + srvText('port'));
+    assert(srvText('ip') === '192.168.1.5:8787', 'IP lokal tidak tampil: ' + srvText('ip'));
+    assert(srvText('room') === pair.room, 'Room ID tidak tampil otomatis: ' + srvText('room'));
+    assert(srvText('clients') === '1', 'jumlah HP tidak tampil');
+    assert(ad.querySelector('[data-srv="start"]').disabled, 'tombol START masih aktif saat RUNNING');
+    assert(!ad.querySelector('[data-srv="stop"]').disabled, 'tombol STOP mati saat RUNNING');
+
+    // --- QR pairing memakai IP LAN (bukan 127.0.0.1) + undangan otomatis
+    // server stub mengarahkan klien ke 127.0.0.1:8787 (mati di uji), kembalikan ke server nyata
+    aw.AKClient.setBaseUrl(netState.base);
+    aw.localStorage.setItem('amanahku.pair.v1', JSON.stringify({ room: pair.room, pin: pair.pin, at: Date.now() }));
+    await aw.akShowPairQr();
+    const sheet = ad.getElementById('ak-sheet-body').textContent;
+    assert(/192\.168\.1\.5:8787/.test(sheet), 'QR tidak memakai IP LAN: ' + sheet.slice(0, 120));
+    assert(sheet.includes(pair.room), 'Room ID tidak ada di QR');
+    assert(/INV-[A-Z0-9]{6,8}/.test(sheet), 'kode undangan tidak dibuat otomatis: ' + sheet.slice(0, 200));
+    aw.akSheetClose();
+
+    // --- STOP SERVER mengubah status
+    await aw.akStopLocalServer();
+    assert(srvText('status') === 'STOPPED', 'status tidak STOPPED setelah dihentikan');
+    assert(!ad.querySelector('[data-srv="start"]').disabled, 'START tidak aktif lagi');
+
+    // --- kamera: izin diminta lewat jembatan native, ada cadangan "Scan dari Foto"
+    assert(typeof aw.akCameraPermission === 'function', 'window.akCameraPermission tidak ada');
+    assert(typeof aw.akScanFromPhoto === 'function', 'Scan dari Foto tidak ada');
+    assert(ad.getElementById('ak-scan-video'), 'elemen video kamera tidak ada');
+    let mintaIzin = 0;
+    aw.Android.cameraState = () => 'prompt';
+    aw.Android.requestCameraPermission = () => { mintaIzin++; aw.Android.cameraState = () => 'granted'; };
+    aw.akGo('scan');
+    aw.akScanCamera(true);
+    assert(mintaIzin === 1, 'izin kamera tidak diminta lewat native');
+    assert(/Menunggu izin kamera/.test(ad.getElementById('ak-scan-cam-info').textContent), 'status izin tidak tampil');
+    aw.akCameraPermission(true);
+    await new Promise(r => setTimeout(r, 60));
+    const camInfo = ad.getElementById('ak-scan-cam-info').textContent;
+    assert(/foto|manual|tidak mendukung/i.test(camInfo), 'pesan fallback kamera tidak jelas: ' + camInfo);
+    aw.AKClient.setBaseUrl(netState.base);
     apk.window.close();
-    return 'discover() → ' + netState.base + ' → Room ' + pair.room + ' → login OWNER lewat plugin';
+    return 'discover() → ' + netState.base + ' → login → START/STOP + IP 192.168.1.5:8787 + QR ber-IP LAN + izin kamera';
   });
 
   function disc(doc) {
