@@ -142,6 +142,18 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 # browser: http://IP-KOMPUTER:8787
 ```
 
+## 6b. Hasil build (terverifikasi)
+
+| Item | Hasil |
+|---|---|
+| Workflow | `47190829805` — **success** (commit `0889aba`) |
+| Uji web / server | 61 lulus / **55 lulus** (termasuk uji browser nyata) |
+| Unit test native | 24 lulus |
+| APK rilis | `AmanahKu-release.apk` — **7.810.382 byte** |
+| SHA-256 | `06d9e9f06bd87805f11444cda9ce1a89e0f247abff02821dbe657ad4f6d5c42c` |
+| Verifikasi | `sha256sum -c SHA256SUMS.txt` → **OK** |
+| Isi APK | `assets/public/index.html` memuat `ak-sidebar` (38×), `ak-table` (15×), `setStatusBarTheme`; aset web ikut terpaket |
+
 ### C. Build APK
 
 ```bash
