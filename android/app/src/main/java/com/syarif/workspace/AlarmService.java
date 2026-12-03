@@ -42,6 +42,9 @@ public class AlarmService extends Service {
 
     static final String CHANNEL_ACTIVITY = "kegiatan_channel_v1";
     static final String CHANNEL_ADZAN = "adzan_channel_v1";
+    /** Channel baru: tetap IMPORTANCE_HIGH walau channel v1 pernah diturunkan pengguna. */
+    static final String CHANNEL_ACTIVITY_V2 = "kegiatan_alarm_v2";
+    static final String CHANNEL_ADZAN_V2 = "adzan_alarm_v2";
 
     private static final int REQUIRED_NOTIFICATION_ID = 7101; // notifikasi foreground wajib
     private static final long SNOOZE_MS = 5 * 60 * 1000L;
@@ -85,6 +88,31 @@ public class AlarmService extends Service {
         String s = alarmIntent.getStringExtra(AlarmScheduler.EXTRA_SOUND);
         Notifications.showAlarm(context, id, t == null ? "Pengingat" : t, b == null ? "" : b,
                 AlarmScheduler.normalizeSound(s), context.getString(R.string.notif_action_stop));
+    }
+
+    /** Apakah ada alarm yang sedang berbunyi (dipakai tombol Matikan & jembatan web). */
+    private static volatile boolean active = false;
+
+    static boolean isRinging() {
+        return active;
+    }
+
+    /** Dihentikan dari UI aplikasi (bukan dari notifikasi). */
+    static void stopAlarm(Context context) {
+        Intent svc = new Intent(context, AlarmService.class).setAction(ACTION_STOP);
+        try {
+            // startService (bukan startForegroundService): perintah berhenti tidak wajib
+            // menampilkan notifikasi foreground, jadi aman walau service belum berjalan.
+            context.startService(svc);
+        } catch (Exception e) {
+            context.stopService(new Intent(context, AlarmService.class));
+        }
+    }
+
+    /** Tunda 5 menit dari UI aplikasi. */
+    static void snoozeFromUi(Context context, int id, String title, String body, String soundType) {
+        AlarmScheduler.snooze(context, id, title, body, soundType, SNOOZE_MS);
+        stopAlarm(context);
     }
 
     /** Menghapus notifikasi alarm tertentu (dipakai saat jadwal dibatalkan). */
@@ -179,6 +207,7 @@ public class AlarmService extends Service {
         Notifications.ensureChannels(this);
         releaseAudio();
         ringing = true;
+        active = true;
 
         Notification n = Notifications.buildAlarm(this, alarmId, title, body, soundType,
                 actionIntent(ACTION_SNOOZE, 1), actionIntent(ACTION_STOP, 2), true);
@@ -255,17 +284,33 @@ public class AlarmService extends Service {
         }
     }
 
+    private Runnable vibrateRunnable;
+
     private void startVibration() {
         vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator == null || !vibrator.hasVibrator()) return;
-        long[] pattern = isAdzan()
+        final long[] pattern = isAdzan()
                 ? new long[]{0, 400, 600}
                 : new long[]{0, 600, 400, 600, 400};
-        if (Build.VERSION.SDK_INT >= 26) {
-            vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
-        } else {
-            vibrator.vibrate(pattern, 0);
-        }
+        // Pola satu kali, diulang sendiri lewat Handler: getaran pasti berhenti saat
+        // alarm dimatikan (waveform berulang bawaan tidak selalu bisa dibatalkan OEM).
+        if (vibrateRunnable != null) handler.removeCallbacks(vibrateRunnable);
+        vibrateRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (!ringing || vibrator == null) return;
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                    } else {
+                        vibrator.vibrate(pattern, -1);
+                    }
+                } catch (Exception ignored) {
+                }
+                handler.postDelayed(this, 3000);
+            }
+        };
+        vibrateRunnable.run();
     }
 
     private void releaseAudio() {
@@ -283,6 +328,10 @@ public class AlarmService extends Service {
             } catch (Exception ignored) {
             }
             player = null;
+        }
+        if (vibrateRunnable != null) {
+            handler.removeCallbacks(vibrateRunnable);
+            vibrateRunnable = null;
         }
         if (vibrator != null) {
             try {
@@ -302,7 +351,12 @@ public class AlarmService extends Service {
     private void stopRinging(int remainingImportance) {
         boolean wasRinging = ringing;
         ringing = false;
+        active = false;
         releaseAudio();
+        if (vibrateRunnable != null) {
+            handler.removeCallbacks(vibrateRunnable);
+            vibrateRunnable = null;
+        }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (wasRinging) {
             if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);

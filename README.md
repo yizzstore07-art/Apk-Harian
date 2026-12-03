@@ -1,6 +1,13 @@
-# Syarif Workspace / AmanahKu — APK Android (Capacitor 6 + Java native)
+# AmanahKu — APK Android (Capacitor 6 + Java native)
 
-Aplikasi hasil pembungkusan HTML asli (`www-src/index.html`) menjadi APK Android yang **100% offline**.
+Aplikasi bernama **AmanahKu** (nama di layar utama & Play Store), dibangun dari HTML asli
+milik pemilik aplikasi. Ikon launcher: perisai emas + centang pada latar teal bergradasi
+(modern, tanpa ornamen AI), tersedia untuk semua density, adaptive icon (Android 8+),
+varian bulat, dan themed/monochrome icon (Android 13+).
+
+Aplikasi hasil pembungkusan HTML asli (`www-src/index.html`) menjadi APK Android. Semua fitur
+keuangan, agenda, PKL, catatan, foto profil, dan alarm tetap **100% offline**; hanya **kirim kode & chat**
+antar 3 user yang memakai kode ruang (butuh internet, dan tetap bisa dipakai manual saat offline).
 Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 
 1. Aset CDN (Tailwind & Google Fonts) diganti aset lokal → UI benar saat offline.
@@ -9,32 +16,61 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
    (`api.aladhan.com`, `nominatim`), streaming adzan (islamcan / qurancentral), dan deteksi lokasi GPS.
    Jadwal sholat tetap ada dari data kota bawaan + perhitungan astronomi lokal (Kemenag RI),
    dan suara adzan tetap ada dari `adzan.mp3` di dalam app.
-4. **Fitur baru (versi ini):** laporan PKL (jurnal harian + identitas + rekap) dengan **ekspor PDF**
-   satu tombol, **foto profil** (dikompres lalu disimpan offline), dan **catatan** (cari, tag, sematkan).
+4. Laporan PKL (jurnal harian + identitas + rekap) dengan **ekspor PDF** satu tombol,
+   **foto profil** (dikompres lalu disimpan offline), dan **catatan** (cari, tag, sematkan).
    Suara pengingat sholat memakai **azan asli** (`res/raw/adzan.mp3`).
+5. **Data awal kosong:** aplikasi yang baru dipasang tidak berisi contoh apa pun — tidak ada
+   transaksi, kegiatan, tabungan, catatan, jurnal PKL, atau produk contoh, nama profil kosong
+   ("Belum diisi"), saldo Rp 0. Semua diisi sendiri oleh pemilik.
+6. **Versi 1.5 — toko & 3 user:**
+   - Login 3 user: **Devan** & **Syandi** (petugas) dan **Syarif** (Operator).
+   - **Scan produk**: kamera **atau foto galeri**. Pemindai memakai decoder sendiri
+     (`www-src/barcode1d.js`) untuk **barcode batang EAN-13 / EAN-8 / UPC-A / Code-128 / Code-39**
+     plus **QR** (jsQR) — tidak butuh Google Play Services, jadi barcode produk kemasan
+     (contoh `8994324300583`) tetap terbaca. Bisa juga ketik kode manual.
+   - **Kirim kode ke Operator**: setiap kiriman mendapat **kode tiket** (mis. `AB1234`).
+   - **Terima Operator**: panel khusus Operator untuk **Terima**/**Tolak**, plus **input kode manual**
+     (dipakai bila HP sedang tanpa internet).
+   - **Chat** antar 3 user (teks) — memakai **kode ruang** di server publik tanpa akun/API key
+     (`ntfy.sh`, bisa diganti di Pengaturan). Pesan yang gagal terkirim masuk antrean dan dikirim
+     ulang otomatis saat ada sinyal. **Fitur lain tetap 100% offline.**
+   - Perbaikan alarm: lihat bagian *Perbaikan alarm 1.5*.
 
 | Item | Nilai |
 |---|---|
 | Paket | `com.syarif.workspace` |
-| Nama aplikasi | Syarif Workspace |
+| Nama aplikasi | **AmanahKu** |
 | Capacitor | 6.2.4 (Android) |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
-| APK debug | `apk/SyarifWorkspace-debug.apk` · versionCode 4 / versionName 1.3 |
+| APK debug | `apk/AmanahKu-release.apk` (9,1 MB) · versionCode 6 / versionName 1.5 |
 | Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
-| SHA-256 APK | `d0471a2e89077ab2c7ffbf4bea21fd5671e87ce159b84f49452eabf0888763c2` |
-| Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
+| SHA-256 APK | `8964edbe240f19014190b8f122dd0ddce7dddfad93d19eaafc0b8dd9847d8829` |
+| Build CI | GitHub Actions → artifact `AmanahKu-release-apk`, salinan juga di branch `ci-artifact` |
+
+## Perbaikan alarm 1.5 (notifikasi tidak muncul & suara berbunyi terus)
+
+| Masalah | Penyebab | Perbaikan |
+|---|---|---|
+| Notifikasi alarm tidak muncul, tapi suara/vibrasi jalan | Channel lama `*_v1` bisa diturunkan/dimatikan pengguna (mis. tidak sengaja di pengaturan Android) sehingga tidak ada notifikasi; action "Matikan" hanya ada di notifikasi | Channel baru `kegiatan_alarm_v2` / `adzan_alarm_v2` (**IMPORTANCE_HIGH**) + channel lama tetap dibuat; notifikasi alarm `ongoing` (tidak bisa digeser hilang) dan selalu punya tombol **Matikan**; panel **Matikan / Tunda 5 menit** tampil di dalam aplikasi saat dibuka dari alarm (`AlarmOverlay.java`) |
+| Suara tidak berhenti walau sudah ditekan Matikan | getaran memakai waveform berulang (`repeat=0`) yang tidak selalu bisa dibatalkan, dan nada WebView bisa dipicu ulang setelah alarm dimatikan | getaran dijadwalkan sendiri lewat `Handler` (bisa dibatalkan), nada JS hanya berbunyi bila ada alarm aktif (`if (!currentActiveAlarmPayload) return;`), banner alarm dibatasi 60 detik (adzan 5 menit), dan tombol **Matikan Semua Alarm & Suara** di Pengaturan memanggil `window.Android.stopAlarm()` |
+| Izin notifikasi pernah ditolak → alarm bisu selamanya | Dialog izin tidak muncul lagi setelah "jangan tanya lagi" | Jika izin ditolak, aplikasi langsung membuka **pengaturan notifikasi** app; panel **Perhatian** di Pengaturan menjelaskan penyebab (notifikasi, channel, izin Alarm & pengingat, batas baterai) + tombol **Perbaiki** |
+| Jadwal adzan besok tidak terpasang | jadwal hanya disinkronkan saat data berubah | sinkronisasi ulang otomatis tiap 5 menit dan setiap app kembali tampil |
 
 ## Isi repositori
 
 ```
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
+www-src/market.js             fitur toko: 3 user, scan produk, kirim & terima kode, chat, sinkron kode ruang
+www-src/barcode1d.js          decoder barcode 1D offline (EAN-13/8, UPC-A, Code-128, Code-39) — diuji saat build
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           25 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
-native/java/...               kode native Java (alarm, service, bridge, boot receiver)
+scripts/test-web.js           40 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
+native/java/...               kode native Java (alarm, service, bridge, boot receiver, panel Matikan alarm)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
+native/res/mipmap-*/…         ikon launcher AmanahKu (20 PNG) + adaptive v26/v33 + sumber SVG
+native/res/drawable/ic_launcher_background.xml  latar gradasi ikon
 native/res/raw/alarm.mp3      nada alarm kegiatan (9 detik, diputar berulang)
-native/test/...               19 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot, PDF, cadangan
+native/test/...               24 unit test native (Robolectric): AlarmManager, notifikasi, suara, reboot, PDF, cadangan, panel Matikan
 .github/workflows/build-apk.yml  build APK + jalankan semua tes
 TESTING.md                    cara uji + hasil apa adanya (termasuk yang belum bisa diuji di sini)
 PERMISSIONS.md                petunjuk izin yang wajib diberikan setelah instal
@@ -43,8 +79,8 @@ PERMISSIONS.md                petunjuk izin yang wajib diberikan setelah instal
 ## Cara membuat APK
 
 **Otomatis (tanpa PC):** buka tab **Actions → Build APK → Run workflow** (atau push ke `main`/`arena/**`).
-Setelah selesai, unduh artifact `SyarifWorkspace-debug-apk`, atau ambil dari branch `ci-artifact`
-(`SyarifWorkspace-debug.apk` + `SHA256SUMS.txt`).
+Setelah selesai, unduh artifact `AmanahKu-release-apk`, atau ambil dari branch `ci-artifact`
+(`AmanahKu-release.apk` + `SHA256SUMS.txt`).
 
 **Di PC:**
 
@@ -55,7 +91,7 @@ node scripts/test-web.js         # uji integrasi web
 npx cap sync android
 python3 scripts/apply-native.py  # izin, receiver, service, window.Android, unit test
 cd android && ./gradlew :app:testDebugUnitTest assembleDebug
-# hasil: android/app/build/outputs/apk/debug/app-debug.apk
+# hasil: android/app/build/outputs/apk/release/app-release.apk (build rilis, untuk dipasang)
 ```
 
 ## Cara kerja alarm (native, bukan JS)
@@ -149,7 +185,7 @@ Kalau HP masih berisi APK versi lama (1.0/1.1, kunci berbeda):
 
 1. Buka app lama → **Profil → Simpan File** (cadangan `.json` masuk folder **Unduhan**).
 2. Hapus app lama (uninstall).
-3. Pasang APK baru dari `apk/SyarifWorkspace-debug.apk`.
+3. Pasang APK baru dari `apk/AmanahKu-release.apk`.
 4. Buka app → **Profil → Muat File** → pilih cadangan tadi.
 
 Cadangan berisi seluruh data (keuangan, tabungan, agenda, PKL, catatan, foto profil, pengaturan).

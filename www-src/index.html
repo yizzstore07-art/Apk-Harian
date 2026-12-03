@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  AmanahKu / Syarif Workspace — versi APK (Capacitor 6, 100% offline).
+  AmanahKu — versi APK (Capacitor 6, 100% offline).
   Tailwind & font dikompilasi lokal (tailwind.css, fonts/), tanpa CDN.
   triggerReminderAlert() melewati alarm nyata saat engine native aktif (cegah alarm ganda);
   key berawalan "test-" tetap diputar di JS.
@@ -17,9 +17,13 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <title>AmanahKu — Muhammad Syarif</title>
+    <title>AmanahKu</title>
+    <!-- Aplikasi: AmanahKu (nama & ikon APK). Nama pemilik tetap di profil. -->
     <!-- Tailwind CSS lokal (hasil compile, bukan CDN) agar UI tetap benar saat offline -->
     <link rel="stylesheet" href="tailwind.css">
+    <!-- Pemindai barcode offline: decoder 1D sendiri (EAN/UPC/Code-128/Code-39) + jsQR -->
+    <script src="barcode1d.js"></script>
+    <script src="jsQR.js"></script>
     
     <style>
         /* Font lokal (Plus Jakarta Sans variable) supaya tampilan tetap sama tanpa internet */
@@ -244,12 +248,12 @@
     <!-- ================= TOP BAR MINIMALIS (STICKY FULL WIDTH) ================= -->
     <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-zinc-200/80 px-5 py-3.5 flex items-center justify-between">
         <div class="flex items-center gap-3 cursor-pointer tap-scale" onclick="switchTab('profil')">
-            <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-900 text-white flex items-center justify-center text-xs font-bold tracking-wider shrink-0 overflow-hidden">
-                MS
+            <div id="topbar-avatar" class="w-9 h-9 rounded-full bg-zinc-200 text-zinc-500 flex items-center justify-center text-xs font-bold tracking-wider shrink-0 overflow-hidden">
+                ?
             </div>
             <div>
                 <p class="text-[11px] font-medium text-zinc-500 leading-none" id="topbar-date">Kamis, 26 Nov</p>
-                <h1 class="text-sm font-bold text-zinc-900 mt-1 leading-none" id="topbar-name">Muhammad Syarif</h1>
+                <h1 class="text-sm font-bold text-zinc-900 mt-1 leading-none" id="topbar-name">Belum diisi</h1>
             </div>
         </div>
 
@@ -746,16 +750,16 @@
             <!-- Kartu Identitas -->
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 flex items-center gap-4">
                 <button type="button" onclick="pickProfilePhoto()" title="Ganti foto profil" class="relative shrink-0 group">
-                    <div id="profile-badge" class="w-14 h-14 rounded-full bg-zinc-900 text-white flex items-center justify-center text-lg font-extrabold tracking-wider overflow-hidden">
-                        MS
+                    <div id="profile-badge" class="w-14 h-14 rounded-full bg-zinc-200 text-zinc-500 flex items-center justify-center text-lg font-extrabold tracking-wider overflow-hidden">
+                        ?
                     </div>
                     <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-white border border-zinc-200 flex items-center justify-center shadow-2xs">
                         <svg class="w-3 h-3 text-zinc-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                     </span>
                 </button>
                 <div class="min-w-0 flex-1">
-                    <h2 class="text-base font-extrabold text-zinc-900 truncate" id="profile-name-display">Muhammad Syarif</h2>
-                    <p class="text-xs text-zinc-500 mt-0.5 line-clamp-2" id="profile-bio-display">Mengelola usaha, catatan harian, dan ibadah dengan teratur.</p>
+                    <h2 class="text-base font-extrabold text-zinc-900 truncate" id="profile-name-display">Belum diisi</h2>
+                    <p class="text-xs text-zinc-500 mt-0.5 line-clamp-2" id="profile-bio-display">Ketuk untuk mengisi profil</p>
                     <div class="inline-flex items-center gap-1 mt-2 text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-2.5 py-0.5 rounded-md max-w-full">
                         <svg class="w-3 h-3 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
                         <span id="profile-city-display" class="truncate">Cirebon</span>
@@ -778,7 +782,7 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Nama Lengkap</label>
-                        <input type="text" id="input-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                        <input type="text" id="input-name" placeholder="Nama lengkap Anda" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Bio / Catatan Singkat</label>
@@ -832,45 +836,292 @@
                 </button>
             </div>
 
+            <!-- Laporan Bug / Masalah aplikasi -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-zinc-900">Laporan Bug</h3>
+                        <p class="text-xs text-zinc-500">Ada fitur bermasalah? Tulis di sini lalu kirim ke pengembang.</p>
+                    </div>
+                    <span id="bug-count-badge" class="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-2 py-1 rounded-md shrink-0">0</span>
+                </div>
+
+                <form onsubmit="submitBugReport(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Fitur / bagian yang bermasalah</label>
+                        <select id="bug-area" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="Alarm &amp; Adzan">Alarm &amp; Adzan</option>
+                            <option value="Scan Produk">Scan Produk</option>
+                            <option value="Kirim &amp; Terima Kode">Kirim &amp; Terima Kode</option>
+                            <option value="Chat">Chat</option>
+                            <option value="Keuangan &amp; Tabungan">Keuangan &amp; Tabungan</option>
+                            <option value="Agenda">Agenda</option>
+                            <option value="Laporan PKL">Laporan PKL</option>
+                            <option value="Catatan">Catatan</option>
+                            <option value="Profil &amp; Cadangan">Profil &amp; Cadangan</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Yang terjadi</label>
+                        <textarea id="bug-detail" rows="3" required placeholder="Contoh: alarm sholat tidak muncul di notifikasi, padahal suara berbunyi" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="submit" class="py-2.5 px-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan Laporan</button>
+                        <button type="button" onclick="copyBugReport()" class="py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Salin Laporan</button>
+                    </div>
+                    <button type="button" onclick="exportBugReports()" class="w-full py-2.5 px-3 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 tap-scale">Ekspor ke Dokumen (PDF)</button>
+                </form>
+
+                <div id="bug-list" class="space-y-2 pt-1"></div>
+            </div>
+
+        </section>
+
+        <!-- ==================== 8. TAB TOKO: SCAN PRODUK, KIRIM & TERIMA KODE ==================== -->
+        <section id="view-market" class="view-section hidden space-y-5">
+
+            <!-- Kartu user aktif -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div id="ak-active-user" class="flex items-center gap-2.5 min-w-0"></div>
+                    <button onclick="akLogout()" class="px-3 py-1.5 rounded-lg border border-zinc-200 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 transition tap-scale shrink-0">Keluar</button>
+                </div>
+                <p id="ak-role-info" class="text-[11px] text-zinc-500 mt-2 leading-relaxed"></p>
+                <div id="sync-status" class="text-[11px] mt-2"></div>
+                <p id="sync-pending" class="text-[10px] font-semibold text-amber-600 mt-1 hidden"></p>
+            </div>
+
+            <!-- Pilih user (login) -->
+            <div id="ak-login-card" class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-zinc-900">Masuk sebagai</h3>
+                <p class="text-xs text-zinc-500">Pilih salah satu user. Devan &amp; Syandi mengirim kode produk, Syarif Operator yang menerima.</p>
+                <div id="ak-login-list" class="space-y-2"></div>
+            </div>
+
+            <!-- Menu utama setelah login -->
+            <div id="ak-main-card" class="hidden space-y-4">
+                <!-- Pintasan operator: terima kode tepat di layar utama -->
+                <button onclick="akBukaTerimaKode()" class="w-full flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-600 text-white tap-scale">
+                    <span class="text-left">
+                        <span class="block text-sm font-extrabold">Terima Kode dari Petugas</span>
+                        <span class="block text-[11px] text-emerald-50 mt-0.5">Ketuk untuk buka panel terima kode</span>
+                    </span>
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="akOpenScan()" class="flex flex-col items-start gap-1.5 p-4 rounded-2xl bg-zinc-900 text-white tap-scale">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+                        <span class="text-xs font-extrabold">Scan Produk</span>
+                        <span class="text-[10px] text-zinc-400">Kirim kode ke operator</span>
+                    </button>
+                    <button onclick="akOpenChat()" class="relative flex flex-col items-start gap-1.5 p-4 rounded-2xl border border-zinc-200 bg-white tap-scale">
+                        <span id="ak-chat-badge" class="absolute top-2.5 right-2.5 hidden min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                        <svg class="w-5 h-5 text-zinc-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                        <span class="text-xs font-extrabold text-zinc-900">Chat</span>
+                        <span class="text-[10px] text-zinc-500">Devan · Syandi · Syarif</span>
+                    </button>
+                </div>
+
+                <!-- Master produk tersimpan -->
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-zinc-900">Produk Tersimpan</h3>
+                        <span class="text-[11px] font-semibold text-zinc-500" id="ak-product-count">0</span>
+                    </div>
+                    <div id="ak-product-list" class="flex flex-wrap gap-2 mt-2.5"></div>
+                </div>
+
+                <!-- Panel Operator: terima kode -->
+                <div id="operator-panel" class="hidden bg-white border border-zinc-200/90 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-sm font-bold text-zinc-900">Terima Operator</h3>
+                            <p class="text-[11px] text-zinc-500">Kode kiriman dari petugas</p>
+                        </div>
+                        <span id="ak-operator-badge" class="hidden min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                    </div>
+                    <div id="operator-order-list" class="space-y-2.5"></div>
+                    <div class="pt-2 border-t border-zinc-100">
+                        <label class="block text-[11px] font-semibold text-zinc-600 mb-1">Titip kode manual (tanpa internet)</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="operator-manual-input" placeholder="Contoh: AB1234" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-zinc-200 text-sm font-bold tracking-widest uppercase text-zinc-900 focus:outline-none focus:border-zinc-900">
+                            <button onclick="akTerimaManual()" class="px-4 rounded-xl bg-zinc-900 text-white text-xs font-bold shrink-0 tap-scale">Terima</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Riwayat kode saya -->
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 space-y-2.5">
+                    <h3 class="text-sm font-bold text-zinc-900">Kode yang Saya Kirim</h3>
+                    <div id="my-order-list" class="space-y-2"></div>
+                </div>
+
+                <!-- Riwayat aktivitas -->
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4">
+                    <h3 class="text-sm font-bold text-zinc-900 mb-2">Aktivitas Terakhir</h3>
+                    <div id="ak-log-list" class="space-y-1.5"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 9. TAB CHAT ==================== -->
+        <section id="view-chat" class="view-section hidden space-y-4">
+            <div class="flex items-center gap-2">
+                <button onclick="akOpenMarket()" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <div class="min-w-0">
+                    <h2 class="text-sm font-extrabold text-zinc-900 truncate">Chat <span id="chat-peer-name">Syarif</span></h2>
+                    <p class="text-[11px] text-zinc-500">Pesan teks antar user AmanahKu</p>
+                </div>
+            </div>
+
+            <div id="chat-contacts" class="flex flex-wrap gap-2"></div>
+
+            <div class="bg-zinc-50 border border-zinc-200/90 rounded-2xl p-3">
+                <div id="chat-messages" class="space-y-2 h-[52vh] overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="flex items-end gap-2">
+                <textarea id="chat-input" rows="1" placeholder="Tulis pesan..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();akKirimChat();}" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900 resize-none"></textarea>
+                <button onclick="akKirimChat()" aria-label="Kirim" class="p-3 rounded-xl bg-zinc-900 text-white tap-scale shrink-0">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </button>
+            </div>
+            <p class="text-[10px] text-zinc-400 leading-relaxed">Pesan dikirim lewat kode ruang (butuh internet). Kalau offline, pesan menunggu sinyal dan kode tiket tetap bisa diketik manual ke Operator.</p>
         </section>
 
     </main>
 
+    <!-- ================= BOTTOM SHEET: SCAN PRODUK ================= -->
+    <div id="sheet-scan" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden flex items-end">
+        <div class="w-full bg-white rounded-t-3xl p-5 pb-8 sheet-panel border-t border-zinc-200 max-h-[92dvh] overflow-y-auto">
+            <div class="w-10 h-1 bg-zinc-200 rounded-full mx-auto mb-4"></div>
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-extrabold text-zinc-900">Scan Produk</h3>
+                    <p class="text-xs text-zinc-500">Barcode / QR, atau ketik kode barang</p>
+                </div>
+                <button onclick="akCloseScan()" class="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <!-- Langkah 1: pilih / ketik kode -->
+            <div id="scan-step-1" class="space-y-3.5">
+                <div class="rounded-2xl overflow-hidden bg-zinc-900 relative hidden" id="scan-camera-box">
+                    <video id="scan-video" class="w-full h-56 object-cover" muted playsinline></video>
+                    <p class="absolute bottom-2 left-0 right-0 text-center text-[10px] font-bold text-white/90">Arahkan kamera ke barcode</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="akOpenCamera()" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold hover:bg-zinc-800 transition tap-scale flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        Buka Kamera
+                    </button>
+                    <button onclick="akPilihFotoBarcode()" class="py-3 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-800 hover:bg-zinc-200 transition tap-scale flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        Scan dari Foto
+                    </button>
+                </div>
+                <input type="file" id="scan-photo-input" accept="image/*" class="hidden" onchange="akScanDariFoto(event)">
+                <p class="text-[10px] text-zinc-400 leading-relaxed -mt-1">Mendukung <b>barcode batang</b> (EAN-13/EAN-8/UPC/Code-128/Code-39) dan <b>QR</b>. Kalau kamera susah fokus, foto barcodenya lalu pilih “Scan dari Foto”.</p>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Kode Produk</label>
+                    <input type="text" id="scan-kode" oninput="akIsiProdukDariKode()" placeholder="Ketik atau tempel kode barcode" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-semibold text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    <p id="scan-produk-info" class="text-[11px] font-semibold text-zinc-500 mt-1"></p>
+                    <p id="scan-kode-info" class="text-[10px] font-semibold text-zinc-400 mt-0.5"></p>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Produk Tersimpan</label>
+                    <div id="scan-quick-list" class="flex flex-wrap gap-2"></div>
+                </div>
+                <button onclick="akScanLanjut()" class="w-full bg-zinc-900 hover:bg-zinc-800 text-white font-semibold py-3.5 rounded-xl text-sm transition tap-scale">Lanjut Kirim Kode</button>
+            </div>
+
+            <!-- Langkah 2: lengkapi & kirim -->
+            <div id="scan-step-2" class="space-y-3.5 hidden">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Nama Produk</label>
+                    <input type="text" id="scan-nama" placeholder="Contoh: Beras Premium 5kg" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Harga Satuan</label>
+                        <input type="number" id="scan-harga" min="0" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Jumlah</label>
+                        <input type="number" id="scan-qty" min="1" value="1" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Catatan untuk Operator</label>
+                    <input type="text" id="scan-catatan" placeholder="Opsional" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="akScanKembali()" class="py-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Kembali</button>
+                    <button onclick="akKirimKode()" class="py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Kirim Kode</button>
+                </div>
+            </div>
+
+            <!-- Hasil -->
+            <div id="scan-hasil" class="hidden mt-3 p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Kode terkirim ke Operator</p>
+                <p id="scan-hasil-kode" class="text-2xl font-extrabold tracking-[0.2em] text-emerald-900 mt-1">--</p>
+                <p id="scan-hasil-info" class="text-[11px] text-emerald-800 mt-1.5 leading-relaxed"></p>
+                <button onclick="akOpenMarket()" class="mt-3 w-full py-2.5 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-emerald-800 tap-scale">Lihat di Toko</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ================= BOTTOM NAVIGATION BAR (FIXED FULL WIDTH) ================= -->
-    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-2 pt-2 nav-safe flex justify-around items-center">
-        <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-900 transition tap-scale">
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-zinc-200/90 px-1 pt-2 nav-safe flex justify-around items-center">
+        <button onclick="switchTab('beranda')" id="tab-btn-beranda" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-900 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            <span class="text-[10px] font-bold">Beranda</span>
+            <span class="text-[9.5px] font-bold">Beranda</span>
         </button>
 
-        <button onclick="switchTab('keuangan')" id="tab-btn-keuangan" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('keuangan')" id="tab-btn-keuangan" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <span class="text-[10px] font-medium">Keuangan</span>
+            <span class="text-[9.5px] font-medium">Keuangan</span>
         </button>
 
-        <button onclick="switchTab('sholat')" id="tab-btn-sholat" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('sholat')" id="tab-btn-sholat" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span class="text-[10px] font-medium">Sholat</span>
+            <span class="text-[9.5px] font-medium">Sholat</span>
         </button>
 
-        <button onclick="switchTab('agenda')" id="tab-btn-agenda" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('agenda')" id="tab-btn-agenda" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-            <span class="text-[10px] font-medium">Agenda</span>
+            <span class="text-[9.5px] font-medium">Agenda</span>
         </button>
 
-        <button onclick="switchTab('pkl')" id="tab-btn-pkl" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('pkl')" id="tab-btn-pkl" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            <span class="text-[10px] font-medium">PKL</span>
+            <span class="text-[9.5px] font-medium">PKL</span>
         </button>
 
-        <button onclick="switchTab('catatan')" id="tab-btn-catatan" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="akOpenMarket()" id="tab-btn-market" class="relative nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+            <span class="text-[9.5px] font-medium">Toko</span>
+            <span id="nav-market-badge" class="hidden absolute top-0 right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <button onclick="akOpenChat()" id="tab-btn-chat" class="relative nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
+            <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span class="text-[9.5px] font-medium">Chat</span>
+            <span id="nav-chat-badge" class="hidden absolute top-0 right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <button onclick="switchTab('catatan')" id="tab-btn-catatan" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="16" y2="7"/></svg>
-            <span class="text-[10px] font-medium">Catatan</span>
+            <span class="text-[9.5px] font-medium">Catatan</span>
         </button>
 
-        <button onclick="switchTab('profil')" id="tab-btn-profil" class="nav-item flex flex-col items-center justify-center py-1 px-2 text-zinc-400 transition tap-scale">
+        <button onclick="switchTab('profil')" id="tab-btn-profil" class="nav-item flex flex-col items-center justify-center py-1 px-1.5 text-zinc-400 transition tap-scale">
             <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <span class="text-[10px] font-medium">Profil</span>
+            <span class="text-[9.5px] font-medium">Profil</span>
         </button>
     </nav>
 
@@ -893,15 +1144,21 @@
                     <label class="cursor-pointer">
                         <input type="radio" name="fin-type" value="in" class="peer hidden" checked>
                         <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-2xs transition">
-                            Pemasok / Masuk
+                            ↑ Pemasukan
                         </div>
                     </label>
                     <label class="cursor-pointer">
                         <input type="radio" name="fin-type" value="out" class="peer hidden">
                         <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-rose-600 peer-checked:shadow-2xs transition">
-                            Pengeluaran
+                            ↓ Pengeluaran
                         </div>
                     </label>
+                </div>
+
+                <!-- Kategori: cepat, tidak wajib diisi manual -->
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Kategori</label>
+                    <div id="fin-categories" class="flex flex-wrap gap-2"></div>
                 </div>
 
                 <div>
@@ -910,8 +1167,8 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Keterangan / Nama Pemasok</label>
-                    <input type="text" id="fin-title" required placeholder="Contoh: Setoran Pemasok / Beli Stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1" id="fin-title-label">Keterangan</label>
+                    <input type="text" id="fin-title" required placeholder="Contoh: Gaji, setoran pemasok, beli stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -1016,6 +1273,21 @@
                     </button>
                 </div>
 
+                <!-- Diagnosa alarm: kenapa notifikasi tidak muncul / suara terus -->
+                <div id="alarm-health" class="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 space-y-2 hidden">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-amber-900">Perhatian: alarm belum sepenuhnya aktif</h4>
+                            <p id="alarm-health-text" class="text-[11px] text-amber-800 mt-0.5 leading-relaxed"></p>
+                        </div>
+                        <button onclick="alarmHealthFix()" class="px-3 py-2 rounded-xl bg-amber-600 text-white text-[11px] font-bold shrink-0 tap-scale">Perbaiki</button>
+                    </div>
+                </div>
+                <button onclick="dismissEverythingAlarm()" class="w-full py-2.5 px-3 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale flex items-center justify-center gap-1.5">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                    Matikan Semua Alarm &amp; Suara yang Berbunyi
+                </button>
+
                 <!-- Toggle Pengingat Sholat -->
                 <div class="flex items-center justify-between py-2 border-b border-zinc-100">
                     <div>
@@ -1088,6 +1360,26 @@
                 <button onclick="syncAllNativeAlarms(true)" class="w-full py-2.5 px-3 rounded-xl bg-zinc-100 text-xs font-bold text-zinc-800 hover:bg-zinc-200 transition tap-scale">
                     Sinkronkan Jadwal Alarm APK
                 </button>
+
+                <!-- Kode ruang kirim kode & chat (3 user) -->
+                <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2.5">
+                    <div>
+                        <h4 class="text-xs font-bold text-zinc-900">Kode Ruang Kirim Kode &amp; Chat</h4>
+                        <p class="text-[11px] text-zinc-500 mt-0.5">Devan, Syandi, dan Syarif harus memakai kode ruang yang sama. Kosongkan/tanpa internet: kirim kode tetap bisa manual.</p>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-600 mb-1">Kode Ruang</label>
+                        <input type="text" id="set-sync-room" class="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-600 mb-1">Server</label>
+                        <input type="text" id="set-sync-base" class="w-full px-3 py-2 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="akSimpanSyncSetting()" class="py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan</button>
+                        <button onclick="akResetMarket()" class="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-[11px] font-bold tap-scale">Hapus Data Toko</button>
+                    </div>
+                </div>
                 <div class="grid grid-cols-2 gap-2.5 pt-0.5">
                     <button onclick="openNativeAlarmPermission()" class="py-2.5 px-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
                         Izin Alarm &amp; Pengingat
@@ -1576,6 +1868,8 @@
 
     <!-- ================= JAVASCRIPT LOGIC ================= -->
     <script>
+        /*__MARKET__*/
+
         // --- 1. DATA JADWAL SHOLAT & KOORDINAT PER KOTA ---
         const PRAYER_CITIES = {
             "Cirebon": { subuh: "04:12", dzuhur: "11:44", ashar: "15:07", maghrib: "17:54", isya: "19:07", tz: "WIB", lat: -6.7320, lng: 108.5523 },
@@ -1608,8 +1902,9 @@
 
         let store = {
             profile: {
-                name: "Muhammad Syarif",
-                bio: "Mengelola usaha, catatan harian, dan ibadah dengan teratur.",
+                // Kosong saat aplikasi baru dipasang: pemilik mengisi sendiri namanya.
+                name: "",
+                bio: "",
                 city: "Cirebon",
                 color: "bg-zinc-900",
                 useGps: false,
@@ -1626,73 +1921,26 @@
                 soundEnabled: true,
                 alarmRepeat: "loop"
             },
-            transactions: [
-                {
-                    id: 1,
-                    type: "in",
-                    title: "Setoran Pemasok Utama",
-                    amount: 3500000,
-                    date: todayStr,
-                    note: "Pembayaran barang minggu ini"
-                },
-                {
-                    id: 2,
-                    type: "out",
-                    title: "Operasional & Kemasan",
-                    amount: 420000,
-                    date: todayStr,
-                    note: "Stok plastik & lakban"
-                }
-            ],
-            activities: [
-                {
-                    id: 101,
-                    title: "Cek stok masuk dari pemasok",
-                    date: todayStr,
-                    time: "08:30",
-                    remindBefore: 15,
-                    desc: "Cocokkan surat jalan dengan jumlah barang di gudang.",
-                    done: true
-                },
-                {
-                    id: 102,
-                    title: "Rekap buku kas & pengeluaran",
-                    date: todayStr,
-                    time: "16:00",
-                    remindBefore: 10,
-                    desc: "Pastikan semua nota hari ini sudah diinput.",
-                    done: false
-                }
-            ],
-            savings: [
-                {
-                    id: 201,
-                    name: "Dana Darurat Usaha",
-                    target: 10000000,
-                    current: 3250000,
-                    deadline: "2026-12-31",
-                    note: "Cadangan operasional 3 bulan"
-                },
-                {
-                    id: 202,
-                    name: "Modal Tambah Stok Pemasok",
-                    target: 5000000,
-                    current: 2100000,
-                    deadline: "2026-12-15",
-                    note: "Ekspansi barang laris"
-                }
-            ],
+            // Aplikasi baru dipasang = benar-benar kosong: tidak ada contoh transaksi,
+            // kegiatan, atau tabungan. Semua diisi sendiri oleh pengguna.
+            transactions: [],
+            activities: [],
+            savings: [],
             // Laporan PKL (jurnal harian + identitas + template laporan)
             pkl: pklStoreDefaults(),
             // Catatan bebas
-            notes: []
+            notes: [],
+            // Laporan bug dari pengguna
+            bugs: [],
+            // Toko: 3 user, scan produk, kirim kode, chat
+            market: marketDefaults()
         };
 
         // Pastikan struktur baru selalu ada walau localStorage lama belum punya.
         // Nilai awal data PKL (dipakai saat pertama kali & saat melengkapi data lama).
         function pklStoreDefaults() {
             return {
-                nama: "Muhammad Syarif",
+                nama: "",            // diisi pengguna (otomatis memakai nama profil bila ada)
                 nis: "", kelas: "", sekolah: "", alamatSekolah: "", teleponSekolah: "",
                 tempat: "", alamat: "", telepon: "", berdiri: "", pimpinan: "", divisi: "",
                 mulai: "", selesai: "", pembimbing: "", guru: "", kesimpulan: "",
@@ -1707,8 +1955,22 @@
             store.pkl = { ...pklStoreDefaults(), ...store.pkl };
             if (!Array.isArray(store.pkl.entries)) store.pkl.entries = [];
             if (!Array.isArray(store.notes)) store.notes = [];
+            if (!Array.isArray(store.bugs)) store.bugs = [];
             if (!store.profile) store.profile = {};
             if (typeof store.profile.photo !== 'string') store.profile.photo = null;
+            // Struktur fitur toko (user, produk, kode, chat) selalu tersedia.
+            const md = marketDefaults();
+            if (!store.market || typeof store.market !== 'object') store.market = md;
+            const m = store.market;
+            if (!m.users || typeof m.users !== 'object') m.users = md.users;
+            for (const key of ['products', 'orders', 'chats', 'inbox', 'attempts', 'log']) {
+                if (!Array.isArray(m[key])) m[key] = md[key];
+            }
+            if (!m.seen || typeof m.seen !== 'object') m.seen = {};
+            if (!m.readAt || typeof m.readAt !== 'object') m.readAt = md.readAt;
+            if (m.user && !AK_USERS.some(u => u.id === m.user)) m.user = null;
+            if (typeof m.lastPollAt !== 'number') m.lastPollAt = 0;
+            if (typeof m.chatWith !== 'string') m.chatWith = null;
         }
 
         let finFilter = 'all';
@@ -1737,8 +1999,8 @@
                     const parsed = JSON.parse(raw);
                     store = { ...store, ...parsed };
                     store.profile = {
-                        name: "Muhammad Syarif",
-                        bio: "Mengelola usaha, catatan harian, dan ibadah dengan teratur.",
+                        name: "",
+                        bio: "",
                         city: "Cirebon",
                         color: "bg-zinc-900",
                         useGps: false,
@@ -1757,11 +2019,9 @@
                         alarmRepeat: "loop",
                         ...(parsed.settings || {})
                     };
-                    if (!Array.isArray(store.savings)) {
-                        store.savings = [
-                            { id: 201, name: "Dana Darurat Usaha", target: 10000000, current: 3250000, deadline: "2026-12-31", note: "Cadangan operasional" }
-                        ];
-                    }
+                    // Data lama (cadangan versi terdahulu) tetap dipertahankan; yang tidak
+                    // punya array sama sekali diisi kosong, bukan contoh.
+                    if (!Array.isArray(store.savings)) store.savings = [];
                     store.activities = (store.activities || []).map(a => ({
                         ...a,
                         date: a.date || todayStr,
@@ -1837,17 +2097,19 @@
             if (tabId === 'sholat' && !compassActive) {
                 enableCompassSensor(true);
             }
+            if (tabId === 'chat') akMarkRead();
+            if (tabId === 'market') akRenderAll();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         // --- 6. PROFIL, KOTA & LOKASI GPS PRESISI ---
         function getInitials(name) {
-            return (name || 'MS')
+            return (name || '?')
                 .trim()
                 .split(/\s+/)
                 .slice(0, 2)
                 .map(n => n[0]?.toUpperCase() || '')
-                .join('') || 'MS';
+                .join('') || '?';
         }
 
         function populateCities() {
@@ -2165,7 +2427,7 @@
 
             document.getElementById('topbar-date').textContent = dateStr;
             document.getElementById('prayer-full-date').textContent = fullDateStr;
-            document.getElementById('topbar-name').textContent = name;
+            document.getElementById('topbar-name').textContent = name || 'Belum diisi';
             document.getElementById('topbar-city').textContent = activeSched.label;
 
             const topAvatar = document.getElementById('topbar-avatar');
@@ -2181,8 +2443,8 @@
             const removePhotoBtn = document.querySelector('#profile-photo-actions button:nth-child(2)');
             if (removePhotoBtn) removePhotoBtn.style.display = photo ? '' : 'none';
 
-            document.getElementById('profile-name-display').textContent = name;
-            document.getElementById('profile-bio-display').textContent = bio || '-';
+            document.getElementById('profile-name-display').textContent = name || 'Belum diisi';
+            document.getElementById('profile-bio-display').textContent = bio || (name ? '-' : 'Ketuk "Edit Profil" di bawah untuk mengisi nama Anda.');
             document.getElementById('profile-city-display').textContent = activeSched.label;
 
             document.getElementById('input-name').value = name;
@@ -2199,7 +2461,7 @@
 
         function saveProfileForm(e) {
             e.preventDefault();
-            store.profile.name = document.getElementById('input-name').value.trim() || "Muhammad Syarif";
+            store.profile.name = document.getElementById('input-name').value.trim();
             store.profile.bio = document.getElementById('input-bio').value.trim();
             const chosenLoc = document.getElementById('input-city').value;
             store.profile.useGps = false;
@@ -2626,21 +2888,73 @@
                     document.getElementById('fin-title').value = tx.title;
                     document.getElementById('fin-date').value = tx.date;
                     document.getElementById('fin-note').value = tx.note || '';
+                    finCategory = tx.category || '';
                 }
             } else {
                 document.getElementById('sheet-finance-title').textContent = "Catat Transaksi";
                 document.getElementById('fin-id').value = '';
                 document.querySelector('input[name="fin-type"][value="in"]').checked = true;
+                finCategory = '';
                 document.getElementById('fin-amount').value = '';
                 document.getElementById('fin-title').value = '';
                 document.getElementById('fin-date').value = getLocalDateStr();
                 document.getElementById('fin-note').value = '';
             }
+            bindFinTypeToggle();
+            renderFinCategories(document.querySelector('input[name="fin-type"]:checked').value);
             sheet.classList.remove('hidden');
         }
 
         function closeFinanceSheet() {
             document.getElementById('sheet-finance').classList.add('hidden');
+        }
+
+        // Kategori cepat: pemasukan & pengeluaran (offline, tanpa server)
+        const FIN_CATEGORIES = {
+            in: ['Gaji', 'Setoran Pemasok', 'Penjualan', 'Bonus', 'Hadiah', 'Lainnya'],
+            out: ['Beli Stok', 'Transport', 'Makan', 'Pulsa/Data', 'Listrik/Air', 'Lainnya']
+        };
+        let finCategory = '';
+
+        // pasang sekali: ganti jenis transaksi -> kategori ikut menyesuaikan
+        function bindFinTypeToggle() {
+            document.querySelectorAll('input[name="fin-type"]').forEach(function (el) {
+                if (el.dataset.bound) return;
+                el.dataset.bound = '1';
+                el.addEventListener('change', function () { renderFinCategories(el.value); });
+            });
+        }
+
+        function currentFinType() {
+            const el = document.querySelector('input[name="fin-type"]:checked');
+            return el ? el.value : 'in';
+        }
+
+        function renderFinCategories(type) {
+            const box = document.getElementById('fin-categories');
+            if (!box) return;
+            const list = FIN_CATEGORIES[type || currentFinType()] || FIN_CATEGORIES.in;
+            if (!list.includes(finCategory)) finCategory = '';
+            box.innerHTML = list.map(c => `
+                <button type="button" onclick="pickFinCategory('${c}')"
+                    class="px-3 py-1.5 rounded-full text-[11px] font-bold border transition tap-scale ${finCategory === c
+                        ? 'bg-zinc-900 border-zinc-900 text-white'
+                        : 'bg-white border-zinc-200 text-zinc-600'}">${c}</button>`).join('');
+            const label = document.getElementById('fin-title-label');
+            if (label) label.textContent = (type === 'out') ? 'Keterangan Pengeluaran' : 'Keterangan Pemasukan';
+            const title = document.getElementById('fin-title');
+            if (title) {
+                title.placeholder = (type === 'out')
+                    ? 'Contoh: beli stok, transport, makan'
+                    : 'Contoh: gaji, setoran pemasok, penjualan';
+            }
+        }
+
+        function pickFinCategory(name) {
+            finCategory = (finCategory === name) ? '' : name;
+            renderFinCategories();
+            const title = document.getElementById('fin-title');
+            if (title && !title.value.trim() && finCategory && finCategory !== 'Lainnya') title.value = finCategory;
         }
 
         function submitFinanceForm(e) {
@@ -2652,16 +2966,19 @@
             const date = document.getElementById('fin-date').value;
             const note = document.getElementById('fin-note').value.trim();
 
-            if (amount <= 0 || !title) return;
+            if (amount <= 0 || !title) {
+                notify('Nominal dan keterangan wajib diisi');
+                return;
+            }
 
             if (id) {
                 const idx = store.transactions.findIndex(t => t.id == id);
                 if (idx !== -1) {
-                    store.transactions[idx] = { ...store.transactions[idx], type, amount, title, date, note };
+                    store.transactions[idx] = { ...store.transactions[idx], type, amount, title, date, note, category: finCategory };
                     notify("Transaksi diperbarui");
                 }
             } else {
-                store.transactions.push({ id: Date.now(), type, amount, title, date, note });
+                store.transactions.push({ id: Date.now(), type, amount, title, date, note, category: finCategory });
                 notify("Transaksi dicatat");
             }
 
@@ -2944,12 +3261,26 @@
             document.getElementById('set-sound-enabled').checked = store.settings.soundEnabled;
             document.getElementById('set-alarm-repeat').value = store.settings.alarmRepeat || 'loop';
 
+            const roomEl = document.getElementById('set-sync-room');
+            const baseEl = document.getElementById('set-sync-base');
+            if (roomEl) roomEl.value = store.market.room || AK_SYNC.room;
+            if (baseEl) baseEl.value = store.market.syncBase || AK_SYNC.base;
+
             const envBadge = document.getElementById('apk-env-badge');
             if (envBadge) envBadge.textContent = detectApkRuntime();
 
             updateNotifStatusLabel();
             refreshNativePermissionStatus();
             document.getElementById('sheet-settings').classList.remove('hidden');
+            if (window.__alarmHealthTimer) clearInterval(window.__alarmHealthTimer);
+            window.__alarmHealthTimer = setInterval(() => {
+                if (document.getElementById('sheet-settings').classList.contains('hidden')) {
+                    clearInterval(window.__alarmHealthTimer);
+                    window.__alarmHealthTimer = null;
+                    return;
+                }
+                refreshNativePermissionStatus();
+            }, 2500);
         }
 
         function closeSettingsSheet() {
@@ -2988,11 +3319,74 @@
                 `Baterai tanpa batas: ${ok(st.batteryUnrestricted)}`,
                 `${st.scheduled || 0} alarm terjadwal`
             ];
-            el.textContent = parts.join(' · ');
-            const allOk = st.notifications && st.exactAlarm && st.batteryUnrestricted;
+            const channelBlocked = !!st.channelBlocked;
+            el.textContent = parts.join(' · ') + (channelBlocked ? ' · Channel notifikasi MATI' : '');
+            const allOk = st.notifications && st.exactAlarm && st.batteryUnrestricted && !channelBlocked;
             el.className = allOk
                 ? "text-[11px] font-semibold text-emerald-600 mt-0.5"
                 : "text-[11px] font-semibold text-amber-600 mt-0.5";
+
+            stateAlarmHealth = st;
+            renderAlarmHealth();
+        }
+
+        /* Status diagnosa alarm terakhir (dipakai panel Perhatian). */
+        let stateAlarmHealth = null;
+
+        function alarmHealthProblems() {
+            const st = stateAlarmHealth;
+            if (!st) return [];
+            const out = [];
+            if (st.notifications === false) out.push('Notifikasi HP untuk AmanahKu belum diizinkan, jadi alarm tidak tampil di bar atas.');
+            if (st.channelBlocked) out.push('Channel notifikasi alarm dimatikan di pengaturan Android.');
+            if (st.exactAlarm === false) out.push('Izin "Alarm & pengingat" belum aktif, jadwal bisa terlambat.');
+            if (st.batteryUnrestricted === false) out.push('Baterai masih dibatasi, sistem bisa mematikan alarm saat app ditutup.');
+            return out;
+        }
+
+        function renderAlarmHealth() {
+            const box = document.getElementById('alarm-health');
+            const text = document.getElementById('alarm-health-text');
+            if (!box || !text) return;
+            const problems = alarmHealthProblems();
+            box.classList.toggle('hidden', problems.length === 0);
+            text.innerHTML = problems.map(p => '• ' + p).join('<br>');
+        }
+
+        function alarmHealthFix() {
+            const st = stateAlarmHealth || {};
+            if (st.notifications === false) {
+                requestNotificationPermission();
+                if (window.Android && window.Android.openNotificationSettings) {
+                    setTimeout(() => window.Android.openNotificationSettings(), 1200);
+                }
+                return;
+            }
+            if (st.channelBlocked && window.Android && window.Android.openNotificationSettings) {
+                window.Android.openNotificationSettings();
+                notify('Aktifkan channel alarm di pengaturan notifikasi');
+                return;
+            }
+            if (st.exactAlarm === false) {
+                openNativeAlarmPermission();
+                return;
+            }
+            requestBatteryExemption();
+        }
+
+        /**
+         * "Matikan semua": menghentikan nada di web, menghentikan service alarm native,
+         * menghapus banner, dan membatalkan alarm yang tertunda (tunda) yang masih tersisa.
+         */
+        function dismissEverythingAlarm() {
+            stopAlarmRinging();
+            triggeredAlarms.clear();
+            snoozedAlarms = [];
+            dismissAlarmBanner();
+            try {
+                if (window.Android && window.Android.stopAlarm) window.Android.stopAlarm();
+            } catch (e) {}
+            notify('Semua alarm & suara dimatikan');
         }
 
         function openNativeAlarmPermission() {
@@ -3220,6 +3614,10 @@
                 unlockAudioEngine();
                 const ctx = sharedAudioCtx;
                 if (!ctx) return;
+                // Nada hanya dipakai saat alarm benar-benar berbunyi. Tanpa penjaga ini,
+                // WebView yang masih hidup (mis. setelah "Matikan") bisa terus memicu bunyi.
+                if (!currentActiveAlarmPayload) return;
+                if (store.settings.soundEnabled === false) return;
 
                 // Nada dering alarm klasik: Beep-beep-beep-beep
                 const pattern = [
@@ -3436,14 +3834,39 @@
 
             startAlarmRinging(soundType);
 
+            // Jaring pengaman: banner alarm di WebView tidak boleh hidup selamanya.
+            // (Kalau app ditutup, foreground service native tetap yang memutar suara.)
+            if (alarmBannerGuard) clearInterval(alarmBannerGuard);
+            const guardStart = Date.now();
+            const guardMax = soundType === 'adzan' ? 5 * 60 * 1000 : 60 * 1000;
+            alarmBannerGuard = setInterval(() => {
+                if (!currentActiveAlarmPayload || Date.now() - guardStart > guardMax) {
+                    dismissAlarmBanner();
+                }
+            }, 5000);
+
             const numericId = Math.abs(key.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0)) % 900000 + 1000;
             sendSystemNotification(title, desc, numericId);
         }
 
+        let alarmBannerGuard = null;
+
         function dismissAlarmBanner() {
+            // Hentikan semua sumber bunyi (interval nada, adzan, getar) lalu pastikan
+            // tidak ada yang menyalakannya lagi: penyebab alarm bunyi terus-menerus.
             stopAlarmRinging();
-            document.getElementById('alarm-banner').classList.add('hidden');
+            if (alarmBannerGuard) {
+                clearInterval(alarmBannerGuard);
+                alarmBannerGuard = null;
+            }
+            const banner = document.getElementById('alarm-banner');
+            if (banner) banner.classList.add('hidden');
             currentActiveAlarmPayload = null;
+            try {
+                if (window.Android && window.Android.isAlarmRinging && window.Android.isAlarmRinging()) {
+                    window.Android.stopAlarm();
+                }
+            } catch (e) {}
         }
 
         function snoozeAlarmBanner() {
@@ -4723,6 +5146,189 @@
             loadAdzanBuffer();
         }
 
+        // --- LAPORAN BUG (offline): catat masalah, salin, atau ekspor PDF ---
+        function bugStore() {
+            if (!Array.isArray(store.bugs)) store.bugs = [];
+            return store.bugs;
+        }
+
+        /** Info teknis otomatis, membantu pengembang menelusuri masalah. */
+        function bugEnvInfo() {
+            const u = akUser();
+            let status = {};
+            try {
+                if (window.Android && window.Android.getStatus) status = JSON.parse(window.Android.getStatus() || '{}');
+            } catch (e) {}
+            return {
+                waktu: new Date().toLocaleString('id-ID'),
+                versi: '1.6',
+                runtime: detectApkRuntime(),
+                user: u ? `${u.nama} (${AK_ROLE_LABEL[u.peran]})` : 'belum login',
+                sdk: status.sdk || '-',
+                notifikasi: status.notifications === true ? 'aktif' : status.notifications === false ? 'mati' : 'tidak diketahui',
+                channelAlarm: status.channelBlocked ? 'dimatikan' : 'aktif',
+                izinAlarm: status.exactAlarm ? 'aktif' : 'belum',
+                baterai: status.batteryUnrestricted ? 'tanpa batas' : 'dibatasi',
+                alarmTerjadwal: status.scheduled || 0,
+                alarmBerbunyi: status.ringing ? 'ya' : 'tidak'
+            };
+        }
+
+        function renderBugReports() {
+            const list = document.getElementById('bug-list');
+            const badge = document.getElementById('bug-count-badge');
+            const bugs = bugStore();
+            if (badge) badge.textContent = bugs.length + ' laporan';
+            if (!list) return;
+            const urut = bugs.slice().sort((a, b) => b.at - a.at).slice(0, 6);
+            list.innerHTML = urut.length ? urut.map(b => `
+                <div class="p-3 rounded-xl border border-zinc-200 bg-zinc-50/60">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="text-[11px] font-bold text-zinc-900">${bugEscape(b.area)}</p>
+                        <button onclick="deleteBugReport('${b.id}')" class="text-[10px] font-semibold text-rose-600 shrink-0">Hapus</button>
+                    </div>
+                    <p class="text-[11px] text-zinc-600 mt-0.5 leading-relaxed whitespace-pre-wrap break-words">${bugEscape(b.detail)}</p>
+                    <p class="text-[10px] text-zinc-400 mt-1">${bugEscape(b.createdLabel)}${b.status === 'terkirim' ? ' · sudah disalin' : ''}</p>
+                </div>`).join('')
+                : '<p class="text-[11px] text-zinc-500">Belum ada laporan. Kalau ada fitur yang error, tulis di atas.</p>';
+        }
+
+        function bugEscape(v) {
+            return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function submitBugReport(e) {
+            e.preventDefault();
+            const area = document.getElementById('bug-area').value;
+            const detail = document.getElementById('bug-detail').value.trim();
+            if (!detail) {
+                notify('Tulis dulu masalahnya');
+                return;
+            }
+            const info = bugEnvInfo();
+            bugStore().push({
+                id: 'bug-' + Date.now(),
+                at: Date.now(),
+                area: area,
+                detail: detail,
+                createdLabel: info.waktu,
+                env: info,
+                status: 'baru'
+            });
+            document.getElementById('bug-detail').value = '';
+            saveStore();
+            renderBugReports();
+            notify('Laporan bug disimpan');
+        }
+
+        /** Teks laporan lengkap (untuk disalin ke WhatsApp/chat pengembang). */
+        function bugReportText(b) {
+            const e2 = b.env || {};
+            return [
+                'KELUHAN AMANAHKU',
+                '-----------------',
+                'Fitur  : ' + b.area,
+                'Masalah: ' + b.detail,
+                '',
+                'Info HP (otomatis):',
+                'Waktu     : ' + (e2.waktu || b.createdLabel || '-'),
+                'Versi app : ' + (e2.versi || '-') + ' (' + (e2.runtime || '-') + ')',
+                'Android   : SDK ' + (e2.sdk || '-'),
+                'Pengguna  : ' + (e2.user || '-'),
+                'Notifikasi: ' + (e2.notifikasi || '-') + ' · channel alarm: ' + (e2.channelAlarm || '-'),
+                'Izin alarm: ' + (e2.izinAlarm || '-') + ' · baterai: ' + (e2.baterai || '-'),
+                'Alarm terjadwal: ' + (e2.alarmTerjadwal || 0) + ' · sedang berbunyi: ' + (e2.alarmBerbunyi || 'tidak')
+            ].join('\n');
+        }
+
+        function copyBugReport() {
+            const bugs = bugStore();
+            const detail = document.getElementById('bug-detail').value.trim();
+            if (!bugs.length && !detail) {
+                notify('Belum ada laporan untuk disalin');
+                return;
+            }
+            const terbaru = bugs.length ? bugs[bugs.length - 1] : null;
+            const text = terbaru && !detail ? bugReportText(terbaru)
+                : bugReportText({
+                    area: document.getElementById('bug-area').value,
+                    detail: detail || (terbaru ? terbaru.detail : ''),
+                    createdLabel: new Date().toLocaleString('id-ID'),
+                    env: bugEnvInfo()
+                });
+            try {
+                if (window.Android && window.Android.copyText) {
+                    window.Android.copyText(text);
+                } else {
+                    navigator.clipboard.writeText(text);
+                }
+                notify('Laporan disalin — tempel ke chat pengembang');
+            } catch (err) {
+                notify('Gagal menyalin, buka Ekspor PDF saja');
+            }
+        }
+
+        function deleteBugReport(id) {
+            if (!confirm('Hapus laporan ini?')) return;
+            store.bugs = bugStore().filter(b => b.id !== id);
+            saveStore();
+            renderBugReports();
+            notify('Laporan dihapus');
+        }
+
+        /** Ekspor semua laporan bug menjadi dokumen PDF (offline, lewat print Android). */
+        function exportBugReports() {
+            const bugs = bugStore();
+            if (!bugs.length) {
+                notify('Belum ada laporan bug');
+                return;
+            }
+            const bagian = bugs.slice().sort((a, b) => b.at - a.at).map((b, i) => {
+                const e2 = b.env || {};
+                return `<div class="laporan">
+                    <h3>${i + 1}. ${bugEscape(b.area)}</h3>
+                    <p class="tgl">${bugEscape(b.createdLabel)}</p>
+                    <p class="isi">${bugEscape(b.detail)}</p>
+                    <table>
+                        <tr><td>Versi app</td><td>${bugEscape(e2.versi)} (${bugEscape(e2.runtime)})</td></tr>
+                        <tr><td>Android</td><td>SDK ${bugEscape(e2.sdk)}</td></tr>
+                        <tr><td>Pengguna</td><td>${bugEscape(e2.user)}</td></tr>
+                        <tr><td>Notifikasi</td><td>${bugEscape(e2.notifikasi)} · channel alarm ${bugEscape(e2.channelAlarm)}</td></tr>
+                        <tr><td>Izin alarm / baterai</td><td>${bugEscape(e2.izinAlarm)} / ${bugEscape(e2.baterai)}</td></tr>
+                        <tr><td>Alarm terjadwal</td><td>${bugEscape(e2.alarmTerjadwal)} · berbunyi: ${bugEscape(e2.alarmBerbunyi)}</td></tr>
+                    </table>
+                </div>`;
+            }).join('');
+            const doc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+                <style>
+                  @page { size: A4; margin: 18mm 16mm; }
+                  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #111; }
+                  h1 { font-size: 16pt; margin: 0 0 2px; }
+                  .sub { font-size: 10pt; color: #444; margin-bottom: 16px; }
+                  .laporan { page-break-inside: avoid; border: 1px solid #bbb; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+                  h3 { font-size: 12pt; margin: 0; }
+                  .tgl { font-size: 9pt; color: #666; margin: 2px 0 6px; }
+                  .isi { margin: 0 0 8px; white-space: pre-wrap; }
+                  table { border-collapse: collapse; width: 100%; font-size: 9.5pt; }
+                  td { border-top: 1px solid #eee; padding: 2px 4px; vertical-align: top; }
+                  td:first-child { width: 34%; color: #555; }
+                </style></head><body>
+                <h1>Laporan Bug — AmanahKu</h1>
+                <p class="sub">Dicetak ${new Date().toLocaleString('id-ID')} · ${bugs.length} laporan</p>
+                ${bagian}
+                </body></html>`;
+            try {
+                if (window.Android && window.Android.exportPdf) {
+                    window.Android.exportPdf(doc, 'Laporan-Bug-AmanahKu-' + getLocalDateStr());
+                    notify('Pilih "Simpan sebagai PDF"');
+                    return;
+                }
+            } catch (e) {}
+            const w = window.open('', '_blank');
+            if (w) { w.document.write(doc); w.document.close(); w.print(); }
+            else notify('Cetak tidak tersedia di perangkat ini');
+        }
+
         // --- 10. JADWAL SHOLAT REALTIME ---
         function tickPrayerTimes() {
             const activeSched = getActivePrayerSchedule();
@@ -4804,6 +5410,7 @@
             renderActivities();
             renderPkl();
             renderNotes();
+            renderBugReports();
             tickPrayerTimes();
         }
 
@@ -4814,6 +5421,19 @@
             syncAllNativeAlarms(false);
             warmUpAlarmSounds();
             setInterval(tickPrayerTimes, 1000);
+
+            // --- fitur toko: 3 user, scan produk, kirim kode, chat ---
+            akRenderAll();
+            akStartSync();
+            // Sinkron ulang jadwal alarm tiap 5 menit + saat kembali ke app, agar jadwal
+            // adzan hari berikutnya selalu terpasang walau app lama tidak dibuka.
+            setInterval(() => syncAllNativeAlarms(false), 5 * 60 * 1000);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    syncAllNativeAlarms(false);
+                    akPoll();
+                }
+            });
         };
     </script>
 </body>

@@ -104,12 +104,23 @@ public class AndroidBridge {
                 activity.requestPermissions(
                         new String[]{android.Manifest.permission.POST_NOTIFICATIONS},
                         MainActivity.REQ_POST_NOTIFICATIONS);
+                activity.getPreferences(Context.MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply();
+                // Sudah pernah ditolak permanen -> dialog izin tidak akan muncul lagi,
+                // jadi pengguna harus diarahkan ke pengaturan notifikasi.
+                if (!activity.shouldShowRequestPermissionRationale(
+                        android.Manifest.permission.POST_NOTIFICATIONS) && hasAskedBefore()) {
+                    Notifications.openNotificationSettings(activity);
+                }
             } else if (!AlarmScheduler.canScheduleExact(activity)) {
                 openExactAlarmSettings();
             } else {
                 requestIgnoreBatteryOptimizations();
             }
         });
+    }
+
+    private boolean hasAskedBefore() {
+        return activity.getPreferences(Context.MODE_PRIVATE).getBoolean("notif_asked", false);
     }
 
     @JavascriptInterface
@@ -171,6 +182,26 @@ public class AndroidBridge {
             } catch (Exception ignored) {
             }
         });
+    }
+
+    /** Apakah alarm sedang berbunyi (dipakai tombol "Matikan Alarm" di banner web). */
+    @JavascriptInterface
+    public boolean isAlarmRinging() {
+        return AlarmService.isRinging();
+    }
+
+    /** Menghentikan alarm yang sedang berbunyi dari sisi aplikasi. */
+    @JavascriptInterface
+    public void stopAlarm() {
+        AlarmService.stopAlarm(activity.getApplicationContext());
+        MainActivity act = MainActivity.current;
+        if (act != null) act.runOnUiThread(act::hideAlarmOverlay);
+    }
+
+    /** Membuka pengaturan notifikasi aplikasi ini (bila notifikasi diblokir). */
+    @JavascriptInterface
+    public void openNotificationSettings() {
+        activity.runOnUiThread(() -> Notifications.openNotificationSettings(activity));
     }
 
     /**
@@ -387,6 +418,8 @@ public class AndroidBridge {
                     .put("nextAlarm", AlarmScheduler.nextTriggerAt(activity))
                     .put("now", System.currentTimeMillis())
                     .put("sdk", Build.VERSION.SDK_INT)
+                    .put("channelBlocked", Notifications.isChannelBlocked(activity))
+                    .put("ringing", AlarmService.isRinging())
                     .toString();
         } catch (Exception e) {
             return "{}";

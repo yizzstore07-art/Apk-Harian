@@ -23,6 +23,23 @@ final class Notifications {
     private Notifications() {
     }
 
+    /** Membuka layar pengaturan notifikasi aplikasi ini (Android 8+). */
+    static void openNotificationSettings(Context context) {
+        try {
+            Intent i;
+            if (Build.VERSION.SDK_INT >= 26) {
+                i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+            } else {
+                i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + context.getPackageName()));
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(i);
+        } catch (Exception ignored) {
+        }
+    }
+
     static synchronized void ensureChannels(Context context) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -51,12 +68,52 @@ final class Notifications {
 
         nm.createNotificationChannel(kegiatan);
         nm.createNotificationChannel(adzan);
+
+        // Channel versi 2: dipakai bila pengguna pernah menurunkan/mematikan channel
+        // versi 1 (mis. tidak sengaja di "Pengaturan notifikasi"). Versi baru selalu
+        // kembali ke IMPORTANCE_HIGH sehingga notifikasi alarm muncul lagi.
+        NotificationChannel kegiatanV2 = new NotificationChannel(
+                AlarmService.CHANNEL_ACTIVITY_V2,
+                context.getString(R.string.channel_kegiatan_name),
+                NotificationManager.IMPORTANCE_HIGH);
+        kegiatanV2.setDescription(context.getString(R.string.channel_kegiatan_desc));
+        kegiatanV2.setSound(null, null);
+        kegiatanV2.enableVibration(false);
+        kegiatanV2.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        kegiatanV2.setBypassDnd(true);
+        kegiatanV2.setShowBadge(true);
+
+        NotificationChannel adzanV2 = new NotificationChannel(
+                AlarmService.CHANNEL_ADZAN_V2,
+                context.getString(R.string.channel_adzan_name),
+                NotificationManager.IMPORTANCE_HIGH);
+        adzanV2.setDescription(context.getString(R.string.channel_adzan_desc));
+        adzanV2.setSound(null, null);
+        adzanV2.enableVibration(false);
+        adzanV2.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        adzanV2.setBypassDnd(true);
+        adzanV2.setShowBadge(true);
+
+        nm.createNotificationChannel(kegiatanV2);
+        nm.createNotificationChannel(adzanV2);
+    }
+
+    /**
+     * True bila channel alarm versi 2 dimatikan pengguna di pengaturan Android.
+     * Dipakai aplikasi untuk memberi tahu pengguna (penyebab notifikasi tidak muncul).
+     */
+    static boolean isChannelBlocked(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return false;
+        NotificationChannel ch = nm.getNotificationChannel(AlarmService.CHANNEL_ADZAN_V2);
+        return ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE;
     }
 
     static String channelIdFor(String soundType) {
         return AlarmScheduler.SOUND_ADZAN.equals(soundType)
-                ? AlarmService.CHANNEL_ADZAN
-                : AlarmService.CHANNEL_ACTIVITY;
+                ? AlarmService.CHANNEL_ADZAN_V2
+                : AlarmService.CHANNEL_ACTIVITY_V2;
     }
 
     /** Notifikasi yang membuka tab terkait saat diketuk (agenda untuk kegiatan, sholat untuk adzan). */
@@ -91,9 +148,15 @@ final class Notifications {
                 .setColor(adzan ? 0xFF059669 : 0xFF18181B)
                 .setContentIntent(open)
                 .setAutoCancel(false)
+                // Ongoing + no-clear: notifikasi alarm tidak bisa digeser hilang,
+                // jadi tombol "Matikan" selalu bisa dijangkau selama suara berbunyi.
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setLocalOnly(false)
                 .setWhen(System.currentTimeMillis())
-                .setShowWhen(true);
+                .setShowWhen(true)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .addExtras(new android.os.Bundle());
 
         if (!adzan) {
             b.addAction(R.drawable.ic_stat_snooze, context.getString(R.string.notif_action_snooze), snooze);

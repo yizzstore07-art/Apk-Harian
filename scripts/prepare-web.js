@@ -16,6 +16,9 @@ let html = fs.readFileSync(path.join(root, 'www-src', 'index.html'), 'utf8');
 const checks = [
   ['tailwind.css', /<link rel="stylesheet" href="tailwind.css">/],
   ['triggerReminderAlert native', /isNativeAlarmEngine\(\) && !String\(key\)\.startsWith\('test-'\)\) return;/],
+  ['penanda modul toko', /\/\*__MARKET__\*\//],
+  ['library pemindai barcode', /jsQR\.js/],
+  ['decoder barcode 1D offline', /barcode1d\.js/],
 ];
 const featureChecks = [
   ['foto profil', /function handleProfilePhoto\(/],
@@ -35,6 +38,16 @@ if (/cdn\.tailwindcss\.com|fonts\.googleapis\.com/.test(html)) {
   throw new Error('Masih ada aset CDN di www-src/index.html (harus offline)');
 }
 
+// --- Sisipkan modul fitur toko (www-src/market.js) tepat di penanda /*__MARKET__*/.
+// Modul ini memakai variabel store/saveStore milik index.html, jadi harus berada
+// di dalam <script> yang sama (bukan <script src> terpisah).
+const marketJs = fs.readFileSync(path.join(root, 'www-src', 'market.js'), 'utf8')
+  .replace(/<\/script>/gi, '<\\/script>');
+if (!marketJs.includes('function akOpenScan')) {
+  throw new Error('www-src/market.js tidak memuat fitur scan produk');
+}
+html = html.replace('/*__MARKET__*/', () => marketJs);  // fungsi: '$' di template literal tidak dianggap pola
+
 fs.writeFileSync(path.join(www, 'index.html'), html);
 fs.copyFileSync(path.join(root, 'www-src', 'fonts', 'PlusJakartaSans.ttf'),
                 path.join(www, 'fonts', 'PlusJakartaSans.ttf'));
@@ -42,6 +55,18 @@ fs.copyFileSync(path.join(root, 'www-src', 'fonts', 'PlusJakartaSans.ttf'),
 // Suara alarm ikut disalin ke www/res/raw supaya HTML bisa memutar adzan.mp3 yang sama
 // (dipakai saat alarm berbunyi di WebView / tombol tes). Di APK, native tetap memakai
 // android.resource://<paket>/res/raw/adzan.mp3 lewat AlarmService.
+// Pemindai barcode/QR offline: jsQR (dipakai BarcodeDetector bila HP mendukung,
+// atau sebagai cadangan agar scan produk tetap jalan di WebView lama).
+const jsqrSrc = path.join(root, 'node_modules', 'jsqr', 'dist', 'jsQR.js');
+if (!fs.existsSync(jsqrSrc)) {
+  throw new Error('node_modules/jsqr hilang — jalankan npm ci dulu');
+}
+fs.copyFileSync(jsqrSrc, path.join(www, 'jsQR.js'));
+
+// Decoder barcode 1D (EAN-13/EAN-8/UPC/Code-128/Code-39) buatan sendiri: BarcodeDetector
+// bawaan HP sering tidak tersedia, sedangkan jsQR hanya untuk QR.
+fs.copyFileSync(path.join(root, 'www-src', 'barcode1d.js'), path.join(www, 'barcode1d.js'));
+
 fs.mkdirSync(path.join(www, 'res', 'raw'), { recursive: true });
 for (const sound of ['adzan.mp3', 'alarm.mp3']) {
   const src = path.join(root, 'native', 'res', 'raw', sound);
@@ -51,6 +76,28 @@ for (const sound of ['adzan.mp3', 'alarm.mp3']) {
 fs.writeFileSync(path.join(root, 'tw-input.css'), '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n');
 cp.execSync('npx tailwindcss -c tailwind.config.js -i tw-input.css -o www/tailwind.css --minify',
   { cwd: root, stdio: 'inherit' });
+
+// Sanity check decoder: barcode EAN-13 contoh harus terbaca (mencegah build dengan decoder rusak).
+const decoderPath = path.join(www, 'barcode1d.js');
+delete require.cache[require.resolve(decoderPath)];
+const decoder = require(decoderPath);
+const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+const PARITY = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function encodeEan13(code) {
+  const parity = PARITY[Number(code[0])];
+  let bits = '101';
+  for (let i = 0; i < 6; i++) bits += (parity[i] === 'L' ? L : G)[Number(code[1 + i])];
+  bits += '01010';
+  for (let i = 0; i < 6; i++) bits += R[Number(code[7 + i])];
+  return bits + '101';
+}
+const contoh = '8994324300583';   // barcode produk pada laporan pengguna
+const hasil = decoder.decodeLine(encodeEan13(contoh));
+if (hasil !== contoh) {
+  throw new Error('decoder barcode 1D gagal membaca contoh EAN-13: ' + hasil);
+}
 
 const css = fs.readFileSync(path.join(www, 'tailwind.css'), 'utf8');
 if (css.length < 5000) throw new Error('tailwind.css terlalu kecil, compile gagal?');

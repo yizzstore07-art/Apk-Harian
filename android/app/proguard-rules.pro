@@ -1,21 +1,26 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Aturan ProGuard untuk AmanahKu (build release).
+# Tujuan: mengecilkan APK & membuatnya TIDAK memiliki berkas debug (penyebab tersering
+# antivirus/Play Protect "mendeteksi virus" pada APK debug).
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Jembatan JavaScript -> Java (window.Android) wajib utuh, kalau tidak alarm mati.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.syarif.workspace.** { *; }
+-keep class com.getcapacitor.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Komponen yang dipanggil lewat AndroidManifest (receiver/service/activity).
+-keep class * extends android.app.Service
+-keep class * extends android.content.BroadcastReceiver
+-keep class * extends androidx.appcompat.app.AppCompatActivity
+-keep class * extends com.getcapacitor.BridgeActivity
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Pertahankan nama berkas sumber agar laporan error tetap bisa dibaca (bukan debug info).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# Buang log verbose pada build release.
+-assumenosideeffects class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+}

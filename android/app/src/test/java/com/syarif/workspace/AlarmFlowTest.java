@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.AlarmManager;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -251,7 +252,7 @@ public class AlarmFlowTest {
         assertEquals(2, n.actions.length);
         assertEquals("Tunda 5 menit", n.actions[0].title.toString());
         assertEquals("Matikan", n.actions[1].title.toString());
-        assertEquals(AlarmService.CHANNEL_ACTIVITY, n.getChannelId());
+        assertEquals(AlarmService.CHANNEL_ACTIVITY_V2, n.getChannelId());
         assertNotNull("klik notifikasi membuka MainActivity", n.contentIntent);
 
         Robolectric.buildService(AlarmService.class).destroy();
@@ -280,7 +281,7 @@ public class AlarmFlowTest {
             if (sbn.getId() == 6001) n = sbn.getNotification();
         }
         assertNotNull(n);
-        assertEquals(AlarmService.CHANNEL_ADZAN, n.getChannelId());
+        assertEquals(AlarmService.CHANNEL_ADZAN_V2, n.getChannelId());
         // Adzan tidak punya tombol tunda, hanya "Matikan"/"Hentikan".
         assertEquals(1, n.actions.length);
         Robolectric.buildService(AlarmService.class).destroy();
@@ -492,6 +493,110 @@ public class AlarmFlowTest {
         String status = new AndroidBridge(Robolectric.buildActivity(MainActivity.class).get()).getStatus();
         assertTrue(status.contains("\"scheduled\""));
         assertTrue(status.contains("\"nextAlarm\""));
+    }
+
+
+    // ------------------------------------------------------------------ 6. notifikasi tidak hilang / suara berhenti
+
+    @Test
+    public void notifikasiAlarm_tidakBisaDihilangkanDanTombolMatikanSelaluAda() {
+        prepareMediaPlayer();
+        long at = System.currentTimeMillis() + 60_000L;
+        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{8801, at})));
+
+        Intent fired = new Intent(context, AlarmReceiver.class)
+                .putExtra(AlarmScheduler.EXTRA_ID, 8801)
+                .putExtra(AlarmScheduler.EXTRA_TITLE, "Adzan Maghrib")
+                .putExtra(AlarmScheduler.EXTRA_BODY, "Cirebon · Pukul 17:54")
+                .putExtra(AlarmScheduler.EXTRA_SOUND, "adzan");
+        new AlarmReceiver().onReceive(context, fired);
+        Intent svc = shadowApp().getNextStartedService();
+        Robolectric.buildService(AlarmService.class, svc).create().startCommand(0, 0).get();
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        Notification n = null;
+        for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+            if (sbn.getId() == 8801) n = sbn.getNotification();
+        }
+        assertNotNull("notifikasi adzan harus tampil", n);
+        assertTrue("notifikasi alarm harus ongoing (tidak bisa digeser hilang)", (n.flags & Notification.FLAG_ONGOING_EVENT) != 0);
+        assertFalse("notifikasi alarm tidak boleh auto-cancel", (n.flags & Notification.FLAG_AUTO_CANCEL) != 0);
+        boolean adaMatikan = false;
+        for (Notification.Action a : n.actions) {
+            if ("Matikan".equals(a.title.toString())) adaMatikan = true;
+        }
+        assertTrue("tombol Matikan wajib ada di notifikasi alarm/adzan", adaMatikan);
+        assertTrue("service harus melaporkan sedang berbunyi", AlarmService.isRinging());
+
+        // channel v2 tetap IMPORTANCE_HIGH walau channel v1 pernah diturunkan pengguna
+        NotificationChannel ch = nm.getNotificationChannel(AlarmService.CHANNEL_ADZAN_V2);
+        assertNotNull("channel adzan v2 harus dibuat", ch);
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, ch.getImportance());
+
+        Robolectric.buildService(AlarmService.class).destroy();
+    }
+
+    @Test
+    public void tombolMatikanDariApp_menghentikanSuaraDanMenandaiTidakBerbunyi() {
+        prepareMediaPlayer();
+        long at = System.currentTimeMillis() + 60_000L;
+        AlarmScheduler.replaceAll(context, parse(jsonFor(new long[]{9901, at})));
+
+        Intent fired = new Intent(context, AlarmReceiver.class)
+                .putExtra(AlarmScheduler.EXTRA_ID, 9901)
+                .putExtra(AlarmScheduler.EXTRA_TITLE, "Cek stok")
+                .putExtra(AlarmScheduler.EXTRA_BODY, "Sekarang")
+                .putExtra(AlarmScheduler.EXTRA_SOUND, "standard");
+        new AlarmReceiver().onReceive(context, fired);
+        Intent svc = shadowApp().getNextStartedService();
+        Intent ringIntent = new Intent(svc);
+        AlarmService service = Robolectric.buildService(AlarmService.class, ringIntent)
+                .create().startCommand(0, 0).get();
+        assertTrue(AlarmService.isRinging());
+
+        // Tombol "Matikan" di aplikasi -> ACTION_STOP dikirim ke service yang sama
+        Intent stop = new Intent(context, AlarmService.class).setAction(AlarmService.ACTION_STOP);
+        service.onStartCommand(stop, 0, 1);
+        assertFalse("alarm harus berhenti setelah Matikan", AlarmService.isRinging());
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+            assertTrue("notifikasi alarm harus hilang setelah dimatikan", sbn.getId() != 9901);
+        }
+        Robolectric.buildService(AlarmService.class).destroy();
+    }
+
+    @Test
+    public void statusMenyertakanKesehatanNotifikasi() {
+        AndroidBridge bridge = new AndroidBridge(Robolectric.buildActivity(MainActivity.class).get());
+        String status = bridge.getStatus();
+        assertTrue("status harus memuat channelBlocked", status.contains("\"channelBlocked\""));
+        assertTrue("status harus memuat ringing", status.contains("\"ringing\""));
+    }
+
+    @Test
+    public void panelMatikanAlarm_tampilDanTombolnyaBekerja() {
+        // Panel ini yang muncul di atas WebView saat app dibuka dari notifikasi alarm.
+        final boolean[] stopped = {false};
+        final boolean[] snoozed = {false};
+        android.widget.LinearLayout panel = AlarmOverlay.build(context, "Adzan Isya", "Cirebon · 19:07",
+                "adzan", () -> stopped[0] = true, () -> snoozed[0] = true);
+
+        assertNotNull("panel harus punya tag penanda", panel.getTag());
+        assertEquals(AlarmOverlay.TAG_VIEW, panel.getTag());
+        // label + judul + isi + baris tombol
+        assertTrue("panel harus berisi judul & dua tombol", panel.getChildCount() >= 4);
+
+        android.view.View stop = AlarmOverlay.findStopButton(panel);
+        assertNotNull("tombol Matikan wajib ada", stop);
+        assertEquals("Matikan", ((android.widget.Button) stop).getText().toString());
+        stop.performClick();
+        assertTrue("tombol Matikan harus menjalankan aksi berhenti", stopped[0]);
+
+        android.view.View snooze = panel.findViewWithTag("alarm-snooze");
+        assertNotNull("tombol Tunda 5 menit wajib ada", snooze);
+        snooze.performClick();
+        assertTrue("tombol Tunda harus menjadwalkan tunda", snoozed[0]);
     }
 
     // ------------------------------------------------------------------ util

@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build app-debug.apk (Capacitor 6)
+    name: Build AmanahKu release APK (Capacitor 6)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +63,12 @@ jobs:
           grep -q "AlarmReceiver" android/app/src/main/AndroidManifest.xml
           grep -q "FOREGROUND_SERVICE_MEDIA_PLAYBACK" android/app/src/main/AndroidManifest.xml
           grep -q "res/raw/adzan.mp3" <(ls android/app/src/main/res/raw/) || ls android/app/src/main/res/raw/
+          # Fitur scan produk & kamera
+          grep -q "CAMERA" android/app/src/main/AndroidManifest.xml
+          test -f android/app/src/main/assets/public/jsQR.js
+          test -f android/app/src/main/assets/public/barcode1d.js
+          grep -q "akOpenScan" android/app/src/main/assets/public/index.html
+          grep -q "akKirimKode" android/app/src/main/assets/public/index.html
 
       - name: Unit test native (AlarmManager, notifikasi, suara, reboot, tunda/matikan)
         working-directory: android
@@ -93,16 +99,49 @@ jobs:
             android/app/build/reports/tests/
           if-no-files-found: ignore
 
-      - name: Build debug APK
+      - name: Build release APK (untuk dipasang di HP)
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --console=plain assembleDebug 2>&1 | tee build.log
+          # APK release: tanpa flag debug, resource & kode di-shrink, tanpa simbol debug.
+          # Ini yang membuatnya tidak lagi ditandai "aplikasi debug" oleh Play Protect/antivirus.
+          ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon --console=plain assembleDebug >> build.log 2>&1 || true
 
-      - name: Verifikasi tanda tangan APK tetap (agar update bisa dipasang)
+      - name: Pastikan ikon launcher AmanahKu yang terpaket (bukan ikon template)
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          res = Path('android/app/src/main/res')
+          sizes = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
+          bad = []
+          for d, base in sizes.items():
+              for name, exp in (('ic_launcher.png', base), ('ic_launcher_round.png', base),
+                                ('ic_launcher_foreground.png', round(base*2.25)),
+                                ('ic_launcher_monochrome.png', round(base*2.25))):
+                  f = res / ('mipmap-' + d) / name
+                  if not f.exists():
+                      bad.append(f'hilang {f}'); continue
+                  head = f.read_bytes()[:33]
+                  if not head.startswith(b'\x89PNG'):
+                      bad.append(f'bukan PNG {f}'); continue
+                  w = struct.unpack('>I', head[16:20])[0]
+                  if w != exp:
+                      bad.append(f'{f} = {w}px (harus {exp}px)')
+          print('ikon ok' if not bad else '; '.join(bad))
+          raise SystemExit(1 if bad else 0)
+          PY
+
+      - name: Verifikasi tanda tangan APK tetap & APK rilis (bukan debug)
         working-directory: android
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::APK release tidak dihasilkan"; exit 1; }
+          # APK tidak boleh debuggable (penyebab utama peringatan antivirus)
+          if "$ANDROID_HOME"/build-tools/34.0.0/aapt dump badging "$APK" | grep -q "application-debuggable"; then
+            echo "::error::APK release masih debuggable"; exit 1
+          fi
           ls -l "$APK"
           echo "versionName/versionCode:"; "$ANDROID_HOME"/build-tools/34.0.0/aapt dump badging "$APK" | grep -E "^package:" || true
           # sidik jari sertifikat harus sama dengan kunci di keystore/release.p12
@@ -137,14 +176,16 @@ jobs:
 
       - name: Info APK
         run: |
-          ls -l android/app/build/outputs/apk/debug/
-          cp android/app/build/outputs/apk/debug/app-debug.apk SyarifWorkspace-debug.apk
-          sha256sum SyarifWorkspace-debug.apk
+          ls -l android/app/build/outputs/apk/release/ android/app/build/outputs/apk/debug/ || true
+          cp android/app/build/outputs/apk/release/app-release.apk AmanahKu-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk AmanahKu-debug.apk
+          sha256sum AmanahKu-release.apk AmanahKu-debug.apk
+          ls -l AmanahKu-release.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SyarifWorkspace-debug-apk
-          path: SyarifWorkspace-debug.apk
+          name: AmanahKu-release-apk
+          path: AmanahKu-release.apk
           if-no-files-found: error
 
       # APK juga dipublikasikan ke branch `ci-artifact` supaya bisa diunduh langsung
@@ -191,11 +232,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          sha256sum SyarifWorkspace-debug.apk > SHA256SUMS.txt
+          sha256sum AmanahKu-release.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          mkdir -p /tmp/pub && cp SyarifWorkspace-debug.apk SHA256SUMS.txt /tmp/pub/
+          mkdir -p /tmp/pub && cp AmanahKu-release.apk AmanahKu-debug.apk SHA256SUMS.txt /tmp/pub/
           cd /tmp/pub
           git init -q -b ci-artifact
           git add .
-          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "APK debug ${GITHUB_SHA}"
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "APK release ${GITHUB_SHA}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-artifact

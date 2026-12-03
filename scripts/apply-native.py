@@ -31,6 +31,7 @@ PERMISSIONS = [
     "android.permission.VIBRATE",
     "android.permission.USE_FULL_SCREEN_INTENT",
     "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+    "android.permission.CAMERA",  # scan barcode produk (opsional)
     # Lokasi tidak lagi dipakai (fitur GPS dihapus) — izin lokasi tidak diminta.
     "android.permission.INTERNET",
 ]
@@ -72,7 +73,10 @@ def copy_native() -> None:
     for f in sorted(src_java.glob("*.java")):
         shutil.copy2(f, PKG_DIR / f.name)
         print("  java:", f.name)
-    for sub in ("res/raw", "res/values", "res/drawable", "res/xml"):
+    for sub in ("res/raw", "res/values", "res/drawable", "res/xml",
+                "res/mipmap-mdpi", "res/mipmap-hdpi", "res/mipmap-xhdpi",
+                "res/mipmap-xxhdpi", "res/mipmap-xxxhdpi",
+                "res/mipmap-anydpi-v26", "res/mipmap-anydpi-v33"):
         src = NATIVE / sub
         if not src.is_dir():
             continue
@@ -84,8 +88,56 @@ def copy_native() -> None:
             # Nama resource Android wajib huruf kecil/angka/underscore; berkas .txt dilewati.
             if sub == "res/raw" and f.suffix.lower() not in (".mp3", ".ogg", ".wav", ".m4a"):
                 continue
+            if "mipmap-anydpi" in sub and f.suffix.lower() != ".xml":
+                continue
             shutil.copy2(f, dst / f.name)
             print("  res:", f"{sub}/{f.name}")
+
+
+ICON_SIZES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+
+
+def verify_icons() -> None:
+    """Pastikan ikon launcher yang akan dipaket benar-benar ikon AmanahKu (bukan template).
+
+    Capacitor membuat ikon bawaan saat `cap add android`; kalau kode native tidak
+    menimpanya, APK akan memakai ikon template. Pemeriksaan ini menolak build bila
+    ukuran kanvas tidak sesuai atau berkas ikon tidak ada.
+    """
+    import struct
+
+    problems = []
+    for d, base in ICON_SIZES.items():
+        targets = {
+            "ic_launcher.png": base,
+            "ic_launcher_round.png": base,
+            "ic_launcher_foreground.png": round(base * 2.25),
+            "ic_launcher_monochrome.png": round(base * 2.25),
+        }
+        for name, expected in targets.items():
+            f = MAIN / "res" / ("mipmap-" + d) / name
+            if not f.exists():
+                problems.append(f"hilang: mipmap-{d}/{name}")
+                continue
+            head = f.read_bytes()[:33]
+            if not head.startswith(b"\x89PNG"):
+                problems.append(f"bukan PNG: mipmap-{d}/{name}")
+                continue
+            w = struct.unpack(">I", head[16:20])[0]
+            if w != expected:
+                problems.append(f"ukuran salah: mipmap-{d}/{name} = {w}px (harus {expected}px)")
+    if problems:
+        raise SystemExit("Ikon launcher tidak valid:\n  " + "\n  ".join(problems))
+    print("  ikon launcher terverifikasi (20 PNG, ukuran sesuai density)")
+
+
+def copy_proguard() -> None:
+    """Aturan ProGuard untuk build release (APK rilis, bukan APK debug)."""
+    src = NATIVE / "proguard-rules.pro"
+    if not src.exists():
+        return
+    shutil.copy2(src, APP / "proguard-rules.pro")
+    print("  proguard-rules.pro disalin")
 
 
 def copy_unit_tests() -> None:
@@ -153,6 +205,28 @@ def merge_strings() -> None:
             dst_text = dst_text.replace("</resources>", "    " + block + "\n</resources>")
     dst.write_text(dst_text)
     print("  values/strings.xml diperbarui")
+
+    # warna latar adaptive icon: ubah nilai di values/colors.xml yang sudah ada
+    # (jangan buat berkas resource baru dengan nama sama -> "Duplicate resources").
+    colors_src = NATIVE / "res" / "values" / "colors.xml"
+    colors_dst = MAIN / "res" / "values" / "colors.xml"
+    stale = MAIN / "res" / "values" / "ic_launcher_background.xml"
+    if stale.exists():
+        stale.unlink()
+        print("  values/ic_launcher_background.xml lama dihapus")
+    if colors_src.exists():
+        src_text = colors_src.read_text()
+        hex_match = re.search(r'<color name="ic_launcher_background">([^<]+)</color>', src_text)
+        hex_value = hex_match.group(1) if hex_match else "#0EA394"
+        dst_text = colors_dst.read_text() if colors_dst.exists() else "<resources>\n</resources>\n"
+        if 'name="ic_launcher_background"' in dst_text:
+            dst_text = re.sub(r'<color name="ic_launcher_background">[^<]*</color>',
+                              f'<color name="ic_launcher_background">{hex_value}</color>', dst_text)
+        else:
+            dst_text = dst_text.replace("</resources>",
+                                        f'    <color name="ic_launcher_background">{hex_value}</color>\n</resources>')
+        colors_dst.write_text(dst_text)
+        print("  values/colors.xml: warna ikon =", hex_value)
 
 
 def merge_manifest() -> None:
@@ -294,11 +368,25 @@ def patch_signing() -> None:
     if "        release {\n" in x and "signingConfig signingConfigs.syarif" not in x.split("        release {\n", 1)[1][:200]:
         x = x.replace("        release {\n",
                       "        release {\n            signingConfig signingConfigs.syarif\n", 1)
+    # Build RELEASE: APK untuk dipasang pengguna. Tanpa flag debug, tanpa simbol debug,
+    # sudah di-shrink — ini yang membuat APK tidak lagi ditandai "aplikasi debug" oleh
+    # Play Protect/antivirus dan ukurannya jauh lebih kecil.
+    # pastikan release: minify + shrink resource + tanpa debug symbol
+    def fix_release(match: re.Match) -> str:
+        block = match.group(0)
+        block = re.sub(r"\n\s*minifyEnabled (true|false)", "", block)
+        block = re.sub(r"\n\s*shrinkResources (true|false)", "", block)
+        block = block.replace("        release {\n",
+                              "        release {\n            minifyEnabled true\n            shrinkResources true\n")
+        return block
+
+    x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
+    x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 4", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.3"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 7", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.6"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + versionCode 4 / versionName 1.3")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 7 / versionName 1.6")
 
 
 def main() -> int:
@@ -307,6 +395,8 @@ def main() -> int:
         return 1
     print("Menyalin kode native...")
     copy_native()
+    copy_proguard()
+    verify_icons()
     copy_unit_tests()
     patch_gradle()
     merge_strings()
