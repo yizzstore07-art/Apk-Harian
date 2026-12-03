@@ -141,14 +141,15 @@ async function main() {
         eq(st.json.room, state.owner.pair.room);
     });
 
-    await check('Password & PIN tersimpan sebagai hash PBKDF2 (bukan plaintext) di SQLite', async () => {
+    await check('Password tersimpan sebagai hash bcrypt & PIN sebagai hash (bukan plaintext)', async () => {
         const db = openDb(dbFile);
         const u = db.get('SELECT pass_hash FROM users WHERE username = ?', ['syarif']);
         const w = db.get('SELECT pin_hash FROM workspaces LIMIT 1');
         db.close();
-        ok(u.pass_hash.startsWith('pbkdf2$sha256$'), 'hash password: ' + u.pass_hash.slice(0, 24));
+        // bcrypt ($2b$10$) untuk akun baru; DB lama bisa masih pbkdf2 sampai login berikutnya
+        ok(/^\$2[aby]\$(\d\d)\$/.test(u.pass_hash), 'hash password bukan bcrypt: ' + u.pass_hash.slice(0, 24));
         ok(u.pass_hash.indexOf('Rahasia123') < 0, 'password tidak boleh ada di hash');
-        ok(w.pin_hash.startsWith('pbkdf2$sha256$'), 'PIN harus di-hash');
+        ok(w.pin_hash.length > 20 && !/^[0-9]{4,8}$/.test(w.pin_hash), 'PIN harus di-hash: ' + w.pin_hash.slice(0, 16));
         ok(w.pin_hash.indexOf(state.owner.pair.pin) < 0, 'PIN tidak boleh plaintext');
     });
 
@@ -395,6 +396,78 @@ async function main() {
         eq(st.json.scan.status, 'registered');
         const list = await api('GET', '/api/scans?status=registered', undefined, state.owner.token);
         ok(list.json.scans.some(s => s.id === state.newScan.id));
+    });
+
+    await check('Scan dari HP Scanner membawa nama, stok, kategori & catatan ke Scan Inbox', async () => {
+        const r = await api('POST', '/api/scans', {
+            barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 12, category: 'Minuman', note: 'rak depan'
+        }, state.devan.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.scan.name, 'Teh Kotak 200ml');
+        eq(r.json.scan.stock, 12);
+        eq(r.json.scan.category, 'Minuman');
+        eq(r.json.scan.note, 'rak depan');
+        eq(r.json.scan.item, null, 'barang belum boleh terdaftar');
+        eq(r.json.scan.status, 'new');
+        state.formScan = r.json.scan;
+        const inbox = await api('GET', '/api/scans?status=new', undefined, state.owner.token);
+        const row = inbox.json.scans.find(x => x.id === state.formScan.id);
+        ok(row && row.name === 'Teh Kotak 200ml' && row.stock === 12, 'Operator tidak melihat isian form');
+        eq(row.scannerName, 'Devan');
+        ok(row.approvedAt === null, 'scan baru belum boleh punya waktu approve');
+    });
+
+    await check('Scanner tidak boleh menyetujui atau menolak scan (403)', async () => {
+        const a = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { name: 'Curang', stock: 3 }, state.devan.token);
+        eq(a.status, 403);
+        const b = await api('POST', '/api/scans/' + state.formScan.id + '/reject', { reason: 'x' }, state.syandi.token);
+        eq(b.status, 403);
+    });
+
+    await check('Setujui scan: barang baru dibuat dengan stok dari Scanner (nama wajib)', async () => {
+        const kosong = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { name: '  ' }, state.owner.token);
+        eq(kosong.status, 400, 'nama kosong harus ditolak');
+        const r = await api('POST', '/api/scans/' + state.formScan.id + '/approve', { sellPrice: 5000 }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.item.barcode, '8991000000017');
+        eq(r.json.item.name, 'Teh Kotak 200ml');
+        eq(r.json.item.stock, 12);
+        eq(r.json.item.sellPrice, 5000);
+        eq(r.json.scan.status, 'registered');
+        ok(r.json.scan.approvedAt > 0, 'waktu approve tidak tercatat');
+        state.tehItem = r.json.item;
+    });
+
+    await check('Setujui scan ulang: stok lama TIDAK ditimpa, dipakai penyesuaian (12 + 5 = 17)', async () => {
+        const sc = await api('POST', '/api/scans', { barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 5 }, state.syandi.token);
+        eq(sc.status, 200);
+        const r = await api('POST', '/api/scans/' + sc.json.scan.id + '/approve', { stockAdjust: 5 }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.item.stock, 17, 'stok harus 12+5, bukan 5');
+        const log = await api('GET', '/api/stock-log?itemId=' + state.tehItem.id, undefined, state.owner.token);
+        const last = log.json.log[0];
+        eq(last.delta, 5);
+        eq(last.before, 12);
+        eq(last.after, 17);
+        // tanpa penyesuaian = stok tetap
+        const sc2 = await api('POST', '/api/scans', { barcode: '8991000000017', name: 'Teh Kotak 200ml', stock: 99 }, state.devan.token);
+        const r2 = await api('POST', '/api/scans/' + sc2.json.scan.id + '/approve', {}, state.owner.token);
+        eq(r2.status, 200);
+        eq(r2.json.item.stock, 17, 'stok berubah padahal tanpa penyesuaian');
+    });
+
+    await check('Tolak scan dengan alasan: status rejected, alasan tersimpan, tidak bisa disetujui lagi', async () => {
+        const sc = await api('POST', '/api/scans', { barcode: '8991000000024', name: 'Barang Ditolak', stock: 2 }, state.syandi.token);
+        const r = await api('POST', '/api/scans/' + sc.json.scan.id + '/reject', { reason: 'Stok fisik tidak cocok' }, state.owner.token);
+        eq(r.status, 200, JSON.stringify(r.json));
+        eq(r.json.scan.status, 'rejected');
+        eq(r.json.scan.rejectReason, 'Stok fisik tidak cocok');
+        const lagi = await api('POST', '/api/scans/' + sc.json.scan.id + '/approve', { name: 'Tetap Ditolak' }, state.owner.token);
+        eq(lagi.status, 409);
+        const daftar = await api('GET', '/api/scans?status=rejected', undefined, state.owner.token);
+        ok(daftar.json.scans.some(x => x.id === sc.json.scan.id), 'scan ditolak tidak ada di riwayat');
+        const item = await api('GET', '/api/items/barcode/8991000000024', undefined, state.owner.token);
+        ok(!(item.json && item.json.item), 'scan ditolak tidak boleh membuat barang');
     });
 
     await check('Scanner hanya melihat scan miliknya sendiri', async () => {

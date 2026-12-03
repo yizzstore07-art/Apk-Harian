@@ -95,6 +95,7 @@ function akShow(id, on) {
 }
 
 function akNotify(message) {
+    if (typeof document === 'undefined' || !document) return;      // halaman sudah ditutup
     if (typeof notify === 'function') { notify(message); return; }
     try { alert(message); } catch (e) {}
 }
@@ -675,7 +676,8 @@ function akScanCard(scan, compact) {
     const statusMap = {
         new: ['Baru', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
         received: ['Diterima', 'bg-zinc-100 text-zinc-700 border-zinc-200'],
-        registered: ['Terdaftar', 'bg-indigo-50 text-indigo-700 border-indigo-200'],
+        registered: ['Tersimpan', 'bg-indigo-50 text-indigo-700 border-indigo-200'],
+        rejected: ['Ditolak', 'bg-rose-50 text-rose-700 border-rose-200'],
         ignored: ['Diabaikan', 'bg-zinc-100 text-zinc-500 border-zinc-200']
     };
     const st = statusMap[scan.status] || statusMap.new;
@@ -993,6 +995,7 @@ async function akScanSend(code, note, opts) {
     const barcode = String(code || '').trim();
     if (!barcode) return;
     const force = !!(opts && opts.force);                                // pindai ulang manual
+    const form = (opts && opts.form) || null;                            // isian dari Form Scanner
     const now = Date.now();
     if (!force && AK.cam.last === barcode && now - AK.cam.lastAt < 2500) return;   // cegah kiriman ganda
     AK.cam.last = barcode;
@@ -1014,7 +1017,12 @@ async function akScanSend(code, note, opts) {
     };
 
     if (AK.client.state !== 'online' || !AK.user) {
-        AK.client.queue('scan', { barcode, note: note || null });
+        AK.client.queue('scan', {
+            barcode, note: note || null,
+            name: form ? form.name : undefined,
+            stock: form ? form.stock : undefined,
+            category: form ? form.category : undefined
+        });
         showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (offline)',
             'Kode akan terkirim otomatis begitu HP kembali terhubung ke server Operator.');
         akRenderAll();
@@ -1023,7 +1031,11 @@ async function akScanSend(code, note, opts) {
 
     try {
         const r = await AK.client.request('POST', '/api/scans', {
-            barcode, note: note || null, clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
+            barcode, note: note || null,
+            name: form ? form.name : undefined,
+            stock: form ? form.stock : undefined,
+            category: form ? form.category : undefined,
+            clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
         });
         if (r.status !== 200) {
             showResult('bg-rose-50 border-rose-200 text-rose-900', 'Gagal mengirim', akEsc((r.json && r.json.message) || 'Coba lagi.'));
@@ -1049,13 +1061,174 @@ async function akScanSend(code, note, opts) {
     }
 }
 
+/* --------------------------- OPERATOR: setujui (stok tidak ditimpa) / tolak */
+function akScanFind(id) {
+    return (AK.scans || []).find(x => x.id === id) || null;
+}
+
+function akScanApproveOpen(id) {
+    const sc = akScanFind(id);
+    if (!sc) { akNotify('Data scan tidak ditemukan'); return; }
+    const item = sc.item;
+    akSheetOpen(
+        '<h3 class="text-base font-extrabold text-zinc-900">Setujui Scan</h3>' +
+        '<p class="text-[11px] text-zinc-500 mt-0.5">Periksa isian Scanner sebelum menyimpan.</p>' +
+        '<div class="mt-3 rounded-xl bg-zinc-50 border border-zinc-200 p-2.5">' +
+        '<p class="font-mono font-extrabold text-sm text-zinc-900 break-all">' + akEsc(sc.barcode) + '</p>' +
+        '<p class="text-[10px] text-zinc-500 mt-0.5">' + akEsc(sc.scannerName || 'Scanner') + ' · ' + akAgo(sc.at) + ' · ' + akEsc(akBarcodeFormat(sc.barcode)) + '</p>' +
+        '</div>' +
+        (item ? '<p class="mt-2 text-[11px] text-zinc-600">Barang sudah ada: <b>' + akEsc(item.name) + '</b> · stok sekarang <b>' + item.stock + '</b>. Stok lama tidak ditimpa — isi penyesuaian.</p>' : '') +
+        '<div class="mt-3 space-y-2.5">' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Nama barang <span class="text-rose-500">*</span></label>' +
+        '<input id="ak-ap-name" value="' + akEsc(sc.name || (item ? item.name : '')) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        (item
+            ? '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Penyesuaian stok (+/− dari ' + item.stock + ')</label>' +
+              '<input id="ak-ap-delta" inputmode="numeric" value="' + (sc.stock || 0) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>'
+            : '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Stok awal <span class="text-rose-500">*</span></label>' +
+              '<input id="ak-ap-stock" inputmode="numeric" value="' + (sc.stock === null || sc.stock === undefined ? 0 : sc.stock) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>') +
+        '<div class="grid grid-cols-2 gap-2">' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Kategori</label>' +
+        '<input id="ak-ap-cat" value="' + akEsc(sc.category || (item && item.category ? item.category : '')) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Harga beli (opsional)</label>' +
+        '<input id="ak-ap-buy" inputmode="numeric" value="' + (item ? item.buyPrice : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '</div>' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Harga jual (opsional)</label>' +
+        '<input id="ak-ap-sell" inputmode="numeric" value="' + (item ? item.sellPrice : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '</div>' +
+        '<p class="text-[10px] text-zinc-400 mt-2">Harga hanya diisi Operator — Scanner tidak pernah mengirim harga.</p>' +
+        '<button onclick="akScanApproveKirim(\'' + akEsc(sc.id) + '\')" class="mt-3 w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold tap-scale">SIMPAN &amp; SETUJUI</button>' +
+        '<button onclick="akSheetClose()" class="mt-2 w-full py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 tap-scale">Batal</button>'
+    );
+}
+
+async function akScanApproveKirim(id) {
+    const sc = akScanFind(id);
+    if (!sc) return;
+    const body = {
+        name: (akEl('ak-ap-name').value || '').trim(),
+        category: (akEl('ak-ap-cat').value || '').trim(),
+        buyPrice: Number(akEl('ak-ap-buy').value || 0) || 0,
+        sellPrice: Number(akEl('ak-ap-sell').value || 0) || 0
+    };
+    if (!body.name) { akNotify('Nama barang wajib diisi'); return; }
+    if (sc.item) body.stockAdjust = Math.round(Number(akEl('ak-ap-delta').value || 0)) || 0;
+    else body.stock = Math.round(Number(akEl('ak-ap-stock').value || 0)) || 0;
+    akSheetClose();
+    akLoading(true);
+    try {
+        const r = await AK.client.request('POST', '/api/scans/' + encodeURIComponent(id) + '/approve', body);
+        if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal menyimpan'); return; }
+        const idx = AK.scans.findIndex(x => x.id === id);
+        if (idx >= 0) AK.scans[idx] = r.json.scan;
+        akLoadData();
+        akNotify('Barang tersimpan: ' + body.name);
+    } catch (e) {
+        akNotify('Tidak bisa menghubungi server');
+    } finally {
+        akLoading(false);
+    }
+}
+
+async function akScanRejectPrompt(id) {
+    const reason = prompt('Alasan menolak scan ini (tampil di HP Scanner):', 'Stok tidak sesuai');
+    if (reason === null) return;
+    akLoading(true);
+    try {
+        const r = await AK.client.request('POST', '/api/scans/' + encodeURIComponent(id) + '/reject', { reason: reason.trim() || 'Tidak sesuai' });
+        if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal menolak'); return; }
+        const idx = AK.scans.findIndex(x => x.id === id);
+        if (idx >= 0) AK.scans[idx] = r.json.scan;
+        akLoadData();
+        akNotify('Scan ditolak');
+    } catch (e) {
+        akNotify('Tidak bisa menghubungi server');
+    } finally {
+        akLoading(false);
+    }
+}
+
+/* --------------------------------------------- FORM SCANNER (sebelum kirim)
+ * Barcode → form (nama WAJIB, stok WAJIB, kategori & catatan opsional) → kirim.
+ * Tidak ada kolom harga sama sekali di sisi Scanner.
+ */
+function akScanFormBuka(barcode, opts) {
+    const code = String(barcode || '').trim();
+    if (!code) return;
+    const ref = (AK.items || []).find(i => i.barcode === code) || null;
+    AK.scanForm = { barcode: code, ref, note: (opts && opts.note) || '' };
+    akSheetOpen(
+        '<div class="flex items-start justify-between gap-2 mb-1">' +
+        '<div><h3 class="text-base font-extrabold text-zinc-900">Kirim ke Operator</h3>' +
+        '<p class="text-[11px] text-zinc-500 mt-0.5">Lengkapi nama &amp; stok barang hasil scan.</p></div>' +
+        '<span class="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">' + akEsc(akBarcodeFormat(code)) + '</span>' +
+        '</div>' +
+        '<div class="mt-3 rounded-xl bg-zinc-50 border border-zinc-200 p-2.5">' +
+        '<p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Nomor barcode</p>' +
+        '<p class="font-mono font-extrabold text-sm text-zinc-900 break-all">' + akEsc(code) + '</p>' +
+        (ref ? '<p class="text-[10px] text-emerald-700 mt-1">Sudah terdaftar: ' + akEsc(ref.name) + ' · stok ' + ref.stock + '</p>'
+             : '<p class="text-[10px] text-amber-700 mt-1">Belum terdaftar — akan masuk sebagai BARANG BARU.</p>') +
+        '</div>' +
+        '<div class="mt-3 space-y-2.5">' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Nama barang <span class="text-rose-500">*</span></label>' +
+        '<input id="ak-sf-name" oninput="akScanFormValidasi()" value="' + (ref ? akEsc(ref.name) : '') + '" placeholder="contoh: Kopi Bubuk 250g" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Jumlah stok <span class="text-rose-500">*</span></label>' +
+        '<input id="ak-sf-stock" inputmode="numeric" oninput="akScanFormValidasi()" placeholder="0" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Kategori</label>' +
+        '<input id="ak-sf-cat" placeholder="opsional" value="' + (ref && ref.category ? akEsc(ref.category) : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '</div>' +
+        '<div><label class="block text-[11px] font-semibold text-zinc-600 mb-1">Catatan</label>' +
+        '<input id="ak-sf-note" placeholder="opsional" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm"></div>' +
+        '</div>' +
+        '<p id="ak-sf-error" class="hidden text-[11px] font-semibold text-rose-600 mt-2"></p>' +
+        '<button id="ak-sf-submit" onclick="akScanFormKirim()" disabled class="mt-3 w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold tap-scale opacity-40">KIRIM KE OPERATOR</button>' +
+        '<button onclick="akSheetClose()" class="mt-2 w-full py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 tap-scale">Batal</button>'
+    );
+    akScanFormValidasi();
+}
+
+function akScanFormValidasi() {
+    const name = (akEl('ak-sf-name') && akEl('ak-sf-name').value || '').trim();
+    const stockRaw = (akEl('ak-sf-stock') && akEl('ak-sf-stock').value || '').trim();
+    const stock = Number(stockRaw);
+    const valid = name.length >= 2 && stockRaw !== '' && Number.isFinite(stock) && stock >= 0 && stock <= 1000000;
+    const btn = akEl('ak-sf-submit');
+    if (btn) {
+        btn.disabled = !valid;
+        btn.classList.toggle('opacity-40', !valid);
+    }
+    const err = akEl('ak-sf-error');
+    if (err) {
+        if (stockRaw !== '' && (!Number.isFinite(stock) || stock < 0)) {
+            err.textContent = 'Jumlah stok harus angka 0 atau lebih.';
+            err.classList.remove('hidden');
+        } else {
+            err.classList.add('hidden');
+        }
+    }
+    return valid;
+}
+
+async function akScanFormKirim() {
+    if (!akScanFormValidasi()) return;
+    const barcode = (AK.scanForm && AK.scanForm.barcode) || '';
+    const form = {
+        name: (akEl('ak-sf-name').value || '').trim(),
+        stock: Math.round(Number(akEl('ak-sf-stock').value)),
+        category: (akEl('ak-sf-cat').value || '').trim(),
+        note: (akEl('ak-sf-note').value || '').trim()
+    };
+    akSheetClose();
+    await akScanSend(barcode, form.note || null, { form, force: true });
+}
+
 function akScanManual() {
     const input = akEl('ak-scan-manual');
     if (!input) return;
     const value = (input.value || '').trim();
     if (!value) { akNotify('Ketik barcode dulu'); return; }
     input.value = '';
-    akScanSend(value);
+    akScanFormBuka(value);
 }
 
 function akScanStatus(id, status) {
@@ -1272,7 +1445,8 @@ function akOnFrameCode(code) {
     AK.cam.lastAt = now;
     const input = akEl('ak-scan-manual');
     if (input) input.value = code;
-    akScanSend(code);
+    akScanCamera(false);          // hentikan kamera supaya form bisa diisi tenang
+    akScanFormBuka(code);         // FORM dulu, kirim setelah nama & stok diisi
 }
 
 /** Barcode produk terbaca di layar QR pairing: tawarkan pindai sebagai barang. */
@@ -1295,7 +1469,7 @@ function akPindaiSebagaiBarang(code) {
     const box = akEl('ak-pair-hint');
     if (box) box.classList.add('hidden');
     akGo('scan');
-    akScanSend(String(code || ''), null, { force: true });
+    akScanFormBuka(String(code || ''));
 }
 
 /* ------------------------------------------------ server lokal di HP ini */

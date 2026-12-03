@@ -1330,12 +1330,32 @@ async function main() {
     assert(!hint.classList.contains('hidden'), 'tawaran pindai sebagai barang tidak muncul');
     assert(/barcode barang/i.test(hint.textContent), 'petunjuk mode salah: ' + hint.textContent.slice(0, 80));
     assert(!/bukan barcode/i.test(hint.textContent), 'masih ada penolakan gaya lama');
-    // lanjutkan sebagai barang (manual, satu ketukan)
+    // lanjutkan sebagai barang (manual, satu ketukan) → FORM dulu, bukan langsung kirim
     sw.akPindaiSebagaiBarang(kode);
     assert(sw.AK.cam.mode === 'product', 'mode tidak berpindah ke produk');
+    const sheet = sd.getElementById('ak-sheet');
+    const sheetBody = sd.getElementById('ak-sheet-body');
+    assert(sheet && !sheet.classList.contains('hidden'), 'form scan tidak terbuka setelah pindai');
+    assert(/Kirim ke Operator/i.test(sheetBody.textContent), 'judul form scan salah');
+    assert(!/harga/i.test(sheetBody.textContent), 'form Scanner masih memuat kolom harga');
+    const kirim = sd.getElementById('ak-sf-submit');
+    assert(kirim && kirim.disabled, 'tombol KIRIM aktif padahal nama & stok kosong');
+    sd.getElementById('ak-sf-name').value = 'Kopi Sachet';
+    sw.akScanFormValidasi();
+    assert(kirim.disabled, 'tombol KIRIM aktif padahal stok kosong');
+    sd.getElementById('ak-sf-stock').value = '-3';
+    sw.akScanFormValidasi();
+    assert(kirim.disabled, 'tombol KIRIM aktif padahal stok negatif');
+    sd.getElementById('ak-sf-stock').value = '7';
+    sd.getElementById('ak-sf-cat').value = 'Minuman';
+    sw.akScanFormValidasi();
+    assert(!kirim.disabled, 'tombol KIRIM tetap mati padahal nama + stok valid');
+    await sw.akScanFormKirim();
     await waitFor(() => win.AK.scans.some(x => x.barcode === kode), 6000, 'barcode masuk ke Operator');
     const scan = win.AK.scans.find(x => x.barcode === kode);
     assert(!scan.item, 'barcode belum terdaftar tapi dianggap terdaftar');
+    assert(scan.name === 'Kopi Sachet' && scan.stock === 7 && scan.category === 'Minuman',
+        'isian form tidak sampai ke Operator: ' + JSON.stringify({ n: scan.name, s: scan.stock, c: scan.category }));
     const hasil = sd.getElementById('ak-scan-result').textContent;
     assert(/BARANG BARU/.test(hasil), 'status BARANG BARU tidak tampil: ' + hasil.slice(0, 100));
     assert(/Kirim Ulang/.test(hasil), 'tombol kirim ulang tidak ada');
@@ -1356,7 +1376,7 @@ async function main() {
     assert(sw.akBarcodeFormat('8994324300583') === 'EAN-13', 'label EAN-13 salah');
     assert(sw.akBarcodeFormat('89943243005831') === 'ITF-14 / GTIN', 'label ITF-14 salah');
     assert(/Code 128/.test(sw.akBarcodeFormat('AMANAHKU01')), 'label Code 128 salah');
-    return 'barcode merek umum diterima → BARANG BARU di inbox; dobel ditahan, kirim ulang manual boleh';
+    return 'barcode merek umum → form (nama & stok wajib, tanpa harga) → BARANG BARU di inbox; dobel ditahan';
   });
 
   // ------------------------------------ MODE APK: penemuan server otomatis
@@ -1515,6 +1535,84 @@ async function main() {
   function disc(doc) {
     return doc.getElementById('ak-login-server-url').textContent || '';
   }
+
+  // ------------------------------------ TEMA LIGHT / DARK / SYSTEM
+  await check('Tema Terang/Gelap/Sistem: diterapkan, tersimpan, kontras aman', () => {
+    const doc = win.document;
+    const html = doc.documentElement;
+    const css = doc.getElementById('ak-theme-style');
+    assert(css, 'blok CSS tema tidak ada');
+    const teksCss = css.textContent;
+    ['html.dark body', 'html.dark .bg-white', 'html.dark .text-zinc-900', 'html.dark input']
+      .forEach(sel => assert(teksCss.includes(sel), 'tema gelap tidak mengatur ' + sel));
+
+    win.akSetTheme('dark');
+    assert(html.classList.contains('dark'), 'kelas dark tidak dipasang');
+    assert(win.localStorage.getItem('amanahku.theme.v1') === 'dark', 'pilihan tema tidak tersimpan');
+    assert(win.akGetTheme() === 'dark', 'akGetTheme tidak membaca pilihan');
+
+    win.akSetTheme('light');
+    assert(!html.classList.contains('dark'), 'mode terang masih gelap');
+    assert(win.localStorage.getItem('amanahku.theme.v1') === 'light', 'mode terang tidak tersimpan');
+
+    win.akSetTheme('system');
+    assert(win.localStorage.getItem('amanahku.theme.v1') === 'system', 'mode sistem tidak tersimpan');
+    assert(!html.classList.contains('dark'), 'mode sistem tidak mengikuti setelan perangkat');
+
+    // tombol tema di Pengaturan menandai pilihan aktif
+    win.openSettingsSheet();
+    const tombol = doc.querySelectorAll('#ak-theme-picker .ak-theme-opt');
+    assert(tombol.length === 3, 'tombol tema tidak lengkap: ' + tombol.length);
+    const aktif = [...tombol].filter(b => b.getAttribute('aria-pressed') === 'true');
+    assert(aktif.length === 1 && aktif[0].getAttribute('data-theme-mode') === 'system',
+        'status tombol tema salah');
+    win.closeSettingsSheet();
+    win.akSetTheme('light');
+    return '3 mode tema, tersimpan di localStorage, CSS gelap menutup body/card/input';
+  });
+
+  // ------------------------------------ OPERATOR: setujui & tolak scan
+  await check('Operator menyetujui scan: stok lama tidak ditimpa (delta), tolak pakai alasan', async () => {
+    const doc = win.document;
+    win.akGo('inbox');
+    const kode = '9990001112223';
+    const sc = win.AK.scans.find(x => x.barcode === kode);
+    assert(sc, 'scan uji tidak ada di inbox');
+
+    // 1) barang baru: setujui dengan stok 12
+    win.akScanApproveOpen(sc.id);
+    assert(!doc.getElementById('ak-sheet').classList.contains('hidden'), 'sheet setujui tidak terbuka');
+    doc.getElementById('ak-ap-name').value = 'Kopi Sachet';
+    doc.getElementById('ak-ap-stock').value = '12';
+    doc.getElementById('ak-ap-sell').value = '15000';
+    await win.akScanApproveKirim(sc.id);
+    await waitFor(() => win.AK.items.some(i => i.barcode === kode && i.stock === 12), 6000, 'barang baru tersimpan stok 12');
+    const item = win.AK.items.find(i => i.barcode === kode);
+    assert(item.sellPrice === 15000, 'harga jual dari operator tidak tersimpan');
+
+    // 2) scan ulang barang yang sama dengan stok 5 → operator menambah +5 (bukan menimpa jadi 5)
+    await win.akScanSend(kode, null, { form: { name: 'Kopi Sachet', stock: 5 }, force: true });
+    await waitFor(() => win.AK.scans.filter(x => x.barcode === kode && x.status === 'new').length > 0, 6000, 'scan kedua masuk');
+    const sc2 = win.AK.scans.find(x => x.barcode === kode && x.status === 'new');
+    assert(sc2 && sc2.stock === 5, 'isian stok scan kedua tidak tersimpan');
+    win.akScanApproveOpen(sc2.id);
+    doc.getElementById('ak-ap-delta').value = '5';
+    await win.akScanApproveKirim(sc2.id);
+    await waitFor(() => win.AK.items.find(i => i.barcode === kode).stock === 17, 6000, 'stok 12 + 5 = 17');
+    assert(win.AK.items.find(i => i.barcode === kode).stock === 17, 'stok lama ditimpa');
+
+    // 3) tolak dengan alasan → status rejected + alasan tampil
+    await win.akScanSend('8880001112225', null, { form: { name: 'Barang Uji Tolak', stock: 1 }, force: true });
+    await waitFor(() => win.AK.scans.some(x => x.barcode === '8880001112225'), 6000, 'scan tolak masuk');
+    const sc3 = win.AK.scans.find(x => x.barcode === '8880001112225');
+    win.prompt = () => 'Stok fisik tidak cocok';
+    await win.akScanRejectPrompt(sc3.id);
+    await waitFor(() => (win.AK.scans.find(x => x.id === sc3.id) || {}).status === 'rejected', 6000, 'scan ditolak');
+    const sc3b = win.AK.scans.find(x => x.id === sc3.id);
+    assert(sc3b.rejectReason === 'Stok fisik tidak cocok', 'alasan tolak tidak tersimpan');
+    win.akGo('market');
+    return 'setujui barang baru (stok 12) → scan ulang +5 = 17 (tidak menimpa) → tolak ber-alasan';
+  });
 
   win.close();
 

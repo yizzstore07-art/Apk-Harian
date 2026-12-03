@@ -230,10 +230,17 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
   undangan di layar Masuk — dua mode terpisah).
 * **Semua barcode diterima.** Tidak ada validasi "harus barcode AmanahKu"; UPC-A/EAN-13
   dinormalkan ke 13 digit supaya satu produk tidak tersimpan dua kali.
-* Barcode **belum terdaftar** → tetap dikirim ke Scan Inbox Operator dengan status
-  **BARANG BARU** (Operator mengisi nama, kategori, stok, harga).
-* Barcode **sudah terdaftar** → layar Scanner menampilkan nama, stok, harga beli & jual.
-* Kiriman realtime lewat WebSocket; saat offline masuk antrean dan dikirim otomatis.
+* Setelah barcode terbaca, aplikasi **membuka FORM** (bukan langsung mengirim):
+  barcode terisi otomatis, **nama barang wajib**, **jumlah stok wajib**, kategori & catatan
+  opsional. **Tidak ada kolom harga sama sekali di sisi Scanner** — harga hanya diisi
+  Operator saat menyetujui.
+* Tombol **KIRIM KE OPERATOR** hanya aktif bila nama (≥ 2 karakter) dan stok (angka 0 atau
+  lebih) valid; stok negatif ditolak dengan pesan.
+* Barcode **belum terdaftar** → tetap diterima, masuk Scan Inbox sebagai **BARANG BARU**.
+* Barcode **sudah terdaftar** → form tetap terbuka dan menampilkan data sebelumnya
+  (nama, stok) sebagai pembanding; Scanner tetap harus mengisi nama & stok terbaru.
+* Kiriman realtime lewat WebSocket; saat offline masuk antrean dan dikirim otomatis
+  (isian form ikut tersimpan di antrean).
 * Anti-dobel: kode yang sama diabaikan 2,5 detik; **Kirim Ulang Barcode Ini** di kartu hasil
   (atau pindai ulang manual) tetap diizinkan.
 
@@ -252,22 +259,27 @@ logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" sel
 ## 7. Alur kerja Toko sehari-hari
 
 **Scanner (Devan/Syandi)**
-1. **Toko → Pindai Barcode** (kamera) atau ketik manual.
-2. Kode langsung terkirim ke Operator; layar menampilkan nama barang, stok, harga bila
-   barcode sudah terdaftar, atau "barang baru" bila belum.
-3. Daftar **Kiriman Terakhir** menunjukkan status: *Menunggu Operator* → *Diterima* →
-   *Terdaftar*.
-4. **Penting:** memindai ulang **tidak** mengubah stok.
+1. **Toko → Pindai Barcode** (kamera), **Scan dari Foto**, atau ketik nomor barcode manual.
+2. Form terbuka: barcode sudah terisi, isi **nama barang** dan **jumlah stok** (wajib),
+   kategori & catatan bila perlu. Tidak ada kolom harga.
+3. Ketuk **KIRIM KE OPERATOR** (hanya aktif bila nama & stok valid).
+4. Daftar **Kiriman Terakhir** menunjukkan status: *Menunggu Operator* → *Disetujui* (stok
+   tersimpan) atau *Ditolak* beserta alasannya.
+5. **Penting:** memindai ulang **tidak** mengubah stok; Operator yang menentukan penyesuaian.
 
 **Operator (Syarif)**
 1. Notifikasi + bunyi singkat setiap ada scan masuk (juga muncul di **Scan Inbox**).
-2. Kartu scan menampilkan: nomor barcode, nama scanner, waktu, nama barang, stok,
-   harga beli, harga jual.
-3. Barang baru → **Isi Barang** → nama, kategori, stok, harga beli/jual, foto opsional.
-   Setelah disimpan, status scan menjadi *Terdaftar* dan barcode tidak bisa didaftarkan
-   dua kali (server menolak duplikat).
-4. Stok hanya berubah lewat **Detail Barang → Ubah Stok** (tercatat di riwayat stok:
-   siapa, kapan, berapa, alasannya).
+2. Kartu scan menampilkan isian dari HP Scanner (nama, stok dikirim, kategori, catatan),
+   nomor barcode, nama scanner, waktu, dan **data barang sebelumnya** sebagai pembanding.
+3. **Setujui & Simpan**:
+   * barang baru → nama, kategori, stok awal, harga beli/jual (harga opsional, milik Operator);
+   * barang sudah ada → **stok lama tidak pernah ditimpa**; operator mengisi *penyesuaian*
+     (+/−). Contoh: stok 12, Scanner mengirim 5, operator isi +5 → stok 17.
+   * semua perubahan tercatat di riwayat stok (delta, sebelum, sesudah, alasan).
+4. **Tolak** → wajib memberi alasan singkat; alasan tampil di HP Scanner, scan masuk riwayat
+   *Ditolak*, dan tidak membuat/mengubah barang.
+5. Stok juga masih bisa diubah lewat **Detail Barang → Ubah Stok** (tercatat siapa, kapan,
+   berapa, alasannya).
 
 ---
 
@@ -282,6 +294,16 @@ logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" sel
 * Pesan disimpan di SQLite server; anggota yang bukan bagian ruang chat mendapat 403.
 
 ---
+
+## 8b. Tema Terang / Gelap / Sistem
+
+**Pengaturan → Tema Tampilan** berisi tiga pilihan: **Terang**, **Gelap**, dan **Sistem**
+(mengikuti setelan Android, termasuk berubah otomatis saat HP masuk mode malam).
+
+* Pilihan disimpan di perangkat (`localStorage`), tetap terpakai setelah aplikasi ditutup.
+* Mode gelap memetakan ulang seluruh palet: latar, kartu, input, dialog, navigasi bawah,
+  sheet, dan badge — sehingga kontras tetap aman tanpa mengubah struktur halaman.
+* Tombol yang sedang dipakai ditandai hijau di daftar pilihan.
 
 ## 9. Keamanan & pemulihan
 

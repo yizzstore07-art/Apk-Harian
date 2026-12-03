@@ -13,6 +13,23 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.9 — Pembaruan sistem & tampilan
+
+Rilis 1.9.0 (versionCode 12) merapikan alur kerja Toko dan menambah tema. Tidak ada menu
+atau fitur lama yang dihapus; database lama dimigrasikan otomatis.
+
+| Perubahan | Detail |
+|---|---|
+| **Form Scanner (tanpa harga)** | Setelah barcode terbaca, Scanner mengisi **nama (wajib)** dan **stok (wajib)** + kategori/catatan opsional. Tidak ada kolom harga beli/jual. Tombol **KIRIM KE OPERATOR** hanya aktif bila isian valid. |
+| **Scan Inbox Operator** | Menerima nama, stok, kategori, catatan, nama Scanner, dan waktu. Ada tombol **Setujui & Simpan** dan **Tolak** (wajib alasan, tampil di HP Scanner). |
+| **Stok tidak pernah ditimpa** | Menyetujui scan barang yang sudah ada memakai **penyesuaian** (+/−). Contoh: stok 12, scan 5, operator isi +5 → 17. Semua delta masuk riwayat stok. |
+| **Password bcrypt** | Hash baru `$2b$10$…`; hash PBKDF2 lama tetap diterima lalu dinaikkan otomatis saat login berikutnya. Prasyarat build: `npm install` (bcryptjs) + `node scripts/prepare-web.js`. |
+| **Tema Terang / Gelap / Sistem** | Pengaturan → Tema Tampilan; pilihan tersimpan, mode Sistem mengikuti Android, kontras aman untuk kartu, input, dialog, dan navigasi. |
+| **Uji otomatis** | `node scripts/test-web.js` → 58 lulus; `node scripts/test-server.js` → 52 lulus. |
+
+Laporan lengkap (perubahan, berkas, uji, cara menjalankan server, cara build APK):
+[`docs/LAPORAN-v1.9.md`](docs/LAPORAN-v1.9.md).
+
 ## Versi 1.7 — Login aman, Team Workspace, server lokal
 
 | Kebutuhan | Implementasi |

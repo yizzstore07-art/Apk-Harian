@@ -15,6 +15,7 @@ let html = fs.readFileSync(path.join(root, 'www-src', 'index.html'), 'utf8');
 
 const checks = [
   ['tailwind.css', /<link rel="stylesheet" href="tailwind.css">/],
+  ['bcrypt.js', /<script src="jsQR.js"><\/script>/],
   ['triggerReminderAlert native', /isNativeAlarmEngine\(\) && !String\(key\)\.startsWith\('test-'\)\) return;/],
   ['penanda modul tim', /\/\*__MARKET__\*\//],
   ['penanda tampilan tim', /<!--__TEAM_VIEWS__-->/],
@@ -86,6 +87,14 @@ if (!fs.existsSync(jsqrSrc)) {
   throw new Error('node_modules/jsqr hilang — jalankan npm ci dulu');
 }
 fs.copyFileSync(jsqrSrc, path.join(www, 'jsQR.js'));
+
+// bcrypt untuk password (bcryptjs, cost 10). Dipakai WebView saat login/setup.
+const bcryptSrc = [
+  path.join(root, 'node_modules', 'bcryptjs', 'dist', 'bcrypt.js'),
+  path.join(root, 'node_modules', 'bcryptjs', 'umd', 'index.js')
+].find(f => fs.existsSync(f));
+if (!fs.existsSync(bcryptSrc)) throw new Error('node_modules/bcryptjs hilang — jalankan npm ci dulu');
+fs.copyFileSync(bcryptSrc, path.join(www, 'bcrypt.js'));
 
 // Decoder barcode 1D (EAN-13/EAN-8/UPC/Code-128/Code-39) buatan sendiri: BarcodeDetector
 // bawaan HP sering tidak tersedia, sedangkan jsQR hanya untuk QR.

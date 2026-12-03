@@ -248,9 +248,24 @@
         </button>
     </div>
 
+    <div class="grid grid-cols-3 gap-1.5">
+        <div class="rounded-xl bg-emerald-600 text-white px-2 py-2 text-center">
+            <p class="text-[9px] font-extrabold opacity-70">LANGKAH 1</p>
+            <p class="text-[11px] font-bold leading-tight mt-0.5">Pindai barcode</p>
+        </div>
+        <div class="rounded-xl bg-zinc-100 px-2 py-2 text-center">
+            <p class="text-[9px] font-extrabold text-zinc-400">LANGKAH 2</p>
+            <p class="text-[11px] font-bold leading-tight mt-0.5 text-zinc-700">Isi nama &amp; stok</p>
+        </div>
+        <div class="rounded-xl bg-zinc-100 px-2 py-2 text-center">
+            <p class="text-[9px] font-extrabold text-zinc-400">LANGKAH 3</p>
+            <p class="text-[11px] font-bold leading-tight mt-0.5 text-zinc-700">Kirim ke Operator</p>
+        </div>
+    </div>
+
     <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
-        <p class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Mode: Barcode Produk</p>
-        <p class="text-[11px] text-emerald-900 mt-0.5 leading-relaxed">Semua barcode produk diterima — EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF — termasuk barang yang <b>belum terdaftar</b> (masuk Scan Inbox sebagai <b>BARANG BARU</b>). QR undangan dipindai di layar Masuk.</p>
+        <p class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Semua barcode produk diterima</p>
+        <p class="text-[11px] text-emerald-900 mt-0.5 leading-relaxed">EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF — termasuk barang yang <b>belum terdaftar</b> (masuk Scan Inbox sebagai <b>BARANG BARU</b>). Tidak ada kolom harga di sisi Scanner. QR undangan dipindai di layar Masuk.</p>
     </div>
 
     <div class="rounded-2xl overflow-hidden bg-zinc-950 relative">
@@ -270,14 +285,14 @@
             Scan dari Foto
             <input id="ak-scan-photo-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="akScanFromPhoto(event)">
         </label>
-        <button onclick="akScanCamera(true)" class="py-2.5 rounded-xl border border-zinc-200 text-zinc-600 text-[11px] font-bold tap-scale">Coba Kamera Lagi</button>
+        <button onclick="akScanCamera(true)" class="py-2.5 rounded-xl border border-zinc-200 text-zinc-600 text-[11px] font-bold tap-scale">Nyalakan Ulang Kamera</button>
     </div>
     <label class="block">
-        <span class="text-[11px] font-semibold text-zinc-600">Atau ketik barcode manual</span>
+        <span class="text-[11px] font-semibold text-zinc-600">Atau ketik nomor barcode manual</span>
         <div class="flex gap-2 mt-1">
             <input id="ak-scan-manual" inputmode="numeric" placeholder="contoh: 8994324300583" onkeydown="if(event.key==='Enter'){event.preventDefault();akScanManual();}"
                 class="flex-1 min-w-0 px-3.5 py-3 rounded-xl border border-zinc-200 text-sm font-bold tracking-wide">
-            <button onclick="akScanManual()" class="px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 tap-scale">Kirim</button>
+            <button onclick="akScanManual()" aria-label="Lanjut isi nama dan stok" class="px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 tap-scale">Lanjut</button>
         </div>
     </label>
 
