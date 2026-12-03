@@ -59,13 +59,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         watchRingingAlarm();
     }
 
     @Override
-    protected void onPause() {
+    public void onPause() {
         if (overlayHandler != null) overlayHandler.removeCallbacksAndMessages(null);
         super.onPause();
     }
