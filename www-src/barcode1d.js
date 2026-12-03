@@ -430,27 +430,33 @@
         const { width, height } = image;
         const gray = grayscale(image);
 
+        // Kode yang sama harus terbaca di beberapa baris/kolom sebelum dipercaya.
+        // Ini mencegah "kode palsu" dari tekstur/noise gambar yang kebetulan
+        // membentuk pola barcode yang lolos checksum.
+        const votes = Object.create(null);
+        const addVote = (code) => {
+            if (!code) return null;
+            votes[code] = (votes[code] || 0) + 1;
+            return votes[code] >= 2 ? code : null;
+        };
+
         // 1) baris horizontal (barcode tegak normal)
-        const rows = 28;
+        const rows = 30;
         for (let r = 1; r <= rows; r++) {
             const y = Math.round((height * r) / (rows + 1));
             const bits = binarizeLine(gray, y * width, width, 1);
             if (!bits) continue;
-            let hit = decodeLine(bits);
-            if (hit) return hit;
-            hit = decodeLine(bits.slice().reverse());
+            const hit = addVote(decodeLine(bits)) || addVote(decodeLine(bits.slice().reverse()));
             if (hit) return hit;
         }
 
         // 2) kolom vertikal (pengguna memegang HP miring 90°)
-        const cols = 16;
+        const cols = 20;
         for (let c = 1; c <= cols; c++) {
             const x = Math.round((width * c) / (cols + 1));
             const bits = binarizeLine(gray, x, height, width);
             if (!bits) continue;
-            let hit = decodeLine(bits);
-            if (hit) return hit;
-            hit = decodeLine(bits.slice().reverse());
+            const hit = addVote(decodeLine(bits)) || addVote(decodeLine(bits.slice().reverse()));
             if (hit) return hit;
         }
         return null;

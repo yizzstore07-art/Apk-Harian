@@ -485,7 +485,8 @@ async function main() {
   await check('Foto profil: disimpan, tampil di avatar, dan bisa dihapus', async () => {
     // Gambar 1x1 PNG asli → jalur kompresi (canvas) diganti stub karena jsdom tanpa canvas.
     const dataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAA==';
-    ev(`store.profile.photo = null; renderProfile();`);
+    // nama awal kosong saat baru pasang -> isi nama dulu, inisial diambil dari nama itu
+    ev(`store.profile.name = 'Muhammad Syarif'; store.profile.photo = null; renderProfile();`);
     assert(!ev('document.getElementById("profile-badge").innerHTML.includes("<img")'), 'avatar sudah berisi gambar');
     assert(ev('document.getElementById("profile-badge").textContent') === 'MS', 'inisial tidak tampil');
 
@@ -668,9 +669,15 @@ async function main() {
       return bits + '101';
     };
     assert(decoder.decodeLine(encodeEan8('96385074')) === '96385074', 'EAN-8 gagal');
-    // gambar acak tidak boleh menghasilkan kode palsu
-    assert(decoder.decode(buatGambar('1011001010'.repeat(10), 4, 40)) === null, 'gambar acak dianggap barcode');
-    return 'EAN-13 8994324300583 + EAN-8 terbaca; noise & gambar acak aman';
+    // gambar acak (tekstur) tidak boleh menghasilkan kode palsu
+    const acak = { data: new Uint8ClampedArray(240 * 160 * 4), width: 240, height: 160 };
+    for (let i = 0; i < acak.data.length; i += 4) {
+      const v = Math.round(Math.random() * 255);
+      acak.data[i] = acak.data[i + 1] = acak.data[i + 2] = v;
+      acak.data[i + 3] = 255;
+    }
+    assert(decoder.decode(acak) === null, 'gambar acak dianggap barcode');
+    return 'EAN-13 8994324300583 + EAN-8 terbaca; noise & tekstur acak aman';
   });
 
   await check('Scan produk menerima hasil pemindai barcode 1D (bukan cuma QR)', () => {
@@ -687,6 +694,43 @@ async function main() {
     assert(ev('store.market.products.some(p => p.kode === "8994324300583")'), 'produk hasil scan tidak tersimpan');
     win.akCloseScan();
     return 'kode 8994324300583 tersimpan sebagai produk';
+  });
+
+  await check('Pemasangan baru benar-benar kosong (tanpa contoh transaksi/kegiatan/tabungan/produk)', async () => {
+    // Halaman di atas sengaja sudah diisi tes lain; di sini dibuka dokumen baru
+    // dengan localStorage kosong — persis kondisi setelah APK dipasang.
+    const domBaru = new JSDOM(html, {
+      runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://localhost/',
+      virtualConsole: vc,
+      beforeParse(w3) {
+        w3.localStorage.clear();
+        w3.Android = { isNativeAlarmEngine: () => true, syncAlarms: () => 1, showNotification: () => {},
+          requestNotificationPermission: () => {}, getStatus: () => '{}' };
+        w3.fetch = () => Promise.reject(new Error('offline'));
+        w3.__akTransport = () => Promise.reject(new Error('offline'));
+        w3.AudioContext = undefined; w3.webkitAudioContext = undefined;
+        w3.navigator.vibrate = () => true; w3.scrollTo = () => {};
+        w3.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
+        w3.HTMLMediaElement.prototype.pause = function () {};
+      },
+    });
+    const w3 = domBaru.window;
+    await new Promise((r) => setTimeout(r, 900));   // tunggu window.onload merender halaman
+    assert(w3.eval('store.transactions.length') === 0, 'masih ada transaksi contoh');
+    assert(w3.eval('store.activities.length') === 0, 'masih ada kegiatan contoh');
+    assert(w3.eval('store.savings.length') === 0, 'masih ada tabungan contoh');
+    assert(w3.eval('store.notes.length') === 0, 'masih ada catatan contoh');
+    assert(w3.eval('store.pkl.entries.length') === 0, 'masih ada jurnal contoh');
+    assert(w3.eval('store.market.products.length') === 0, 'masih ada produk contoh');
+    assert(w3.eval('store.market.orders.length') === 0, 'masih ada kiriman kode contoh');
+    assert(w3.eval('store.market.user') === null, 'sudah login otomatis padahal baru pasang');
+    // saldo & daftar kosong
+    assert(/Rp 0/.test(w3.document.getElementById('dash-balance').textContent), 'saldo awal bukan Rp 0');
+    assert(/Belum ada/.test(w3.document.getElementById('dash-tx-list').innerHTML), 'daftar transaksi tidak kosong');
+    // nama pemilik awal netral (bukan nama contoh)
+    assert(w3.eval('store.profile.name') === '', 'nama profil awal masih contoh');
+    domBaru.window.close();
+    return 'transaksi/kegiatan/tabungan/catatan/jurnal/produk kosong, saldo Rp 0, belum login';
   });
 
   // ---------------------------------------------------------------- fitur toko
@@ -713,7 +757,9 @@ async function main() {
     win.akPickUser('devan');
     win.akOpenScan();
     assert(!win.document.getElementById('sheet-scan').classList.contains('hidden'), 'sheet scan tidak terbuka');
-    // produk yang sudah ada di master
+    // produk yang sudah pernah discan dikenali lagi (nama terisi otomatis).
+    // (Data awal kosong diuji terpisah: "Pemasangan baru benar-benar kosong".)
+    ev("store.market.products.push({ kode: '8991002101234', nama: 'Beras Premium 5kg', harga: 68000 })");
     win.document.getElementById('scan-kode').value = '8991002101234';
     win.akIsiProdukDariKode();
     assert(win.document.getElementById('scan-nama').value === 'Beras Premium 5kg', 'nama produk tidak terisi otomatis');

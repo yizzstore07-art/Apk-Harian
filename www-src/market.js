@@ -43,11 +43,7 @@ function marketDefaults() {
             syandi: { bio: 'Bagian kasir & pelayanan pembeli.', color: 'bg-emerald-700' },
             syarif: { bio: 'Operator penerima kode produk.', color: 'bg-zinc-900' }
         },
-        products: [                       // master produk (diisi dari scan / manual)
-            { kode: '8991002101234', nama: 'Beras Premium 5kg', harga: 68000 },
-            { kode: '8992761111234', nama: 'Minyak Goreng 2L', harga: 34000 },
-            { kode: '8993175100019', nama: 'Gula Pasir 1kg', harga: 16000 }
-        ],
+        products: [],                     // master produk: diisi dari hasil scan (kosong saat baru pasang)
         orders: [],                       // kiriman kode ke operator
         chats: [],                        // chat yang kita kirim
         inbox: [],                        // chat yang kita terima
