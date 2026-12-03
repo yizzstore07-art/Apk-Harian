@@ -85,6 +85,15 @@ jobs:
           grep -q "akScanFromPhoto" android/app/src/main/assets/public/index.html
           test -f android/app/src/main/java/com/syarif/workspace/AkLocalServerPlugin.java
           grep -q "AkLocalServerPlugin" android/app/src/main/java/com/syarif/workspace/MainActivity.java
+          # Multi-device: browser PC/laptop & header bertema
+          grep -q 'id="ak-sidebar"' android/app/src/main/assets/public/index.html
+          grep -q "ak-topbar" android/app/src/main/assets/public/index.html
+          grep -q "ak-theme-color" android/app/src/main/assets/public/index.html
+          grep -q "ak-table" android/app/src/main/assets/public/index.html
+          grep -q "serveWeb" android/app/src/main/java/com/syarif/workspace/AkServer.java
+          grep -q "0.0.0.0" android/app/src/main/java/com/syarif/workspace/AkServer.java
+          grep -q "setStatusBarTheme" android/app/src/main/java/com/syarif/workspace/AndroidBridge.java
+          grep -q "ak_header_light" android/app/src/main/res/values/styles.xml
 
       - name: Unit test native (AlarmManager, notifikasi, suara, reboot, tunda/matikan)
         working-directory: android

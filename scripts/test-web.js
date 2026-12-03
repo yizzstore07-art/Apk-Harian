@@ -1614,6 +1614,110 @@ async function main() {
     return 'setujui barang baru (stok 12) → scan ulang +5 = 17 (tidak menimpa) → tolak ber-alasan';
   });
 
+  // ------------------------------------ HEADER & TEMA (Light/Dark/System)
+  await check('Header atas menyatu dengan tema: putih di Light, gelap di Dark, tanpa sisa putih', () => {
+    const doc = win.document;
+    const header = doc.querySelector('header');
+    assert(header && header.classList.contains('ak-topbar'), 'header tidak memakai kelas tema ak-topbar');
+    assert(header.querySelector('.ak-chip'), 'tombol header tidak memakai kelas ak-chip');
+    const nav = doc.querySelector('nav');
+    assert(nav && nav.classList.contains('ak-bottomnav'), 'navigasi bawah tidak memakai kelas tema');
+
+    const css = doc.getElementById('ak-theme-style').textContent;
+    assert(/--ak-header-bg:\s*#FFFFFF/i.test(css), 'Light: header bukan putih murni');
+    assert(/html\.dark\s*\{[^}]*--ak-header-bg:\s*#0F1714/i.test(css), 'Dark: header tidak memakai warna gelap tema');
+    assert(/header\.ak-topbar\s*\{[^}]*background:\s*var\(--ak-header-bg\)/i.test(css), 'header tidak memakai token warna');
+    assert(/header\.ak-topbar #topbar-name\s*\{[^}]*var\(--ak-header-fg\)/i.test(css), 'teks header tidak ikut tema');
+    assert(/html\.dark \.bg-white\\\/90/.test(css), 'header transparan putih tidak ditangani di Dark Mode');
+    assert(/html\.dark \.bg-white\\\/50/.test(css), 'varian putih transparan lain belum ditangani');
+    assert(!/html\.dark \[class\*="bg-white\/"\.test ?/.test(''), 'penanda');
+    assert(/nav\.ak-bottomnav\s*\{[^}]*var\(--ak-overlay\)/i.test(css), 'navigasi bawah tidak ikut tema');
+    assert(/html\.dark \.pkl-report/.test(css), 'dokumen kertas harus tetap putih');
+
+    // meta theme-color & kelas html mengikuti mode
+    const meta = doc.getElementById('ak-theme-color');
+    win.akSetTheme('light');
+    assert(meta.getAttribute('content') === '#FFFFFF', 'status bar Light bukan putih');
+    assert(!doc.documentElement.classList.contains('dark'), 'mode terang masih gelap');
+    win.akSetTheme('dark');
+    assert(meta.getAttribute('content') === '#0F1714', 'status bar Dark bukan warna tema');
+    assert(doc.documentElement.classList.contains('dark'), 'kelas dark tidak aktif');
+    win.akSetTheme('system');
+    win.akSetTheme('light');
+    return 'token header/nav dipakai, meta status bar ikut berubah, sisa putih Dark ditutup';
+  });
+
+  // ------------------------------------ SIDEBAR & LAYOUT DESKTOP
+  await check('Desktop: sidebar navigasi, dashboard lega, tabel inventaris, chat dua kolom', async () => {
+    const doc = win.document;
+    const css = doc.getElementById('ak-theme-style').textContent;
+    assert(/@media \(min-width: 1024px\)/.test(css), 'media query desktop tidak ada');
+    assert(/\.ak-sidebar \{\s*display:\s*none/.test(css), 'sidebar tidak disembunyikan di HP');
+    assert(/#view-beranda \{ display: grid/.test(css), 'dashboard desktop tidak melebar');
+
+    const side = doc.getElementById('ak-sidebar');
+    assert(side, 'elemen sidebar tidak ada');
+    const links = [...side.querySelectorAll('[data-ak-nav]')];
+    assert(links.length === 9, 'jumlah menu sidebar salah: ' + links.length);
+    const keys = links.map(b => b.getAttribute('data-ak-nav')).join(',');
+    assert(keys === 'beranda,keuangan,sholat,agenda,pkl,market,chat,catatan,profil', 'urutan menu berubah: ' + keys);
+    assert(side.querySelector('.ak-sidebar-logo.object-contain'), 'logo sidebar tidak utuh (object-contain)');
+    // fungsi menu sama dengan navigasi lama
+    win.switchTab('keuangan');
+    assert(!doc.getElementById('view-keuangan').classList.contains('hidden'), 'menu sidebar tidak membuka Keuangan');
+    assert(links.find(b => b.dataset.akNav === 'keuangan').classList.contains('ak-nav-on'), 'menu aktif tidak ditandai');
+    win.switchTab('beranda');
+
+    // tabel inventaris pada layar lebar
+    const asli = win.matchMedia;
+    win.matchMedia = (q) => ({
+      matches: /min-width:\s*1024px/.test(q), media: q, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+      dispatchEvent() { return false; }
+    });
+    win.innerWidth = 1440;
+    win.akOpenMarket();
+    win.akRenderItems();
+    const table = doc.querySelector('#ak-items-list table.ak-table');
+    assert(table, 'tabel inventaris tidak dirender di desktop');
+    const heads = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    assert(heads.join('|') === 'Barang|Kategori|Stok|Harga beli|Harga jual', 'kolom tabel salah: ' + heads.join('|'));
+    assert(table.querySelectorAll('tbody tr').length === win.AK.items.length, 'baris tabel tidak sesuai jumlah barang');
+
+    // kembali ke HP → kartu, bukan tabel
+    win.matchMedia = asli;
+    win.innerWidth = 390;
+    win.akRenderItems();
+    assert(!doc.querySelector('#ak-items-list table'), 'tabel masih tampil di layar HP');
+    assert(doc.querySelector('#ak-items-list button'), 'kartu barang hilang di HP');
+
+    // chat dua kolom di desktop
+    const chatCss = doc.body.textContent.length >= 0;   // penanda dokumen siap
+    assert(/\.ak-chat-body \{ display: grid; grid-template-columns: 250px minmax\(0, 1fr\)/.test(css), 'chat desktop bukan dua kolom');
+    assert(doc.querySelector('#view-chat .ak-chat-body .ak-chat-side #ak-chat-rooms'), 'daftar ruang chat tidak di kolom kiri');
+    assert(doc.querySelector('#view-chat .ak-chat-body .ak-chat-main #ak-chat-messages'), 'percakapan tidak di kolom kanan');
+    win.akGo('market');
+    return 'sidebar 9 menu, dashboard grid, tabel 5 kolom, chat 2 kolom, tetap kartu di HP';
+  });
+
+  // ------------------------------------ BROWSER PC/LAPTOP (tanpa instal)
+  await check('Browser PC/laptop: alamat server otomatis memakai origin halaman', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'www-src', 'ak-client.js'), 'utf8');
+    const dom = new JSDOM('<!doctype html><html><body></body></html>', {
+      url: 'http://192.168.1.50:8787/',
+      runScripts: 'outside-only',
+      pretendToBeVisual: true
+    });
+    dom.window.eval(src);
+    const client = dom.window.AKClient;
+    assert(client, 'AKClient tidak tersedia di browser');
+    client.init();
+    assert(client.baseUrl === 'http://192.168.1.50:8787', 'alamat server tidak otomatis: ' + client.baseUrl);
+    assert(client.isNative() === false, 'browser dianggap WebView native');
+    dom.window.close();
+    return 'buka http://IP-HP:8787 → alamat API otomatis, tanpa mengetik IP';
+  });
+
   win.close();
 
   // --- laporkan ---

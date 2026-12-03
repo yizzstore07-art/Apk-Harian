@@ -13,6 +13,20 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.10 — Multi-device (Android + PC + Laptop) & tema header
+
+| Perubahan | Detail |
+|---|---|
+| **Buka dari browser PC/laptop** | Server di HP Operator kini menyajikan aplikasi webnya sendiri. Buka `http://IP-HP:8787` di Chrome/Edge/Firefox — tanpa instalasi, tanpa database kedua, memakai workspace & data yang sama. |
+| **LAN 0.0.0.0:8787** | Server APK (`AkServer.java`) dan server Node sama-sama bind ke `0.0.0.0`, jadi bisa diakses lewat router, MikroTik/TP-Link, hotspot Android, atau pocket Wi-Fi. |
+| **Alamat otomatis di browser** | Halaman memakai origin-nya sendiri sebagai alamat API (`ak-client.js`), tidak perlu mengetik IP. |
+| **UI desktop** | Sidebar navigasi (9 menu sama), dashboard lebih lebar, **tabel inventaris**, Scan Inbox 2 kolom, **chat 2 kolom**. Di HP tetap kartu + navigasi bawah. |
+| **Header bertema penuh** | Light: putih `#FFFFFF` + ikon gelap. Dark: `#0F1714` + ikon terang. Tidak ada lagi latar putih tertinggal (header, nav, chip, input, sheet). |
+| **Status bar Android** | `setStatusBarTheme()` native mengatur warna bilah status/navigasi + ikon; berubah seketika saat tema diganti atau Android masuk mode malam. |
+| **Uji** | `node scripts/test-web.js` → 61 lulus; `node scripts/test-server.js` → 54 lulus. |
+
+Panduan & batasan (kamera browser di http LAN): [`docs/LAPORAN-v1.10.md`](docs/LAPORAN-v1.10.md).
+
 ## Versi 1.9 — Pembaruan sistem & tampilan
 
 Rilis 1.9.0 (versionCode 12) merapikan alur kerja Toko dan menambah tema. Tidak ada menu

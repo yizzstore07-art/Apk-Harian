@@ -361,24 +361,31 @@
             </div>
         </div>
 
-        <div id="ak-chat-rooms" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
-        <p id="ak-chat-members" class="text-[10px] text-zinc-400"></p>
+        <div class="ak-chat-body">
+            <aside class="ak-chat-side">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 hidden lg:block">Ruang</p>
+                <div id="ak-chat-rooms" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+                <p id="ak-chat-members" class="text-[10px] text-zinc-400"></p>
+            </aside>
 
-        <div class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3">
-            <div id="ak-chat-messages" class="space-y-2 h-[48vh] overflow-y-auto pr-1"></div>
-        </div>
+            <div class="ak-chat-main">
+                <div class="bg-zinc-50 border border-zinc-200 rounded-2xl p-3">
+                    <div id="ak-chat-messages" class="space-y-2 h-[48vh] overflow-y-auto pr-1"></div>
+                </div>
 
-        <div class="flex items-end gap-2">
-            <button onclick="akSendBarcodeCard()" class="p-3 rounded-xl border border-zinc-200 text-zinc-700 tap-scale shrink-0" aria-label="Kirim barcode">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14M6 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>
-            </button>
-            <textarea id="ak-chat-input" rows="1" placeholder="Tulis pesan…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();akSendChat();}"
-                class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm resize-none focus:outline-none focus:border-zinc-900"></textarea>
-            <button onclick="akSendChat()" aria-label="Kirim" class="p-3 rounded-xl bg-zinc-900 text-white tap-scale shrink-0">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
+                <div class="flex items-end gap-2">
+                    <button onclick="akSendBarcodeCard()" class="p-3 rounded-xl border border-zinc-200 text-zinc-700 tap-scale shrink-0" aria-label="Kirim barcode">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5v14M6 5v14M10 5v14M14 5v14M17 5v14M21 5v14"/></svg>
+                    </button>
+                    <textarea id="ak-chat-input" rows="1" placeholder="Tulis pesan…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();akSendChat();}"
+                        class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm resize-none focus:outline-none focus:border-zinc-900"></textarea>
+                    <button onclick="akSendChat()" aria-label="Kirim" class="p-3 rounded-xl bg-zinc-900 text-white tap-scale shrink-0">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    </button>
+                </div>
+                <p id="ak-chat-status" class="text-[10px] text-zinc-400"></p>
+            </div>
         </div>
-        <p id="ak-chat-status" class="text-[10px] text-zinc-400"></p>
     </div>
 </section>
 
@@ -467,6 +474,44 @@
 
     <button onclick="akLogout()" class="w-full py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold tap-scale">Keluar dari Akun</button>
 </section>
+
+<!-- ==================== GAYA DESKTOP (PC/laptop) ==================== -->
+<style id="ak-desktop-style">
+    /* Tabel inventaris: nyaman dibaca di layar lebar, kartu tetap dipakai di HP. */
+    .ak-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    .ak-table thead th {
+        text-align: left; font-size: 10px; font-weight: 800; text-transform: uppercase;
+        letter-spacing: .06em; color: #71717a; padding: 10px 12px; border-bottom: 1px solid #e4e4e7;
+        white-space: nowrap;
+    }
+    .ak-table tbody td { padding: 11px 12px; border-bottom: 1px solid rgba(228,228,231,.7); vertical-align: middle; }
+    .ak-table tbody tr:last-child td { border-bottom: 0; }
+    .ak-table tbody tr { cursor: pointer; transition: background .12s ease; }
+    .ak-table tbody tr:hover { background: #f6f8f7; }
+    .ak-table .ak-num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ak-table .ak-low { color: #e11d48; font-weight: 800; }
+    html.dark .ak-table thead th { color: #8FA19A; border-bottom-color: #26332E; }
+    html.dark .ak-table tbody td { border-bottom-color: rgba(38,51,46,.8); }
+    html.dark .ak-table tbody tr:hover { background: #182220; }
+    html.dark .ak-table .ak-low { color: #FCA5A5; }
+    .ak-table-wrap { background: #fff; border: 1px solid #e4e4e7; border-radius: 16px; overflow: hidden; }
+    html.dark .ak-table-wrap { background: #131A17; border-color: #26332E; }
+
+    @media (min-width: 1024px) {
+        #ak-inbox-full, #ak-inbox-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #ak-my-scans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #ak-store-actions { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+        #ak-store-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        #ak-members-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #ak-scan-result { max-width: 640px; }
+        #view-scan { max-width: 880px; }
+        #ak-scan-video { height: 380px; }
+        #view-chat { max-width: 1180px; }
+        #view-inbox { max-width: 1180px; }
+        #view-members { max-width: 1180px; }
+        #view-team { max-width: 1080px; }
+    }
+</style>
 
 <!-- ==================== BOTTOM SHEET GENERIK ==================== -->
 <div id="ak-sheet" class="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[1px] hidden items-end">

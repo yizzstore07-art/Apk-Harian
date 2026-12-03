@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Latar adaptive icon AmanahKu (hijau) -->
-    <color name="ic_launcher_background">#0E9C46</color>
+    <!-- Diambil dari latar kartu logo AmanahKu by Riff -->
+    <color name="ic_launcher_background">#04170D</color>
+    <color name="ak_splash_bg">#04170D</color>
+    <color name="ak_header_light">#FFFFFF</color>
+    <color name="ak_header_dark">#0F1714</color>
 </resources>

@@ -39,6 +39,16 @@
         return null;
     }
 
+    function sameOrigin() {
+        try {
+            const loc = root.location;
+            if (!loc) return '';
+            if (loc.protocol !== 'http:' && loc.protocol !== 'https:') return '';
+            if (!loc.host) return '';
+            return loc.protocol + '//' + loc.host;
+        } catch (e) { return ''; }
+    }
+
     function normalizeBase(url) {
         let u = String(url || '').trim();
         if (!u) return '';
@@ -71,7 +81,12 @@
             const opt = options || {};
             this._plugin = nativePlugin();
             const saved = readJson(STORE_KEY, {});
-            this.baseUrl = normalizeBase(opt.baseUrl || saved.baseUrl || (this._plugin ? 'http://127.0.0.1:' + DEFAULT_PORT : ''));
+            // Browser PC/laptop: halaman disajikan langsung oleh server HP Operator,
+            // jadi alamat API = origin halaman itu sendiri (tanpa mengetik IP).
+            // Server HP (APK): tetap 127.0.0.1. Berkas lokal (file://) tetap kosong.
+            const origin = sameOrigin();
+            this.baseUrl = normalizeBase(opt.baseUrl || saved.baseUrl ||
+                (this._plugin ? 'http://127.0.0.1:' + DEFAULT_PORT : origin));
             this.token = saved.token || null;
             this.user = saved.user || null;
             this.workspace = saved.workspace || null;
@@ -374,6 +389,15 @@
             else if (/Windows/.test(ua)) name = 'Windows';
             else if (/Mac OS X/.test(ua)) name = 'Mac';
             else if (/Linux/.test(ua)) name = 'Linux';
+            // Browser PC/laptop: sebutkan browser agar daftar perangkat mudah dibedakan.
+            if (!this._plugin && /^(Windows|Mac|Linux)$/.test(name)) {
+                const br = /Edg\//.test(ua) ? 'Edge'
+                    : /OPR\//.test(ua) ? 'Opera'
+                    : /Chrome\//.test(ua) ? 'Chrome'
+                    : /Firefox\//.test(ua) ? 'Firefox'
+                    : /Safari\//.test(ua) ? 'Safari' : '';
+                if (br) name = name + ' · ' + br;
+            }
             this.deviceName = name.slice(0, 40);
             this.save();
             return this.deviceName;

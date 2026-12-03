@@ -300,6 +300,36 @@ def patch_splash_theme() -> None:
             print("  values/styles.xml: splash memakai @color/ak_splash_bg")
 
 
+def patch_status_bar_theme() -> None:
+    """Bilah status Android: terang saat tema terang, gelap saat tema gelap.
+
+    Warna awal (sebelum HTML memanggil setStatusBarTheme) disetel di styles.xml;
+    sisanya diatur langsung oleh jembatan native setiap tema berubah.
+    """
+    colors = MAIN / "res" / "values" / "colors.xml"
+    if colors.exists():
+        x = colors.read_text()
+        if "ak_header_light" not in x:
+            x = x.replace("</resources>",
+                          '    <color name="ak_header_light">#FFFFFF</color>\n'
+                          '    <color name="ak_header_dark">#0F1714</color>\n'
+                          "</resources>")
+            colors.write_text(x)
+    styles = MAIN / "res" / "values" / "styles.xml"
+    if not styles.exists():
+        return
+    x = styles.read_text()
+    if "ak_header_light" in x:
+        return
+    items = ('        <item name="android:statusBarColor">@color/ak_header_light</item>\n'
+             '        <item name="android:navigationBarColor">@color/ak_header_light</item>\n'
+             '        <item name="android:windowLightStatusBar">true</item>\n')
+    x = x.replace('<item name="android:background">@null</item>',
+                  '<item name="android:background">@null</item>\n' + items.rstrip("\n"), 1)
+    styles.write_text(x)
+    print("  values/styles.xml: bilah status mengikuti tema (putih/terang bawaan)")
+
+
 def verify_branding() -> None:
     """Pastikan logo resmi ikut terpaket dengan ukuran & kanvas benar."""
     problems = []
@@ -437,10 +467,10 @@ def patch_signing() -> None:
     x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
     x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 12", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.9.0"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 13", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.10.0"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + release minify + versionCode 12 / versionName 1.9.0")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 13 / versionName 1.10.0")
 
 
 LOCAL_SERVER_FILES = [
@@ -490,6 +520,7 @@ def main() -> int:
     patch_signing()
     patch_config()
     patch_splash_theme()
+    patch_status_bar_theme()
     verify_branding()
     verify_local_server()
     print("Selesai. Kode native siap dikompilasi.")

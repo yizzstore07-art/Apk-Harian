@@ -128,6 +128,9 @@ function akUser() {
 
 /* ------------------------------------------------------------ navigasi */
 function akGo(view) {
+    // Sidebar desktop mengikuti layar yang dibuka (tanpa mengubah fungsi navigasi HP).
+    const navKey = { market: 'market', chat: 'chat', team: 'market', members: 'market', inbox: 'market', item: 'market', security: 'profil', login: 'profil' }[view];
+    if (navKey && typeof window.akSidebarActive === 'function') window.akSidebarActive(navKey);
     if (typeof switchTab === 'function') {
         switchTab(view);
     } else {
@@ -472,6 +475,18 @@ async function akChangePassword(event, mustChange) {
 }
 
 /* --------------------------------------------------------- muat data */
+// Desktop ↔ HP: susunan tabel/kartu & sidebar menyesuaikan tanpa memuat ulang aplikasi.
+(function () {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    let t = 0;
+    window.addEventListener('resize', function () {
+        clearTimeout(t);
+        t = setTimeout(function () {
+            try { if (typeof akRenderItems === 'function') akRenderItems(); } catch (e) {}
+        }, 180);
+    });
+})();
+
 async function akLoadData() {
     if (!AK.user || AK.syncing) return;
     AK.syncing = true;
@@ -648,12 +663,43 @@ function akRenderStoreActions() {
     }
 }
 
+/* Layar lebar (PC/laptop): inventaris tampil sebagai tabel yang nyaman dibaca.
+   Di HP tetap berupa kartu seperti sebelumnya. */
+function akLayarLebar() {
+    try { return !!(window.matchMedia && window.matchMedia('(min-width: 1024px)').matches); }
+    catch (e) { return false; }
+}
+
+function akItemsTableHtml(items) {
+    return '<div class="ak-table-wrap"><table class="ak-table">' +
+        '<thead><tr>' +
+        '<th>Barang</th><th>Kategori</th><th class="ak-num">Stok</th>' +
+        '<th class="ak-num">Harga beli</th><th class="ak-num">Harga jual</th>' +
+        '</tr></thead><tbody>' +
+        items.map(item => {
+            const low = item.stock <= 3;
+            return '<tr onclick="akOpenItem(\'' + akEsc(item.id) + '\')">' +
+                '<td><span class="block text-[13px] font-bold text-zinc-900">' + akEsc(item.name) + '</span>' +
+                '<span class="block font-mono text-[10.5px] text-zinc-400">' + akEsc(item.barcode) + '</span></td>' +
+                '<td class="text-zinc-600">' + (item.category ? akEsc(item.category) : '—') + '</td>' +
+                '<td class="ak-num ' + (low ? 'ak-low' : 'text-zinc-900 font-bold') + '">' + item.stock + '</td>' +
+                '<td class="ak-num text-zinc-600">' + akMoney(item.buyPrice) + '</td>' +
+                '<td class="ak-num text-zinc-600">' + akMoney(item.sellPrice) + '</td>' +
+                '</tr>';
+        }).join('') +
+        '</tbody></table></div>';
+}
+
 function akRenderItems() {
     const box = akEl('ak-items-list');
     if (!box) return;
     if (!AK.items.length) {
         box.innerHTML = '<div class="bg-white border border-zinc-200 rounded-2xl p-6 text-center text-xs text-zinc-500">' +
             (akIsOperator() ? 'Belum ada barang. Ketuk “Tambah Barang” untuk mulai.' : 'Belum ada barang terdaftar.') + '</div>';
+        return;
+    }
+    if (akLayarLebar()) {
+        box.innerHTML = akItemsTableHtml(AK.items);
         return;
     }
     box.innerHTML = AK.items.map(item => {
@@ -1345,6 +1391,14 @@ function akScanCamera(on, mode) {
         akNotify('Kamera tidak tersedia di perangkat ini — gunakan foto atau input manual');
         return;
     }
+    // Browser PC/laptop: kamera hanya diizinkan pada https atau localhost. Lewat IP LAN
+    // (http://192.168.x.x:8787) Chrome/Edge memblokir kamera; foto & input manual tetap jalan.
+    if (!window.Android && window.isSecureContext === false) {
+        const info2 = akEl('ak-scan-cam-info');
+        if (info2) info2.textContent = 'Kamera diblokir browser di alamat http — pakai Scan dari Foto / manual';
+        akNotify('Kamera butuh https/localhost. Gunakan “Scan dari Foto” atau ketik barcode manual.');
+        return;
+    }
     const video = akEl('ak-scan-video');
     if (!video) return;
     video.muted = true;
@@ -1503,11 +1557,16 @@ function akRoomTersimpan() {
 }
 
 function akServerPanelHtml() {
+    const native = !!akServerPlugin();
+    const judul = native ? 'Server Lokal HP Ini' : 'Server Lokal Workshop';
+    const sub = native
+        ? 'HP ini menjadi host untuk HP Scanner lewat Wi-Fi / hotspot yang sama. Tanpa internet.'
+        : 'Halaman ini klien. Server berjalan di HP Operator — data, scan, dan chat memakai satu database yang sama.';
     return '<div class="space-y-3">' +
         '<div class="flex items-start justify-between gap-3">' +
             '<div class="min-w-0">' +
-                '<h4 class="text-xs font-extrabold text-zinc-900">Server Lokal HP Ini</h4>' +
-                '<p class="text-[10px] text-zinc-500 mt-0.5 leading-relaxed">HP ini menjadi host untuk HP Scanner lewat Wi-Fi / hotspot yang sama. Tanpa internet.</p>' +
+                '<h4 class="text-xs font-extrabold text-zinc-900">' + judul + '</h4>' +
+                '<p class="text-[10px] text-zinc-500 mt-0.5 leading-relaxed">' + sub + '</p>' +
             '</div>' +
             '<span data-srv="pill" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-zinc-200 text-zinc-600 shrink-0">STOPPED</span>' +
         '</div>' +
@@ -1579,7 +1638,17 @@ function akRenderServerPanel(status) {
     });
     let hint;
     if (!plugin) {
-        hint = 'Kontrol server hanya aktif di APK Android — browser tidak boleh membuka port jaringan. Pasang APK versi 1.7.1+.';
+        // Browser PC/laptop: server tetap di HP Operator, jadi panel menjelaskan alamat akses.
+        const asal = (function () {
+            try { return window.location && /^https?:$/.test(location.protocol) ? location.origin : ''; } catch (e) { return ''; }
+        })();
+        const nyambung = AK.client && AK.client.state === 'online';
+        akSrvSet('status', nyambung ? 'TERHUBUNG' : 'OFFLINE');
+        akSrvSet('pill', nyambung ? 'TERHUBUNG' : 'OFFLINE');
+        if (asal) akSrvSet('ip', asal);
+        hint = 'Ini perangkat klien (browser PC/laptop). START/STOP server hanya di APK HP Operator — '
+            + 'semua perangkat memakai satu database di sana.'
+            + (asal ? ' Buka alamat yang sama di perangkat lain: ' + asal : '');
     } else if (running) {
         hint = 'Server berjalan di port ' + port + '. HP Scanner: buka aplikasi di Wi-Fi/hotspot yang sama — alamat & Room ID terisi otomatis. Bila router memblokir siaran, pindai QR.';
         if (st && st.error) hint += ' Catatan: ' + st.error;

@@ -1,0 +1,144 @@
+# Laporan v1.10 — Multi-Device (Android, PC, Laptop) & Tema Header
+
+Tanggal: 3 Desember 2026 · Versi: **1.10.0 (versionCode 13)** · Basis: v1.9.0
+
+Ringkas: aplikasi sekarang **bisa dibuka langsung dari browser PC/laptop** (Chrome, Edge,
+Firefox, Safari) pada alamat IP HP Operator `http://IP-HP:8787`, memakai **database workspace
+yang sama** — tidak ada database kedua, tidak butuh internet/VPS. Tampilan desktop ditambah
+(sidebar, tabel inventaris, chat dua kolom) dan header atas kini mengikuti tema dengan benar.
+
+---
+
+## 1. Multi-device: siapa jadi server, siapa jadi klien
+
+| Perangkat | Cara masuk | Data |
+|---|---|---|
+| **HP Operator (Android)** | APK → **Pengaturan → Panel Server → START** | SQLite di HP (sumber data) |
+| **HP Scanner (Android)** | APK → **Masuk → Cari Server Otomatis**/QR | sama (lewat Wi-Fi/hotspot) |
+| **PC Windows / laptop** | Browser: `http://IP-HP:8787` | sama, tanpa instal apa pun |
+| Tablet/iPad/HP lain | Browser alamat yang sama | sama |
+
+* Server mendengarkan **0.0.0.0:8787** (bukan 127.0.0.1) di dua jalur:
+  * APK: `native/java/com/syarif/workspace/AkServer.java` → `socket.bind(new InetSocketAddress("0.0.0.0", port))`
+  * PC opsional: `server/ak-server.js` → `host: '0.0.0.0'`
+* **Baru:** server APK kini juga **menyajikan aplikasi web** (`assets/public`) kepada browser
+  LAN, bukan hanya API. Sebelumnya perangkat lain hanya mendapat JSON 404 di `/`.
+* Browser memakai origin halaman sendiri sebagai alamat API (`ak-client.js` →
+  `location.origin`), jadi pengguna **tidak mengetik IP** dan tidak ada CORS.
+* Router, MikroTik, TP-Link, hotspot Android, pocket Wi-Fi: sama saja — selama perangkat satu
+  jaringan dan APK dapat IP lokal, alamat itu yang dibuka.
+
+### Pintasan praktis
+
+1. Di HP Operator: START server → catat alamat **LAN** yang tampil (mis. `192.168.1.5:8787`).
+2. Di PC: buka Chrome/Edge → ketik `http://192.168.1.5:8787`.
+3. Login dengan akun workspace yang sama (Owner/Operator/Scanner).
+4. Semua perubahan (scan, stok, chat) tampil realtime di semua perangkat melalui WebSocket.
+
+---
+
+## 2. Tampilan desktop (≥1024px)
+
+| Bagian | Perilaku desktop |
+|---|---|
+| Navigasi | **Sidebar kiri 248px** berisi 9 menu yang sama (Beranda … Profil). Bilah bawah HP disembunyikan hanya di layar lebar; urutan & fungsi menu tidak berubah. |
+| Dashboard | Isi melebar (maks. 1240px) dan kartu beranda mengalir 2 kolom. |
+| Inventaris | Otomatis menjadi **tabel** (Barang, Kategori, Stok, Harga beli, Harga jual), klik baris untuk detail. Di HP tetap kartu. |
+| Scan Inbox / Kiriman | Dua kolom kartu. |
+| Chat | Dua kolom: daftar ruang di kiri, percakapan + kolom tulis di kanan. |
+| Scanner | Kamera tetap dipakai bila perangkat punya kamera (lihat catatan §5). |
+| Anggota | Dua kolom kartu anggota. |
+| Layout | Menyesuaikan saat jendela diubah ukuran (tabel ↔ kartu) tanpa memuat ulang. |
+
+---
+
+## 3. Header & tema (Light / Dark / System)
+
+Warna header tidak lagi ditulis per elemen, tetapi lewat **token tema** terpusat di
+`www-src/index.html`:
+
+| Token | Light | Dark |
+|---|---|---|
+| `--ak-header-bg` | `#FFFFFF` | `#0F1714` |
+| `--ak-header-fg` | `#0B1512` | `#EAF3EF` |
+| `--ak-header-sub` | `#5A6B64` | `#8CA099` |
+| `--ak-header-border` | `#E3E9E6` | `#1E2A26` |
+| `--ak-header-chip` | `#F3F6F5` | `#18221F` |
+
+* Header (`header.ak-topbar`), tombol kota, tombol pengaturan, dan bilah bawah
+  (`nav.ak-bottomnav`) memakai token tersebut — tidak ada lagi `bg-white/90` yang tertinggal.
+* Sisa latar putih transparan `bg-white/50…95`, `bg-zinc-50/60…80`, `bg-zinc-100/80`
+  dipetakan ke gelap; chip `bg-white/5` & `/10` pada kartu hijau sengaja dibiarkan.
+* Dokumen laporan PKL (kertas) tetap **putih** walau mode gelap.
+* Status bar Android ikut berubah: `window.Android.setStatusBarTheme(dark)` mengatur warna
+  bilah status/navigasi + ikon terang/gelap. Warna awal juga disetel di `styles.xml`
+  (`ak_header_light`, `windowLightStatusBar`).
+* Browser: `<meta name="theme-color">` berubah `#FFFFFF` ↔ `#0F1714` mengikuti tema.
+* Mode **Sistem** memakai `prefers-color-scheme`; saat Android/Windows berpindah mode malam,
+  header, navigasi, dan status bar ikut tanpa membuka ulang aplikasi.
+* Tema tetap tersimpan di `localStorage` setelah aplikasi ditutup.
+
+---
+
+## 4. Berkas yang berubah
+
+| Berkas | Perubahan |
+|---|---|
+| `native/java/.../AkServer.java` | `serveWeb()` + `mimeOf()`: menyajikan HTML/JS/CSS/gambar ke browser LAN, `HEAD`, fallback index, blokir `..` & `capacitor.*` |
+| `native/java/.../AndroidBridge.java` | `setStatusBarTheme(boolean dark)` (warna + ikon bilah status/navigasi) |
+| `scripts/apply-native.py` | `patch_status_bar_theme()` → `colors.xml` & `styles.xml`; versi 1.10.0/13 |
+| `server/ak-server.js` | `www` otomatis aktif bila folder `www/` ada; opsi `--no-www` |
+| `www-src/ak-client.js` | Browser memakai `location.origin` sebagai alamat server |
+| `www-src/index.html` | token tema header/nav, sidebar desktop, CSS media query ≥1024px, meta theme-color dinamis, `akSidebarActive()` |
+| `www-src/team-views.html` | gaya tabel inventaris, grid desktop (inbox, anggota, scan, chat dua kolom) |
+| `www-src/market.js` | `akItemsTableHtml()` + `akLayarLebar()`, render ulang saat resize, sidebar ikut menu aktif, pesan kamera di http LAN |
+| `.github/workflows/build-apk.yml` | penjaga regresi: sidebar, header tema, serveWeb, 0.0.0.0, setStatusBarTheme |
+| `scripts/test-web.js` | +3 pemeriksaan (header/tema, desktop/sidebar/tabel/chat, origin browser) → **61** |
+| `scripts/test-server.js` | +2 pemeriksaan (sajian web untuk PC, bind 0.0.0.0) → **54** |
+
+---
+
+## 5. Uji & batasan (jujur)
+
+Hasil otomatis terakhir: **61/61 web**, **54/54 server**.
+
+Yang **belum** bisa diuji di sandbox ini:
+
+1. **Uji fisik 3 perangkat** (router, hotspot, tanpa internet) — butuh HP & PC nyata.
+2. **Kamera browser lewat http LAN** — Chrome/Edge hanya mengizinkan kamera pada `https://`
+   atau `localhost`. Lewat `http://192.168.x.x:8787` kamera diblokir browser; aplikasi
+   menampilkan pesan jelas dan tetap menyediakan **Scan dari Foto** serta **input manual**.
+   Kamera di **APK** tetap normal (izin native).
+3. Tampilan visual piksel-per-piksel — diverifikasi lewat struktur DOM/CSS & suite jsdom,
+   bukan tangkapan layar perangkat.
+
+---
+
+## 6. Cara pakai
+
+### A. Lewat APK (rekomendasi)
+
+1. Pasang APK di HP Operator, buat/masuk workspace.
+2. **Pengaturan → Panel Server → START** → alamat LAN muncul.
+3. Di PC/laptop: buka `http://<alamat-LAN>:8787` dengan Chrome/Edge/Firefox.
+4. Login akun yang sama. Data & chat otomatis sinkron.
+
+### B. Lewat komputer sebagai server (opsional)
+
+```bash
+npm install
+node scripts/prepare-web.js
+node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
+# browser: http://IP-KOMPUTER:8787
+```
+
+### C. Build APK
+
+```bash
+npx cap sync android
+python3 scripts/apply-native.py     # 1.10.0 / versionCode 13, tema bilah status, ikon, signing
+cd android && ./gradlew assembleRelease
+```
+
+Atau lewat GitHub Actions (artefak `AmanahKu-release.apk` + `SHA256SUMS.txt` di branch
+`ci-artifact`).

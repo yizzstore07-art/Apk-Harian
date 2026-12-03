@@ -428,6 +428,39 @@ public class AndroidBridge {
         return base;
     }
 
+    /**
+     * Menyelaraskan bilah status & bilah navigasi Android dengan tema aplikasi.
+     * Dipanggil dari HTML setiap tema berubah (Light/Dark/System), termasuk saat
+     * Android sendiri berpindah mode malam pada pilihan "Sistem".
+     *
+     * @param dark true = tema gelap (ikon terang), false = tema terang (ikon gelap).
+     */
+    @JavascriptInterface
+    public void setStatusBarTheme(final boolean dark) {
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.view.Window window = activity.getWindow();
+                    int bg = dark ? android.graphics.Color.parseColor("#0F1714") : android.graphics.Color.WHITE;
+                    window.setStatusBarColor(bg);
+                    window.setNavigationBarColor(bg);
+                    android.view.View decor = window.getDecorView();
+                    int flags = decor.getSystemUiVisibility();
+                    if (dark) {
+                        flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= 26) flags &= ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    } else {
+                        flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= 26) flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                    decor.setSystemUiVisibility(flags);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
     /** Status izin + alarm berikutnya, dipakai label di menu Pengaturan. */
     @JavascriptInterface
     public String getStatus() {

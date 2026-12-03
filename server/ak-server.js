@@ -22,15 +22,23 @@ const { createCore } = require('../shared/ak-core.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
+/* Aplikasi web (www/) otomatis disajikan supaya browser PC/laptop bisa membuka
+ * http://IP-HP:8787 tanpa memasang apa pun. */
+function defaultWww() {
+    const dir = path.join(ROOT, 'www');
+    try { return fs.existsSync(path.join(dir, 'index.html')) ? dir : null; } catch (e) { return null; }
+}
+
 /* ---------------- argumen ---------------- */
 function parseArgs(argv) {
-    const out = { port: 8787, host: '0.0.0.0', db: path.join(ROOT, 'data', 'amanahku.db'), www: null };
+    const out = { port: 8787, host: '0.0.0.0', db: path.join(ROOT, 'data', 'amanahku.db'), www: defaultWww() };
     for (let i = 2; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--port') out.port = parseInt(argv[++i], 10) || 8787;
         else if (a === '--host') out.host = argv[++i];
         else if (a === '--db') out.db = path.resolve(argv[++i]);
         else if (a === '--www') out.www = path.resolve(ROOT, 'www');
+        else if (a === '--no-www') out.www = null;
         else if (a === '--setup') out.setup = argv[++i];
         else if (a === '--new-pin') out.newPin = true;
         else if (a === '--status') out.showStatus = true;
@@ -47,7 +55,8 @@ function usage() {
   --port <8787>        port HTTP/WebSocket
   --host <0.0.0.0>     alamat bind (0.0.0.0 = bisa diakses HP lain di LAN)
   --db <berkas>        lokasi basis data SQLite (default data/amanahku.db)
-  --www                sajikan aplikasi web dari folder www/ (buka di browser HP)
+  --www                sajikan aplikasi web dari folder www/ (bawaan: aktif bila ada)
+  --no-www             jangan sajikan aplikasi web (API saja)
   --setup u:p:Nama     buat workspace + akun OWNER pertama (sekali saja)
   --new-pin            cetak PIN ruang baru (untuk pairing HP Scanner)
   --status             tampilkan status workspace lalu keluar

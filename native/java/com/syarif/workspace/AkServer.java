@@ -233,6 +233,15 @@ public final class AkServer {
                 return;
             }
 
+            // Browser PC/laptop: selain API, sajikan aplikasi web dari assets/public.
+            // HP Operator tetap memakai WebView, jadi ini hanya dipakai perangkat lain di LAN.
+            if (!path.startsWith("/api/") && (method.equals("GET") || method.equals("HEAD"))) {
+                if (serveWeb(out, method, path)) {
+                    closeQuietly(socket);
+                    return;
+                }
+            }
+
             JSONObject payload = new JSONObject();
             payload.put("kind", "http");
             payload.put("method", method);
@@ -419,6 +428,82 @@ public final class AkServer {
         } catch (Exception ignored) {
         }
         return json;
+    }
+
+    /* ------------------------------------------------------- aplikasi web (LAN) */
+
+    /**
+     * Menyajikan berkas aplikasi (index.html, js, css, gambar) kepada browser PC/laptop.
+     * Tanpa ini, perangkat lain hanya mendapat API dan halaman tidak bisa dibuka.
+     *
+     * @return true bila berkas ditemukan dan sudah dikirim.
+     */
+    private boolean serveWeb(OutputStream out, String method, String path) {
+        String rel = path == null ? "" : path;
+        if (rel.startsWith("/")) rel = rel.substring(1);
+        if (rel.isEmpty() || rel.endsWith("/")) rel += "index.html";
+        if (rel.contains("..") || rel.contains("\\")) return false;
+        // Jangan bocorkan berkas konfigurasi internal Capacitor.
+        if (rel.startsWith("capacitor.") || rel.startsWith("cordova")) return false;
+
+        byte[] data = readAsset("public/" + rel);
+        if (data == null && rel.indexOf('.') < 0) data = readAsset("public/index.html");
+        if (data == null) return false;
+
+        String mime = mimeOf(rel);
+        try {
+            StringBuilder head = new StringBuilder();
+            head.append("HTTP/1.1 200 OK\r\n")
+                    .append("Content-Type: ").append(mime).append("\r\n")
+                    .append("Content-Length: ").append(data.length).append("\r\n")
+                    .append("Access-Control-Allow-Origin: *\r\n")
+                    .append("Cache-Control: ").append(mime.startsWith("text/html") ? "no-store" : "public, max-age=300").append("\r\n")
+                    .append("X-Content-Type-Options: nosniff\r\n")
+                    .append("Connection: close\r\n\r\n");
+            out.write(head.toString().getBytes("UTF-8"));
+            if (!"HEAD".equals(method)) out.write(data);
+            out.flush();
+            return true;
+        } catch (IOException e) {
+            AkLog.e("kirim web: " + e.getMessage());
+            return true;
+        }
+    }
+
+    private byte[] readAsset(String name) {
+        InputStream in = null;
+        try {
+            in = context.getAssets().open(name);
+            ByteArrayOutputStream buf = new ByteArrayOutputStream(Math.max(1024, in.available()));
+            byte[] chunk = new byte[16 * 1024];
+            int n;
+            while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            return buf.toByteArray();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private static String mimeOf(String name) {
+        String n = name.toLowerCase(Locale.US);
+        if (n.endsWith(".html") || n.endsWith(".htm")) return "text/html; charset=utf-8";
+        if (n.endsWith(".js") || n.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+        if (n.endsWith(".css")) return "text/css; charset=utf-8";
+        if (n.endsWith(".json") || n.endsWith(".map")) return "application/json; charset=utf-8";
+        if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
+        if (n.endsWith(".webp")) return "image/webp";
+        if (n.endsWith(".svg")) return "image/svg+xml";
+        if (n.endsWith(".ico")) return "image/x-icon";
+        if (n.endsWith(".woff2")) return "font/woff2";
+        if (n.endsWith(".woff")) return "font/woff";
+        if (n.endsWith(".mp3")) return "audio/mpeg";
+        if (n.endsWith(".mp4")) return "video/mp4";
+        if (n.endsWith(".txt")) return "text/plain; charset=utf-8";
+        if (n.endsWith(".webmanifest")) return "application/manifest+json";
+        return "application/octet-stream";
     }
 
     private static void writeHttp(OutputStream out, int status, JSONObject json) throws IOException {

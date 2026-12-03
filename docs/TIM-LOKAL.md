@@ -109,6 +109,32 @@ node server/ak-server.js --status              # ringkasan server
 
 ---
 
+## 3c. Membuka dari PC / laptop lewat browser (tanpa instal)
+
+Server di HP Operator juga menyajikan **aplikasi webnya sendiri**, jadi PC Windows atau laptop
+tidak perlu memasang apa pun dan **tidak memakai database terpisah** — semua memakai data
+workspace di HP Operator.
+
+1. HP Operator: **Pengaturan → Panel Server → START**. Catat alamat **LAN**, misalnya
+   `192.168.1.5:8787`.
+2. PC/laptop (satu Wi-Fi/hotspot yang sama): buka **Chrome, Edge, Firefox, atau Safari** →
+   ketik `http://192.168.1.5:8787`.
+3. Halaman login muncul. Alamat server sudah terisi otomatis (memakai alamat halaman).
+   Masuk dengan akun yang sama seperti di HP.
+4. Scan, stok, chat, dan status anggota tampil **realtime** di HP maupun PC.
+
+Catatan:
+
+* Server mendengarkan **0.0.0.0:8787** — bukan hanya `127.0.0.1`. Kalau tidak bisa dibuka,
+  periksa: HP dan PC satu jaringan, dan Windows Firewall tidak memblokir (di PC klien biasanya
+  tidak perlu aturan apa pun).
+* **Kamera di browser** hanya diizinkan Chrome/Edge pada `https` atau `localhost`. Lewat
+  `http://IP-LAN:8787` kamera diblokir browser; gunakan **Scan dari Foto** atau **input manual**
+  (kamera di APK tetap normal).
+* Layar lebar otomatis memakai **sidebar**, **tabel inventaris**, dan **chat dua kolom**.
+  Di HP tetap navigasi bawah seperti biasa.
+* Mode server lewat PC (opsional): `node server/ak-server.js` → `http://IP-KOMPUTER:8787`.
+
 ## 4. Menghubungkan 3 HP
 
 ### A. Lewat router Wi-Fi (MikroTik, TP-Link, IndiHome, dsb.) — otomatis
@@ -304,6 +330,11 @@ logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" sel
 * Mode gelap memetakan ulang seluruh palet: latar, kartu, input, dialog, navigasi bawah,
   sheet, dan badge — sehingga kontras tetap aman tanpa mengubah struktur halaman.
 * Tombol yang sedang dipakai ditandai hijau di daftar pilihan.
+* **Header atas** memakai token tema: Light `#FFFFFF` dengan teks/ikon gelap, Dark `#0F1714`
+  dengan teks/ikon terang. Tidak ada lagi latar putih yang tertinggal di Dark Mode,
+  termasuk header, tombol header, bilah bawah, dan sheet.
+* **Bilah status Android** ikut berubah (warna + ikon terang/gelap) lewat jembatan native
+  `setStatusBarTheme`; di browser, `<meta name="theme-color">` yang menyesuaikan.
 
 ## 9. Keamanan & pemulihan
 

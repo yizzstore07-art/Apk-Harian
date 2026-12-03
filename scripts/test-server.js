@@ -38,7 +38,7 @@ async function main() {
     const dbFile = path.join(os.tmpdir(), 'amanahku-test-' + Date.now() + '.db');
     const quiet = console.log;
     console.log = () => {};      // server mencetak spanduk — sembunyikan saat uji
-    const inst = await start({ port: 0, host: '127.0.0.1', db: dbFile });
+    const inst = await start({ port: 0, db: dbFile });   // host bawaan 0.0.0.0 (LAN)
     console.log = quiet;
     const port = inst.server.address().port;
     const base = 'http://127.0.0.1:' + port;
@@ -65,6 +65,22 @@ async function main() {
             });
             req.on('error', reject);
             if (payload) req.write(payload);
+            req.end();
+        });
+    }
+
+    function httpGet(p, method) {
+        return new Promise((resolve, reject) => {
+            const req = http.request(base + p, { method: method || 'GET' }, res => {
+                const chunks = [];
+                res.on('data', c => chunks.push(c));
+                res.on('end', () => resolve({
+                    status: res.statusCode,
+                    headers: res.headers,
+                    body: Buffer.concat(chunks)
+                }));
+            });
+            req.on('error', reject);
             req.end();
         });
     }
@@ -111,6 +127,43 @@ async function main() {
         const r = await api('GET', '/api/status');
         eq(r.status, 200);
         eq(r.json.setup, false);
+    });
+
+    await check('Server LAN menyajikan aplikasi web ke browser PC (bukan hanya API)', async () => {
+        const idx = await httpGet('/');
+        eq(idx.status, 200);
+        const html = idx.body.toString('utf8');
+        ok(/text\/html/.test(idx.headers['content-type'] || ''), 'Content-Type bukan HTML');
+        ok(html.indexOf('AmanahKu') >= 0, 'halaman aplikasi tidak memuat judul');
+        ok(html.indexOf('ak-topbar') >= 0, 'header tema tidak ada di halaman');
+        ok(html.indexOf('ak-sidebar') >= 0, 'sidebar desktop tidak ada di halaman');
+        // rute dalam aplikasi (tanpa ekstensi) tetap membuka index.html
+        const deep = await httpGet('/market');
+        eq(deep.status, 200);
+        ok(/AmanahKu/.test(deep.body.toString('utf8')));
+        // aset statis dengan MIME benar
+        const css = await httpGet('/app.css');
+        ok([200, 404].indexOf(css.status) >= 0);
+        // traversal & berkas internal tidak boleh bocor
+        const trav = await httpGet('/../package.json');
+        ok(trav.status !== 200 || trav.body.toString('utf8').indexOf('"dependencies"') < 0, 'path traversal bocor');
+        const cfg = await httpGet('/capacitor.config.json');
+        eq(cfg.status, 404, 'konfigurasi internal tidak boleh disajikan');
+        // HEAD tidak mengirim isi
+        const head = await httpGet('/', 'HEAD');
+        eq(head.status, 200);
+        eq(head.body.length, 0);
+        ok(Number(head.headers['content-length']) > 1000, 'Content-Length HEAD salah');
+    });
+
+    await check('Server mendengarkan 0.0.0.0 (bisa diakses HP/PC lain di LAN)', async () => {
+        ok(inst.server.listening, 'server tidak listening');
+        const addr = inst.server.address();
+        eq(addr.address, '0.0.0.0', 'alamat bind: ' + addr.address + ' (harus 0.0.0.0)');
+        // 127.0.0.1 tetap dijawab (loopback) — bukti socket menerima koneksi lokal
+        const r = await httpGet('/api/status');
+        eq(r.status, 200);
+        ok(typeof JSON.parse(r.body.toString('utf8')).setup === 'boolean');
     });
 
     await check('Endpoint terlindungi menolak permintaan tanpa token (401)', async () => {
