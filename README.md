@@ -13,7 +13,7 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
-## Versi 1.11.0 — data tidak lagi “menunggu dibuka ulang”
+## Versi 1.11.1 — data tidak lagi “menunggu dibuka ulang”
 
 Keluhan nyata di lapangan (Scan Inbox kosong, chat harus refresh, sheet tidak bisa ditutup,
 kamera scanner tidak menyala, alarm tanpa tombol matikan) diperbaiki:

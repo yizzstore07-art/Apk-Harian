@@ -240,7 +240,7 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * **Batasan jujur:** daftar perangkat di APK baru terverifikasi lewat kompilasi + uji Node
   dan jsdom, belum dicoba di jaringan nyata (butuh PC + HP fisik).
 
-### v1.11.0 (versionCode 18) — realtime & kegunaan harian
+### v1.11.1 (versionCode 19) — realtime & kegunaan harian
 
 Keluhan pengguna (diringkas) dan perbaikannya:
 
@@ -256,7 +256,7 @@ Keluhan pengguna (diringkas) dan perbaikannya:
 | Bip scanner terlalu pelan | Gain 0,28 → 0,85, dua komponen nada (2,7 kHz 130 ms + 4,1 kHz 50 ms). |
 
 Uji: `test-web.js` **64** (tambah uji tombol tutup sheet, polling scan, panel alarm), `test-server.js` **56**.
-Versi **1.11.0 / versionCode 18**.
+Versi **1.11.1 / versionCode 19** (sesi diperpanjang 30 hari → 1 tahun agar login benar-benar sekali per HP).
 
 **Belum teruji di HP fisik:** perilaku polling saat layar mati, izin notifikasi per merek,
 dan kamera WebView di perangkat nyata.

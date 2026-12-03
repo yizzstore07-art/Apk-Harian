@@ -27,7 +27,7 @@
 
     const ROLES = { OWNER: 'OWNER', OPERATOR: 'OPERATOR', SCANNER: 'SCANNER' };
     const RANK = { OWNER: 3, OPERATOR: 2, SCANNER: 1 };
-    const SESSION_TTL = 30 * 24 * 3600 * 1000; // 30 hari
+    const SESSION_TTL = 365 * 24 * 3600 * 1000; // 1 tahun — login sekali per HP ("permanen")
     const MAX_SCAN_BATCH = 200;
 
     const SCHEMA = [
