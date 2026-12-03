@@ -1,5 +1,6 @@
 package com.syarif.workspace;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
@@ -196,6 +197,31 @@ public class AndroidBridge {
         AlarmService.stopAlarm(activity.getApplicationContext());
         MainActivity act = MainActivity.current;
         if (act != null) act.runOnUiThread(act::hideAlarmOverlay);
+    }
+
+    /** Status izin kamera: "granted" atau "prompt" (belum/tidak diizinkan). */
+    @JavascriptInterface
+    public String cameraState() {
+        if (Build.VERSION.SDK_INT < 23) return "granted";
+        int st = activity.checkSelfPermission(Manifest.permission.CAMERA);
+        return st == PackageManager.PERMISSION_GRANTED ? "granted" : "prompt";
+    }
+
+    /**
+     * Minta izin kamera saat pengguna menekan "Nyalakan Kamera" (bukan saat aplikasi
+     * dibuka). Hasilnya dikirim balik ke JS lewat {@code window.akCameraPermission(granted)}.
+     */
+    @JavascriptInterface
+    public void requestCameraPermission() {
+        activity.runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT >= 23
+                    && activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(new String[] { Manifest.permission.CAMERA },
+                        MainActivity.REQ_CAMERA_PERMISSION);
+            } else {
+                MainActivity.tellCameraPermission(true);
+            }
+        });
     }
 
     /** Membuka pengaturan notifikasi aplikasi ini (bila notifikasi diblokir). */

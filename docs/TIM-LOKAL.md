@@ -77,10 +77,14 @@ cd android && ./gradlew assembleRelease
 2. Pilih **Buat Workspace Baru** → isi nama toko, nama Anda, username, password.
 3. Setelah selesai, layar menampilkan **Room ID** (mis. `AK-7XQ2P9`) dan **PIN** (6 angka).
    **Catat keduanya** — PIN hanya ditampilkan sekali (bisa dibuat ulang di
-   *Pengaturan Keamanan → PIN Ruang → Buat PIN Baru*).
-4. Server otomatis menyala di port **8787** untuk akun **Owner**.
-   Cek di **Toko → ketuk nama Anda → Server Lokal**: status, port, dan alamat LAN
-   (mis. `http://192.168.1.5:8787`).
+   *Pengaturan Keamanan → PIN Ruang → Buat PIN Baru*). Room ID dibuat **otomatis**,
+   tidak pernah diketik.
+4. Server otomatis menyala di port **8787** untuk akun **Owner**. Panel kontrolnya ada di
+   **dua tempat yang sama**: **Pengaturan → Server Lokal HP Ini** dan **Toko → Workspace**.
+   Isinya: label status **RUNNING/STOPPED**, tombol **START SERVER** / **STOP SERVER**,
+   **port 8787**, **IP lokal otomatis** (mis. `192.168.1.5:8787`), **Room ID otomatis**,
+   jumlah **HP terhubung**, tombol **QR HP Scanner**, **Cari Server**, dan
+   **Periksa Server (tes koneksi)**.
 5. Biarkan aplikasi tetap terbuka (boleh layar mati). Selama aplikasi ditutup total,
    server berhenti — HP lain akan menyambung ulang otomatis saat aplikasi dibuka lagi.
 
@@ -189,7 +193,7 @@ bisa masuk.
 
 | Hal | Otomatis? | Cara kerjanya |
 |---|---|---|
-| Server menyala di HP Owner | ✅ | dinyalakan setelah login Owner; port kosong dicari sendiri (8787→8792) |
+| Server menyala di HP Owner | ✅ | dinyalakan setelah login Owner; port kosong dicari sendiri (8787→8792); bisa juga manual lewat **START SERVER** |
 | HP Scanner menemukan server | ✅ | siaran UDP 8788 + balasan berisi port, Room ID, nama toko; diulang tiap 7 detik saat terputus |
 | Alamat server terisi | ✅ | hasil penemuan langsung dipakai (tidak ada IP diketik) |
 | Room ID terisi | ✅ | diambil dari balasan penemuan; PIN & kode undangan tetap manual (keamanan) |
@@ -282,14 +286,39 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
 
 ---
 
+## 9b. Panduan singkat di tiga HP (langkah demi langkah)
+
+1. **HP 1 (Owner/Syarif)** — pasang APK → buka → **Toko → Buat Workspace** → isi nama toko,
+   nama Anda, username, password → **Buat Workspace**. Catat **Room ID** + **PIN**.
+2. HP 1 → **Pengaturan → Server Lokal HP Ini** → pastikan **RUNNING**, **port 8787**,
+   dan **IP lokal** tampil (mis. `192.168.1.5:8787`). Bila **STOPPED** → tekan **START SERVER**.
+3. **HP 2 & HP 3** — pasang APK → buka → aplikasi mencari server sendiri (7 detik sekali)
+   dan menampilkan *"Tersambung otomatis"*. Bila tidak ketemu: **Pengaturan → Cari Server**,
+   atau **Toko → Masuk → Ubah alamat** = `http://<IP HP 1>:8787`.
+4. HP 1 → **Anggota → Tambah Akun Baru** → buat **Devan** & **Wawan** (peran Scanner,
+   password sementara) → **atau** buat **undangan** dan tunjukkan **QR HP Scanner**
+   (sudah memuat IP LAN + Room ID + PIN + kode undangan).
+5. HP 2 & HP 3 → login / pindai QR → ganti password sementara → masuk.
+6. **Uji bareng:** HP 2 & HP 3 sama-sama buka **Toko → Pindai Barcode** dan memindai dua
+   barcode (boleh bersamaan). HP 1 menerima kartu di **Scan Inbox** lengkap dengan nama
+   scanner + waktu. **Stok tidak berubah** karena scan.
+7. **Uji tanpa internet:** matikan data seluler ketiga HP, biarkan Wi-Fi/hotspot menyala →
+   scan & chat tetap jalan.
+8. **Uji putus–sambung:** matikan Wi-Fi HP 3 → lakukan 2 scan (masuk antrean) → nyalakan
+   Wi-Fi lagi → kedua scan masuk **tanpa duplikat**.
+
 ## 10. Pemecahan masalah
 
 | Gejala | Penyebab & solusi |
 |---|---|
 | "Server tidak ditemukan" di HP Scanner | Alamat salah (pakai IP Operator, bukan `127.0.0.1`), HP beda Wi-Fi, atau **AP isolation** aktif di router |
+| Panel server menulis "hanya aktif di APK" | APK yang terpasang belum memuat plugin native (`AkLocalServer`) — pasang APK 1.7.2+ dari branch `ci-artifact` |
+| Tombol START SERVER tidak bereaksi | Tekan **Periksa Server (tes koneksi)** — hasilnya ditampilkan (port, room, jumlah online). Bila gagal, kirim pesan galatnya |
 | Server mati sendiri | Aplikasi Operator ditutup total/dimatikan sistem. Buka lagi; matikan optimasi baterai untuk AmanahKu (Profil → Pengaturan → Baterai tanpa batas) |
 | Port 8787 dipakai aplikasi lain | Di `AkLocalServer.start` pakai port lain (mis. 8790) **dan** isi alamat yang sama di HP Scanner: `http://<ip>:8790` |
-| Barcode tidak terbaca | Dekatkan kamera, cahaya cukup, atau ketik manual; coba "Scan dari Foto" di versi lama (EAN-13/8, UPC, Code-128/39, QR) |
+| Kamera scan tidak muncul (layar hitam) | Tekan **Nyalakan Kamera** → izinkan kamera saat Android bertanya. Aplikasi meminta izin lewat jembatan native (`Android.requestCameraPermission`). Bila pernah ditolak: **Setelan → Aplikasi → AmanahKu → Izin → Kamera → Izinkan**, lalu **Coba Kamera Lagi**. Bila WebView HP itu memang tidak mendukung kamera, pakai **Scan dari Foto** (membuka kamera HP / galeri, dibaca decoder offline) atau ketik manual |
+| Kamera "ghost"/beku | Tutup aplikasi kamera lain (kamera hanya bisa dipakai satu aplikasi), lalu **Coba Kamera Lagi**. Pesan penyebab ditampilkan di bawah pratinjau (izin ditolak / kamera dipakai aplikasi lain / tidak ditemukan) |
+| Barcode tidak terbaca | Dekatkan kamera, cahaya cukup, atau ketik manual; **Scan dari Foto** mendukung EAN-13/8, UPC, Code-128/39, dan QR |
 | Chat tidak masuk | Cek indikator status di Toko: `terhubung`/`offline`. Saat offline, pesan dan scan masuk antrean dan terkirim otomatis saat tersambung |
 | Lupa PIN | Owner: *Pengaturan Keamanan → PIN Ruang → Buat PIN Baru* (PIN lama tidak berlaku) |
 | Lupa password Owner | Belum ada reset mandiri. Dari PC: `node server/ak-server.js --status` untuk melihat data; reset manual: buka `data/amanahku.db` (atau SQLite Android) dan ganti `pass_hash` dengan hasil `AKCrypto.hashPassword('passwordbaru')`. **Cadangkan dulu.** |

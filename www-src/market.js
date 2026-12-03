@@ -135,6 +135,7 @@ function akGo(view) {
         if (el) el.classList.remove('hidden');
     }
     AK.cam.mode && view !== 'scan' && akScanCamera(false);
+    if (view === 'scan') setTimeout(() => { if (!AK.cam.stream) akScanCamera(true); }, 350);
     if (view === 'market') akRenderAll();
     if (view === 'chat') { akRenderChat(); akMarkRead(); }
     if (view === 'team') akRenderTeam();
@@ -571,6 +572,7 @@ function akOnMessageEvent(msg) {
 
 /* ------------------------------------------------------------ render */
 function akRenderAll() {
+    akMountServerPanels();
     const loggedIn = !!(AK.user && AK.client && AK.client.token);
     akShow('ak-store-gate', !loggedIn);
     akShow('ak-store', loggedIn);
@@ -837,10 +839,8 @@ function akRenderTeam() {
         live.innerHTML = '<span class="w-1.5 h-1.5 rounded-full ' + (online ? 'bg-emerald-400' : 'bg-amber-400') + '"></span>' + (online ? 'online' : 'offline');
         live.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ' + (online ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/10 text-white');
     }
-    if (akServerPlugin()) {
-        akRenderServerCard(AK.serverStatus || null);
-        if (!AK.serverStatus) akRefreshServerStatus();
-    }
+    akMountServerPanels();
+    akRefreshServerStatus();
     const actions = akEl('ak-team-actions');
     if (actions) {
         const btn = (label, sub, action) => '<button onclick="' + action + '" class="text-left p-3.5 rounded-2xl bg-white border border-zinc-200 tap-scale">' +
@@ -1097,6 +1097,28 @@ function akDecodeFromCanvas(source, maxSide) {
     return '';
 }
 
+function akCameraIzin() {
+    try {
+        if (window.Android && window.Android.cameraState) return window.Android.cameraState();
+    } catch (e) {}
+    return 'unknown';
+}
+
+window.akCameraPermission = function (granted) {
+    const info = akEl('ak-scan-cam-info');
+    if (!granted) {
+        if (info) info.textContent = 'Izin kamera ditolak — pakai foto atau ketik manual';
+        akNotify('Izin kamera ditolak. Buka Setelan → Aplikasi → AmanahKu → Izin → Kamera');
+        AK.cam.pending = false;
+        return;
+    }
+    if (info) info.textContent = 'Menyiapkan kamera…';
+    if (AK.cam.pending) {
+        AK.cam.pending = false;
+        akScanCamera(true);
+    }
+};
+
 function akScanCamera(on, mode) {
     if (mode) AK.cam.mode = mode;
     if (!on) {
@@ -1112,12 +1134,24 @@ function akScanCamera(on, mode) {
         if (info) info.textContent = 'Kamera mati';
         return;
     }
+    // Izin kamera Android diminta lebih dulu (WebView tidak bisa memunculkan dialognya sendiri).
+    if (window.Android && window.Android.cameraState && akCameraIzin() !== 'granted') {
+        AK.cam.pending = true;
+        const info0 = akEl('ak-scan-cam-info');
+        if (info0) info0.textContent = 'Menunggu izin kamera…';
+        try { window.Android.requestCameraPermission(); } catch (e) {}
+        return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        akNotify('Kamera tidak tersedia di perangkat ini — gunakan input manual');
+        const info1 = akEl('ak-scan-cam-info');
+        if (info1) info1.textContent = 'WebView tidak mendukung kamera — pakai foto/manual';
+        akNotify('Kamera tidak tersedia di perangkat ini — gunakan foto atau input manual');
         return;
     }
     const video = akEl('ak-scan-video');
     if (!video) return;
+    video.muted = true;
+    video.setAttribute('playsinline', 'true');
     navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
     }).then(stream => {
@@ -1137,10 +1171,16 @@ function akScanCamera(on, mode) {
             } catch (e) { AK.cam.detector = null; }
         }
         akScanLoop();
-    }).catch(() => {
+    }).catch(err => {
+        const name = (err && err.name) || '';
+        let msg = 'Kamera tidak bisa dibuka — pakai foto atau ketik manual';
+        if (name === 'NotAllowedError' || name === 'SecurityError') msg = 'Izin kamera ditolak — pakai foto atau ketik manual';
+        else if (name === 'NotFoundError' || name === 'OverconstrainedError') msg = 'Kamera tidak ditemukan — pakai foto atau ketik manual';
+        else if (name === 'NotReadableError' || name === 'AbortError') msg = 'Kamera sedang dipakai aplikasi lain — tutup lalu coba lagi';
         const info = akEl('ak-scan-cam-info');
-        if (info) info.textContent = 'Izin kamera ditolak';
-        akNotify('Izin kamera ditolak — ketik barcode manual');
+        if (info) info.textContent = msg;
+        akNotify(msg);
+        AK.cam.pending = false;
     });
 }
 
@@ -1158,6 +1198,35 @@ function akScanLoop() {
     const code = akDecodeFromCanvas(video, 900);
     if (code) akOnFrameCode(code);
     AK.cam.timer = setTimeout(akScanLoop, 320);
+}
+
+function akScanFromPhoto(event) {
+    const file = event && event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+    const info = akEl('ak-scan-cam-info');
+    if (info) info.textContent = 'Membaca barcode dari foto…';
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+        try {
+            const code = akDecodeFromCanvas(img, 1600);
+            if (code) {
+                if (info) info.textContent = 'Barcode terbaca: ' + code;
+                akOnFrameCode(code);
+            } else if (info) {
+                info.textContent = 'Barcode tidak terbaca dari foto — coba lebih dekat/terang, atau ketik manual';
+            }
+        } finally {
+            URL.revokeObjectURL(url);
+            if (event.target) event.target.value = '';
+        }
+    };
+    img.onerror = () => {
+        if (info) info.textContent = 'Foto tidak bisa dibaca';
+        URL.revokeObjectURL(url);
+        if (event.target) event.target.value = '';
+    };
+    img.src = url;
 }
 
 function akOnFrameCode(code) {
@@ -1179,33 +1248,140 @@ function akOnFrameCode(code) {
 function akServerPlugin() {
     try {
         const cap = window.Capacitor;
-        return cap && cap.Plugins ? (cap.Plugins.AkLocalServer || null) : null;
-    } catch (e) { return null; }
+        if (!cap) return null;
+        if (cap.Plugins && cap.Plugins.AkLocalServer) return cap.Plugins.AkLocalServer;
+        // Capacitor 6: plugin Java kustom bisa diambil lewat registerPlugin.
+        if (typeof cap.registerPlugin === 'function') {
+            const proxy = cap.registerPlugin('AkLocalServer');
+            if (proxy && typeof proxy.start === 'function') return proxy;
+        }
+    } catch (e) { /* bukan APK */ }
+    return null;
 }
 
-function akRenderServerCard(status) {
-    const card = akEl('ak-server-card');
-    if (!card) return;
+/* ------------------------------- panel server (nyata, bukan hiasan) */
+function akSrvEls(name) {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-srv="' + name + '"]'));
+}
+function akSrvSet(name, text) {
+    akSrvEls(name).forEach(el => { el.textContent = text; });
+}
+function akRoomTersimpan() {
+    try {
+        const raw = localStorage.getItem('amanahku.pair.v1');
+        const o = raw ? JSON.parse(raw) : null;
+        return (o && o.room) || '';
+    } catch (e) { return ''; }
+}
+
+function akServerPanelHtml() {
+    return '<div class="space-y-3">' +
+        '<div class="flex items-start justify-between gap-3">' +
+            '<div class="min-w-0">' +
+                '<h4 class="text-xs font-extrabold text-zinc-900">Server Lokal HP Ini</h4>' +
+                '<p class="text-[10px] text-zinc-500 mt-0.5 leading-relaxed">HP ini menjadi host untuk HP Scanner lewat Wi-Fi / hotspot yang sama. Tanpa internet.</p>' +
+            '</div>' +
+            '<span data-srv="pill" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-zinc-200 text-zinc-600 shrink-0">STOPPED</span>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-2 text-[11px]">' +
+            '<div class="rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Status</p><p data-srv="status" class="font-extrabold text-zinc-900">STOPPED</p></div>' +
+            '<div class="rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Port</p><p data-srv="port" class="font-extrabold text-zinc-900">8787</p></div>' +
+            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">IP lokal (otomatis)</p><p data-srv="ip" class="font-mono font-bold text-zinc-900 break-all">—</p></div>' +
+            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Room ID (otomatis)</p><p data-srv="room" class="font-extrabold tracking-wider text-zinc-900">—</p></div>' +
+            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">HP terhubung</p><p data-srv="clients" class="font-extrabold text-zinc-900">0</p></div>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" data-srv="start" onclick="akStartLocalServer(false)" class="py-3 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold tap-scale">START SERVER</button>' +
+            '<button type="button" data-srv="stop" onclick="akStopLocalServer()" class="py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold tap-scale">STOP SERVER</button>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" onclick="akShowPairQr()" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">QR HP Scanner</button>' +
+            '<button type="button" onclick="akCariServerOtomatis({silent:false})" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Cari Server</button>' +
+        '</div>' +
+        '<button type="button" onclick="akServerDiagnose()" class="w-full py-2 rounded-xl border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Periksa Server (tes koneksi)</button>' +
+        '<p data-srv="hint" class="text-[10px] text-zinc-500 leading-relaxed"></p>' +
+    '</div>';
+}
+
+function akMountServerPanels() {
+    ['ak-settings-server', 'ak-server-card'].forEach(id => {
+        const box = akEl(id);
+        if (!box) return;
+        if (!box.getAttribute('data-mounted')) {
+            box.innerHTML = akServerPanelHtml();
+            box.setAttribute('data-mounted', '1');
+        }
+        box.classList.remove('hidden');
+    });
+    akRenderServerPanel(AK.serverStatus || null);
+    // Status (RUNNING/STOPPED, IP, jumlah HP) diperbarui sendiri tiap 5 detik.
+    if (!AK.srvTimer) {
+        AK.srvTimer = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            if (akServerPlugin()) akRefreshServerStatus();
+        }, 5000);
+    }
+}
+
+function akRenderServerPanel(status) {
     const plugin = akServerPlugin();
-    akShow('ak-server-card', !!plugin);
-    if (!plugin) return;
-    const pill = akEl('ak-server-pill');
-    const info = akEl('ak-server-info');
-    if (!status) {
-        if (info) info.textContent = 'Memeriksa…';
-        return;
+    const st = status || AK.serverStatus || null;
+    const running = !!(st && st.running);
+    const port = (st && st.port) || AK.localPort || 8787;
+    const ips = String((st && st.ips) || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (st) AK.serverStatus = st;
+    akSrvSet('pill', running ? 'RUNNING' : 'STOPPED');
+    akSrvEls('pill').forEach(el => {
+        el.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ' +
+            (running ? 'bg-emerald-100 text-emerald-700' : 'bg-zinc-200 text-zinc-600');
+    });
+    akSrvSet('status', running ? 'RUNNING' : 'STOPPED');
+    akSrvEls('status').forEach(el => { el.className = 'font-extrabold ' + (running ? 'text-emerald-600' : 'text-zinc-900'); });
+    akSrvSet('port', String(port));
+    akSrvSet('ip', ips.length ? ips.map(ip => ip + ':' + port).join('   ·   ') : (running ? 'mencari IP…' : '—'));
+    akSrvSet('room', (AK.workspace && AK.workspace.room) || akRoomTersimpan() || '—');
+    akSrvSet('clients', String((st && st.clients) || 0));
+    akSrvEls('start').forEach(el => {
+        el.disabled = running || !plugin;
+        el.classList.toggle('opacity-40', running || !plugin);
+    });
+    akSrvEls('stop').forEach(el => {
+        el.disabled = !running;
+        el.classList.toggle('opacity-40', !running);
+    });
+    let hint;
+    if (!plugin) {
+        hint = 'Kontrol server hanya aktif di APK Android — browser tidak boleh membuka port jaringan. Pasang APK versi 1.7.1+.';
+    } else if (running) {
+        hint = 'Server berjalan di port ' + port + '. HP Scanner: buka aplikasi di Wi-Fi/hotspot yang sama — alamat & Room ID terisi otomatis. Bila router memblokir siaran, pindai QR.';
+        if (st && st.error) hint += ' Catatan: ' + st.error;
+    } else {
+        hint = 'Tekan START SERVER untuk membuka port ' + port + ' di HP ini. Jika port terpakai, aplikasi mencoba 8790/8791/8792.';
+        if (AK.user && AK.user.role !== 'OWNER') {
+            hint += ' Catatan: HP ini bukan Owner — biasanya cukup HP Owner yang menjadi server, HP ini tinggal menyambung.';
+        }
     }
-    const ips = String(status.ips || '').split(',').filter(Boolean);
-    if (pill) {
-        pill.textContent = status.running ? 'aktif' : 'mati';
-        pill.className = 'px-2 py-1 rounded-full text-[10px] font-bold ' +
-            (status.running ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-600');
-    }
-    if (info) {
-        info.innerHTML = 'port ' + akEsc(status.port || 8787) + ' · ' + (status.clients || 0) + ' HP terhubung' +
-            (ips.length ? '<br>' + ips.map(ip => 'http://' + akEsc(ip) + ':' + akEsc(status.port || 8787)).join('<br>') : '') +
-            (status.error ? '<br><span class="text-rose-600">' + akEsc(status.error) + '</span>' : '');
-    }
+    akSrvSet('hint', hint);
+}
+
+async function akServerDiagnose() {
+    const plugin = akServerPlugin();
+    const box = akEl('ak-server-diagnose');
+    if (!plugin) { akNotify('Bukan APK — server native tidak tersedia'); return; }
+    akNotify('Memeriksa server…');
+    let status = await akRefreshServerStatus();
+    if (!status || !status.running) status = await akStartLocalServer(true);
+    if (!status || !status.running) { akNotify('Server gagal dinyalakan: ' + ((status && status.error) || 'port terpakai')); return; }
+    const port = status.port || 8787;
+    const res = await plugin.request({ baseUrl: 'http://127.0.0.1:' + port, method: 'GET', path: '/api/status', token: '' });
+    let info = null;
+    try { info = JSON.parse(res.body || '{}'); } catch (e) {}
+    const ok = res.status === 200 && info && info.ok;
+    akNotify(ok
+        ? 'Server menjawab di port ' + port + ' · room ' + (info.room || '—') + ' · ' + (info.online || 0) + ' online'
+        : 'Server tidak menjawab (' + (res.error || ('HTTP ' + res.status)) + ')');
+    if (box) box.textContent = ok ? 'OK: ' + JSON.stringify(info).slice(0, 160) : 'GAGAL: ' + (res.error || res.status);
+    return ok;
 }
 
 async function akRefreshServerStatus() {
@@ -1213,7 +1389,8 @@ async function akRefreshServerStatus() {
     if (!plugin) { akNotify('Server lokal hanya tersedia di APK Android'); return null; }
     try {
         const status = await plugin.status();
-        akRenderServerCard(status);
+        AK.serverStatus = status;
+        akRenderServerPanel(status);
         return status;
     } catch (e) {
         akNotify('Gagal membaca status server: ' + (e.message || e));
@@ -1245,14 +1422,14 @@ async function akStartLocalServer(silent) {
                 AK.localPort = status.port || port;
                 // HP ini servernya sendiri → arahkan klien ke localhost port yang berhasil.
                 AK.client.setBaseUrl('http://127.0.0.1:' + AK.localPort);
-                akRenderServerCard(status);
+                akRenderServerPanel(status);
                 akAnnounceServer();
                 if (!silent) akNotify('Server aktif di port ' + AK.localPort);
                 return status;
             }
         } catch (e) { last = null; }
     }
-    akRenderServerCard(last);
+    akRenderServerPanel(last);
     if (!silent) akNotify('Server gagal dinyalakan: ' + ((last && last.error) || 'semua port terpakai'));
     return last;
 }
@@ -1340,7 +1517,8 @@ async function akStopLocalServer() {
     if (!plugin) return null;
     try {
         const status = await plugin.stop();
-        akRenderServerCard(status);
+        AK.serverStatus = status;
+        akRenderServerPanel(status);
         akNotify('Server lokal dihentikan');
         return status;
     } catch (e) {
@@ -1370,7 +1548,7 @@ function akShowPairHelp() {
         '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Mengerti</button>');
 }
 
-function akShowPairQr(inviteCode) {
+async function akShowPairQr(inviteCode) {
     let pin = akPinRuang();
     if (!pin) {
         const typed = prompt('Masukkan PIN ruang (6 angka) untuk membuat QR pairing:');
@@ -1379,8 +1557,23 @@ function akShowPairQr(inviteCode) {
         akSimpanPinRuang(pin.room, pin.pin);
     }
     const room = (AK.workspace && AK.workspace.room) || pin.room;
-    const code = inviteCode || (AK.invites[0] && AK.invites[0].code) || '';
-    const uri = AK.client.pairUri({ room, pin: pin.pin, invite: code });
+    let code = inviteCode || (AK.invites[0] && AK.invites[0].code) || '';
+    // Undangan dibuat otomatis supaya QR langsung bisa dipakai (sekali pakai, 24 jam).
+    if (!code && AK.user && (AK.user.role === 'OWNER' || AK.user.role === 'OPERATOR')) {
+        try {
+            const inv = await AK.client.request('POST', '/api/invites', { role: 'SCANNER', ttlHours: 24, maxUses: 1 });
+            if (inv.status === 200 && inv.json && inv.json.invite) {
+                code = inv.json.invite.code;
+                if (typeof akLoadInvites === 'function') akLoadInvites();
+            }
+        } catch (e) { /* tetap tampilkan QR tanpa kode undangan */ }
+    }
+    // Alamat yang ditulis di QR harus IP LAN HP ini, bukan 127.0.0.1.
+    const st = AK.serverStatus || null;
+    const port = (st && st.port) || AK.localPort || 8787;
+    const ips = String((st && st.ips) || '').split(',').map(x => x.trim()).filter(Boolean);
+    const host = (ips.length ? ips[0] : '') ? ips[0] + ':' + port : '';
+    const uri = AK.client.pairUri({ host, room, pin: pin.pin, invite: code });
     let svg = '';
     try { svg = window.AKQR.svg(uri, { quiet: 2 }); } catch (e) { svg = '<p class="text-xs text-rose-600">Gagal membuat QR: ' + akEsc(e.message) + '</p>'; }
     akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Pairing HP Scanner</h3>' +
@@ -1393,7 +1586,7 @@ function akShowPairQr(inviteCode) {
         (code
             ? '<div class="mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2.5"><p class="text-[9px] font-bold uppercase text-emerald-700">Kode undangan</p><p class="font-extrabold font-mono">' + akEsc(code) + '</p></div>'
             : '<p class="mt-2 text-[11px] text-amber-700">Belum ada kode undangan — buat dulu di menu Anggota.</p>') +
-        '<p class="mt-2 text-[10px] text-zinc-400">Alamat server: ' + akEsc(AK.client.baseUrl) + '</p>' +
+        '<p class="mt-2 text-[10px] text-zinc-400">Alamat di QR: ' + akEsc(host ? 'http://' + host : 'belum ada IP LAN — nyalakan server dulu') + '</p>' +
         '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
 }
 
