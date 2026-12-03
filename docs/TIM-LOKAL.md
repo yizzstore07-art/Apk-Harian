@@ -256,8 +256,8 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
   undangan di layar Masuk — dua mode terpisah).
 * **Semua barcode diterima.** Tidak ada validasi "harus barcode AmanahKu"; UPC-A/EAN-13
   dinormalkan ke 13 digit supaya satu produk tidak tersimpan dua kali.
-* **Bunyi bip:** setiap barcode terbaca, HP berbunyi *bip* singkat seperti mesin kasir
-  (2,7 kHz). Kiriman terkirim = dua nada, gagal = nada rendah, offline = nada antrean.
+* **Bunyi bip:** hanya saat barcode terbaca — satu *bip* pendek seperti mesin kasir
+  (2,7 kHz, ±95 ms). Tidak ada nada konfirmasi/gagal/antrean; getar 22 ms ikut saat terbaca.
   Matikan/nyalakan di **Pengaturan → Bunyi saat Scan (bip)**.
 * Setelah barcode terbaca, aplikasi **membuka FORM** (bukan langsung mengirim):
   barcode terisi otomatis, **nama barang wajib**, **jumlah stok wajib**, kategori & catatan

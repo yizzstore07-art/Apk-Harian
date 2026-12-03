@@ -200,11 +200,22 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
   SHA-256 `a8557593baf2d80d2dcc6d0567a8fa9305170aee0c33dafb6a7c1b10cad78e52`
   (`sha256sum -c` OK di branch `ci-artifact`).
 
+### v1.10.3 (versionCode 16) — bunyi hanya saat scan
+
+* Sesuai permintaan pengguna (“cuma pas scan doang”): nada konfirmasi terkirim, nada gagal,
+  dan nada antrean **dihapus**. Semua jalur memakai satu bip identik 2,7 kHz (±95 ms).
+* Getar disederhanakan menjadi 22 ms setiap barcode terbaca (sebelumnya pola khusus gagal).
+* Fungsi `akScanBeep(jenis)` tetap ada agar pemanggil lama tidak rusak; argumennya kini
+  diabaikan dan selalu menghasilkan satu bip.
+* Uji web tetap **62** dan diperketat: `akScanBeep('kirim'|'gagal'|'antre')` masing-masing
+  harus menghasilkan **tepat satu** nada 2,7 kHz.
+* Versi naik ke **1.10.3 / versionCode 16**.
+
 ### C. Build APK
 
 ```bash
 npx cap sync android
-python3 scripts/apply-native.py     # 1.10.0 / versionCode 13, tema bilah status, ikon, signing
+python3 scripts/apply-native.py     # 1.10.3 / versionCode 16, tema bilah status, ikon, signing
 cd android && ./gradlew assembleRelease
 ```
 
