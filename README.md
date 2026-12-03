@@ -30,6 +30,8 @@ kamera scanner tidak menyala, alarm tanpa tombol matikan) diperbaiki:
 | **Bip scanner terlalu pelan** | Gain dinaikkan (0,28 → 0,85) + klik 4 kHz, durasi 130 ms — lebih mirip bunyi kasir. |
 
 Uji: `node scripts/test-web.js` → **64 lulus**, `node scripts/test-server.js` → **56 lulus**.
+Build v1.11.1: workflow `47217389275` **success** → APK **7.818.220 byte**,
+SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`.
 
 ## Versi 1.10.4 — diagnosa “PC tidak bisa masuk”
 

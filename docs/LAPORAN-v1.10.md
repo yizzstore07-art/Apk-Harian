@@ -261,6 +261,10 @@ Versi **1.11.1 / versionCode 19** (sesi diperpanjang 30 hari → 1 tahun agar lo
 **Belum teruji di HP fisik:** perilaku polling saat layar mati, izin notifikasi per merek,
 dan kamera WebView di perangkat nyata.
 
+Build v1.11.1: workflow `47217389275` **success**, APK **7.818.220 byte**,
+SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`
+(`sha256sum -c` OK di branch `ci-artifact`).
+
 ### C. Build APK
 
 ```bash
