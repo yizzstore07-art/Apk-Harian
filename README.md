@@ -23,6 +23,8 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
   (`store.settings.scanBeep`) dan langsung berbunyi sebagai contoh saat dinyalakan.
 * Uji: `node scripts/test-web.js` → **62 lulus** (termasuk uji bahwa semua jenis hanya
   menghasilkan satu bip 2,7 kHz dan sakelar mati/hidup).
+* Build: workflow `47200513814` **success** → APK **7.813.660 byte**,
+  SHA-256 `a5c615690f5174d1c1e57af03ce870ff921ebb20512d58d623f20f64d5f846e2`.
 
 ## Versi 1.10.2 — Bunyi “bip” saat scan
 

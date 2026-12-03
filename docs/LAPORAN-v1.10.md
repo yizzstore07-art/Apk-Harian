@@ -210,6 +210,12 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * Uji web tetap **62** dan diperketat: `akScanBeep('kirim'|'gagal'|'antre')` masing-masing
   harus menghasilkan **tepat satu** nada 2,7 kHz.
 * Versi naik ke **1.10.3 / versionCode 16**.
+* Build: workflow `47200513814` **success**, APK **7.813.660 byte**,
+  SHA-256 `a5c615690f5174d1c1e57af03ce870ff921ebb20512d58d623f20f64d5f846e2`
+  (`sha256sum -c` OK di branch `ci-artifact`). Isi APK dicek: penanda *“Satu bunyi saja”*
+  ada, dan tidak ada lagi pemanggilan `akScanBeep('kirim'/'gagal'/'antre')`.
+* **Belum diuji di 3 HP fisik** — perilaku audio (kebijakan autoplay WebView) diverifikasi
+  lewat uji jsdom + pemeriksaan isi APK, bukan telinga di perangkat nyata.
 
 ### C. Build APK
 
