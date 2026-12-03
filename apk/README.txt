@@ -5,10 +5,10 @@ Ikon             : lambang A + centang, jam, kalender, koin (gambar pilihan pemi
 Paket            : com.syarif.workspace
 Versi            : 1.6 (versionCode 7)
 Ukuran           : 7.470.243 byte (7,1 MB)  — jauh lebih kecil dari APK debug (9,5 MB)
-SHA-256          : 8964edbe240f19014190b8f122dd0ddce7dddfad93d19eaafc0b8dd9847d8829
-Build            : GitHub Actions run 47094319604 (workflow "Build APK"), commit 0bf4efd
+SHA-256          : 5eca3b26035705d67baf799e10023b6583d864144756f515f44645b138878169
+Build            : GitHub Actions run 47096408567 (workflow "Build APK"), commit 56b55a2
                    (branch sudah digabung dengan main, jadi PR #3 tidak konflik lagi)
-                   Semua unit test native (23) + pemeriksaan web (40) lulus sebelum APK dibuat.
+                   Semua unit test native (27) + pemeriksaan web (40) lulus sebelum APK dibuat.
 
 INI BUILD RELEASE, BUKAN DEBUG
 - Tidak ada flag android:debuggable di manifest.
@@ -20,6 +20,17 @@ INI BUILD RELEASE, BUKAN DEBUG
 - Karena tidak debuggable + tidak membawa simbol debug, APK ini tidak lagi dianggap
   "aplikasi debug" oleh Play Protect/antivirus. Kalau tetap muncul peringatan, itu wajar
   untuk aplikasi di luar Play Store (lihat bagian "Soal peringatan virus" di bawah).
+
+Perbaikan penting 1.7 (alarm azan):
+- Notifikasi + tombol "Matikan" TIDAK lagi hilang saat audio adzan selesai. Dulu service
+  langsung berhenti di akhir audio, jadi pengguna tidak punya tombol apa pun dan harus
+  menunggu suara habis. Sekarang notifikasi kontrol bertahan sampai ditekan Matikan.
+- Panel "Matikan" besar juga muncul di dalam app walau app dibuka bukan dari notifikasi.
+- Klik notifikasi sekarang membawa data alarm, sehingga panel Matikan tahu judul/waktunya.
+- Android 14+: ditambahkan izin "notifikasi layar penuh" (diagnosa + tombol Perbaiki)
+  supaya tombol Matikan tampil langsung di layar kunci.
+- Izin notifikasi yang pernah ditolak permanen sekarang diarahkan ke pengaturan Android
+  (sebelumnya tombol Aktifkan diam saja sehingga alarm tidak pernah tampil).
 
 Fitur baru 1.6:
 - Ikon launcher baru: lambang A + centang dengan jam, kalender, dan koin (tanpa teks),

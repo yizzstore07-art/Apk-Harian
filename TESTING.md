@@ -33,8 +33,8 @@ notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `47094319604`, commit `0bf4efd` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/AmanahKu-release.apk`, 7,1 MB, SHA-256 `8964edbe240f19014190b8f122dd0ddce7dddfad93d19eaafc0b8dd9847d8829`):
+Workflow `Build APK` (GitHub Actions) run `47096408567`, commit `56b55a2` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/AmanahKu-release.apk`, 7,1 MB, SHA-256 `5eca3b26035705d67baf799e10023b6583d864144756f515f44645b138878169`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 335 KB HTML (index.html + modul toko), 27 KB CSS
