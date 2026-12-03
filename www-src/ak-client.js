@@ -264,9 +264,40 @@
 
         _startPing() {
             clearInterval(this._pingTimer);
+            // Denyut + pengawas: bila 35 detik tidak ada kabar padahal status "online",
+            // socket dianggap mati (umum di WebView Android) lalu disambung ulang.
             this._pingTimer = setInterval(() => {
+                if (this.state === 'online' && this.lastSeenAt && (nowMs() - this.lastSeenAt) > 35000) {
+                    this._forceReconnect('Tidak ada kabar dari server');
+                    return;
+                }
                 this.send({ t: 'ping' });
             }, 20000);
+        },
+
+        /** Putuskan lalu sambung lagi segera (dipakai pengawas & saat app kembali aktif). */
+        _forceReconnect(reason) {
+            clearTimeout(this._timer);
+            if (this._plugin && this._wsId) {
+                this._plugin.wsClose({ connId: this._wsId }).catch(() => {});
+                this._wsId = null;
+            }
+            if (this._ws) { try { this._ws.close(); } catch (e) {} this._ws = null; }
+            this._retry = 0;
+            this._manualClose = false;
+            this._setState('connecting', reason || '');
+            clearTimeout(this._timer);
+            this._timer = setTimeout(() => this._openSocket(), 300);
+        },
+
+        /** Dipanggil saat aplikasi kembali ke depan: pastikan realtime hidup lagi. */
+        resume() {
+            if (!this.token) return;
+            if (this.state === 'online' && this.lastSeenAt && (nowMs() - this.lastSeenAt) < 35000) {
+                this.send({ t: 'ping' });
+                return;
+            }
+            this._forceReconnect('Aplikasi aktif kembali');
         },
 
         _scheduleRetry(reason) {

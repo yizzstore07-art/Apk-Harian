@@ -1426,6 +1426,22 @@ async function main() {
     return 'IP perangkat tercatat, pesan bila kosong, panduan USB tethering/hotspot PC/2,4 GHz/ipconfig';
   });
 
+  await check('Setiap sheet (termasuk kelola anggota) selalu punya tombol tutup', () => {
+    win.akSheetOpen('<h3>Kelola Anggota</h3><p>tanpa tombol sendiri</p>');
+    const sheet = d.getElementById('ak-sheet');
+    assert(!sheet.classList.contains('hidden'), 'sheet tidak terbuka');
+    const tutup = sheet.querySelector('button[aria-label="Tutup"]');
+    assert(tutup, 'tombol tutup tidak disisipkan');
+    tutup.click();
+    assert(sheet.classList.contains('hidden'), 'menekan × tidak menutup sheet');
+
+    // ketuk latar gelap juga menutup
+    win.akSheetOpen('<h3>Anggota</h3>');
+    sheet.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    assert(sheet.classList.contains('hidden'), 'mengetuk latar tidak menutup sheet');
+    return 'tombol × selalu ada + ketuk latar menutup';
+  });
+
   await check('Layar masuk menjelaskan siapa yang membuat akun (Owner/Operator/Scanner)', async () => {
     win.akGo('login');
     win.akShowLoginMode('login');
@@ -1551,6 +1567,34 @@ async function main() {
     assert(rows.length === 2, 'daftar alamat berlabel tidak lengkap: ' + rows.length);
     assert(/Wi-Fi/.test(rows[0].textContent) && /192\.168\.1\.5/.test(rows[0].textContent), 'alamat Wi-Fi tidak berlabel: ' + rows[0].textContent);
     assert(/Hotspot/.test(rows[1].textContent) && /192\.168\.43\.1/.test(rows[1].textContent), 'alamat hotspot tidak berlabel: ' + rows[1].textContent);
+
+    // Jaring pengaman realtime: scan baru dari HP lain tetap muncul tanpa event push
+    const barcodeUji = '8994324300999';
+    aw.AKClient.setBaseUrl(netState.base);      // kembali ke server uji nyata
+    const kirim = await aw.AKClient.request('POST', '/api/scans', {
+      barcode: barcodeUji, name: 'Uji Polling', stock: 3,
+    });
+    assert(kirim.status === 200, 'gagal membuat scan uji: ' + JSON.stringify(kirim.json));
+    assert(!(aw.AK.scans || []).some(x => x.barcode === barcodeUji), 'scan muncul sebelum polling');
+    if (ad.activeElement && ad.activeElement.blur) ad.activeElement.blur();   // polling sengaja berhenti saat mengetik
+    assert(aw.AK.ready, 'AK.ready belum true');
+    assert(!aw.AK.polling, 'polling masih berjalan');
+    assert(aw.akPollAktif(), 'polling dianggap tidak aktif (visibility/fokus/sheet)');
+    aw.AKClient.setBaseUrl(netState.base);      // server lokal tiruan tidak menyela
+    await aw.akPollTick();
+    assert((aw.AK.scans || []).some(x => x.barcode === barcodeUji), 'polling tidak menyegarkan Scan Inbox');
+
+    // Alarm: panel "Matikan" di dalam aplikasi (tidak bergantung notifikasi sistem)
+    let dimatikan = 0;
+    aw.Android.isAlarmRinging = () => true;
+    aw.Android.stopAlarm = () => { dimatikan++; };
+    aw.akAlarmBar(true);
+    const bar = ad.getElementById('ak-alarm-bar');
+    assert(bar, 'panel matikan alarm tidak muncul');
+    assert(/Matikan/.test(bar.textContent), 'tombol Matikan tidak ada di panel alarm');
+    bar.querySelector('button').click();
+    assert(dimatikan === 1, 'tombol Matikan tidak memanggil stopAlarm');
+    assert(!ad.getElementById('ak-alarm-bar'), 'panel alarm tidak hilang setelah dimatikan');
 
     // Diagnosa: IP perangkat yang benar-benar sampai ke server tampil di panel
     const devBox = ad.querySelector('[data-srv="devices"]');
@@ -1834,10 +1878,11 @@ async function main() {
     win.__akScanAudio = null;
     win.eval('try{sharedAudioCtx=null}catch(e){}');
 
-    // 1. bunyi bawaan = bip tunggal ~2,7 kHz (khas scanner kasir)
+    // 1. bunyi bawaan = bip kasir: nada utama 2,7 kHz + klik tajam 4 kHz
     win.akScanBeep('bip');
-    assert(dibuat.length === 1, 'tidak ada bunyi saat dipanggil');
+    assert(dibuat.length === 2, 'bip bukan dua komponen: ' + dibuat.length);
     assert(dibuat[0].freq === 2730, 'frekuensi bip bukan 2,7 kHz: ' + dibuat[0].freq);
+    assert(dibuat[1].freq === 4100, 'klik tajam 4 kHz tidak ada: ' + dibuat[1].freq);
     assert(dibuat[0].type === 'square', 'gelombang bunyi bukan square');
 
     // 2. barcode terbaca → otomatis berbunyi
@@ -1850,8 +1895,8 @@ async function main() {
     for (const jenis of ['kirim', 'gagal', 'antre']) {
       const n = dibuat.length;
       win.akScanBeep(jenis);
-      assert(dibuat.length === n + 1, `bunyi "${jenis}" bukan satu bip: ${dibuat.length - n} nada`);
-      assert(dibuat[dibuat.length - 1].freq === 2730, `nada "${jenis}" bukan bip scanner`);
+      assert(dibuat.length === n + 2, `bunyi "${jenis}" bukan satu bip: ${dibuat.length - n} nada`);
+      assert(dibuat[n].freq === 2730, `nada "${jenis}" bukan bip scanner`);
     }
 
     // 4. sakelar Pengaturan benar-benar mematikan bunyi
@@ -1864,7 +1909,7 @@ async function main() {
     win.akSheetClose();
     win.eval('store.settings.scanBeep = true');
     win.akScanBeep('bip');
-    assert(dibuat.length === n4 + 1, 'bunyi tidak kembali setelah dinyalakan');
+    assert(dibuat.length === n4 + 2, 'bunyi tidak kembali setelah dinyalakan');
 
     win.AudioContext = asli.ctx;
     win.webkitAudioContext = asli.webkit;

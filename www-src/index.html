@@ -2345,6 +2345,14 @@
             }
             if (tabId === 'chat') akMarkRead();
             if (tabId === 'market') akRenderAll();
+            // Scanner: kamera langsung menyala sendiri (tanpa menekan tombol nyala).
+            if (tabId === 'scan' && typeof akScanCamera === 'function') {
+                setTimeout(() => {
+                    try {
+                        if (!(window.AK && AK.cam && AK.cam.stream)) akScanCamera(true);
+                    } catch (e) {}
+                }, 300);
+            }
             if (typeof akSidebarActive === 'function') akSidebarActive(tabId);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }

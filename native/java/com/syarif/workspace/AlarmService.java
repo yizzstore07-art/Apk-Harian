@@ -223,6 +223,11 @@ public class AlarmService extends Service {
         acquireWakeLock();
         startPlayer();
         startVibration();
+        // Tombol Matikan selalu tersedia di dalam aplikasi (tidak bergantung notifikasi).
+        try {
+            MainActivity.onAlarmRinging(alarmId, title, body, soundType);
+        } catch (Exception ignored) {
+        }
 
         autoStop = new Runnable() {
             @Override
@@ -353,6 +358,10 @@ public class AlarmService extends Service {
         ringing = false;
         active = false;
         releaseAudio();
+        try {
+            MainActivity.onAlarmStopped();
+        } catch (Exception ignored) {
+        }
         if (vibrateRunnable != null) {
             handler.removeCallbacks(vibrateRunnable);
             vibrateRunnable = null;

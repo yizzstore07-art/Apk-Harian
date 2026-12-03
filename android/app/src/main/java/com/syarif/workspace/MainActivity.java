@@ -123,6 +123,28 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /**
+     * Dipanggil AlarmService setiap kali alarm mulai berbunyi. Membuat tombol
+     * "Matikan" SELALU tersedia di dalam aplikasi, walau notifikasi sistem diblokir
+     * pengguna/OEM (penyebab keluhan "suara muncul tapi tidak ada tombol matikan").
+     */
+    static void onAlarmRinging(int id, String title, String body, String sound) {
+        MainActivity a = current;
+        if (a == null) return;
+        a.ringingAlarmId = id;
+        a.ringingTitle = (title == null || title.trim().isEmpty()) ? "Pengingat" : title;
+        a.ringingBody = body == null ? "" : body;
+        a.ringingSound = AlarmScheduler.normalizeSound(sound);
+        a.runOnUiThread(a::showAlarmOverlay);
+    }
+
+    /** Dipanggil saat alarm berhenti (tombol, otomatis, atau dari app lain). */
+    static void onAlarmStopped() {
+        MainActivity a = current;
+        if (a == null) return;
+        a.runOnUiThread(a::hideAlarmOverlay);
+    }
+
     void hideAlarmOverlay() {
         ringingAlarmId = 0;
         try {

@@ -252,7 +252,22 @@ async function akBootInti() {
             akAfterLogin();
             return;
         }
-        AK.client.clearSession();
+        if (me.status === 401 || me.status === 403) {
+            // Sesi benar-benar dicabut/kedaluwarsa → minta login lagi.
+            AK.client.clearSession();
+        } else {
+            // Gangguan jaringan / server lambat: JANGAN buang sesi (dulu pengguna
+            // terpaksa login ulang setiap kali). Pakai data terakhir & coba lagi.
+            AK.user = AK.client.user;
+            AK.workspace = AK.client.workspace;
+            if (AK.user) {
+                AK.ready = true;
+                akAfterLogin();
+                akNotify('Menyambung ulang ke server…');
+                setTimeout(() => akBoot(), 4000);
+                return;
+            }
+        }
     }
     akShowLoginMode('login');
     akRenderLoginInfo();
@@ -262,6 +277,9 @@ async function akBootInti() {
 function akAfterLogin() {
     if (!AK.user) return;
     AK.ready = true;
+    akMulaiPolling();
+    akJamAlarm();
+    akMintaIzinNotifikasi();
     // HP Owner menjadi server utama: nyalakan port LAN otomatis di APK (cari port kosong sendiri).
     if (AK.user.role === 'OWNER' && akServerPlugin()) {
         akStartLocalServer(true).then(status => { if (status) AK.serverStatus = status; });
@@ -275,6 +293,113 @@ function akAfterLogin() {
         akShow('ak-form-mustchange', true);
         akNotify('Ganti password sementara dulu');
     }
+}
+
+/*
+ * ------------------------------------------------------------ jaring pengaman
+ * WebSocket bisa mati diam-diam di WebView HP tertentu (layar mati, pindah app,
+ * penghemat baterai). Dulu akibatnya: Scan Inbox operator & chat hanya berubah
+ * setelah aplikasi ditutup-buka. Sekarang data disegarkan sendiri tiap 4 detik
+ * selama layar aktif, jadi terasa realtime walau push tidak sampai.
+ */
+function akPollAktif() {
+    if (typeof document === 'undefined') return true;
+    if (document.visibilityState === 'hidden') return false;
+    const aktif = document.activeElement;
+    if (aktif && /^(INPUT|TEXTAREA|SELECT)$/.test(aktif.tagName)) return false;   // jangan ganggu saat mengetik
+    const sheet = akEl('ak-sheet');
+    if (sheet && !sheet.classList.contains('hidden')) return false;               // jangan tutup isian
+    return true;
+}
+
+async function akPollTick() {
+    if (!AK.user || !AK.ready || AK.polling) return;
+    if (!akPollAktif()) return;
+    AK.polling = true;
+    try {
+        const chatTampil = !akEl('view-chat').classList.contains('hidden');
+        const jobs = [akLoadScans()];
+        if (chatTampil) {
+            jobs.push(akLoadRooms());
+            if (AK.activeRoom) jobs.push(akFetchMessages(AK.activeRoom));
+        }
+        if (akIsOperator()) jobs.push(akLoadItems());
+        await Promise.all(jobs.map(p => p.catch(() => {})));
+        akRenderAll();
+        if (!akEl('view-inbox').classList.contains('hidden')) akRenderInboxPage();
+        if (chatTampil) akRenderChat();
+        if (!akEl('view-market').classList.contains('hidden')) akRenderAll();
+    } catch (e) {
+        /* diabaikan: percobaan berikutnya 4 detik lagi */
+    } finally {
+        AK.polling = false;
+    }
+}
+
+function akMulaiPolling() {
+    if (AK.pollTimer) return;
+    AK.pollTimer = setInterval(akPollTick, 4000);
+    // Saat aplikasi kembali ke depan: sambung ulang realtime + ambil data terbaru.
+    if (!AK.resumeBound && typeof document !== 'undefined') {
+        AK.resumeBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && AK.user) {
+                try { AK.client.resume(); } catch (e) {}
+                akPollTick();
+            }
+        });
+        window.addEventListener('focus', () => { if (AK.user) { try { AK.client.resume(); } catch (e) {} } });
+    }
+}
+
+/*
+ * Alarm/adzan: tampilkan panel "Matikan" di dalam aplikasi setiap kali alarm berbunyi,
+ * sehingga pengguna tidak bergantung pada notifikasi sistem (bisa diblokir OEM).
+ */
+function akJamAlarm() {
+    if (AK.alarmTimer || !window.Android || !window.Android.isAlarmRinging) return;
+    AK.alarmTimer = setInterval(() => {
+        let bunyi = false;
+        try { bunyi = !!window.Android.isAlarmRinging(); } catch (e) { bunyi = false; }
+        akAlarmBar(bunyi);
+    }, 2500);
+}
+
+function akAlarmBar(tampil) {
+    let bar = akEl('ak-alarm-bar');
+    if (!tampil) { if (bar) bar.remove(); return; }
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.id = 'ak-alarm-bar';
+    bar.className = 'fixed left-3 right-3 bottom-24 z-[60] rounded-2xl bg-emerald-700 text-white shadow-2xl p-3';
+    bar.innerHTML = '<div class="flex items-center gap-3">' +
+        '<div class="min-w-0 flex-1">' +
+        '<p class="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Alarm berbunyi</p>' +
+        '<p class="text-sm font-extrabold">Adzan / pengingat sedang berbunyi</p>' +
+        '<p class="text-[10px] text-emerald-100">Tekan Matikan untuk menghentikan suara.</p>' +
+        '</div>' +
+        '<button type="button" class="shrink-0 px-4 py-3 rounded-xl bg-white text-emerald-800 text-xs font-extrabold tap-scale">Matikan</button>' +
+        '</div>';
+    bar.querySelector('button').addEventListener('click', () => {
+        try { window.Android.stopAlarm(); } catch (e) {}
+        akAlarmBar(false);
+    });
+    document.body.appendChild(bar);
+}
+
+/* Android 13+ memblokir notifikasi sampai izin diberikan — minta sekali, jelas. */
+function akMintaIzinNotifikasi() {
+    if (!window.Android || !window.Android.hasNotificationPermission) return;
+    let sudah = false;
+    try { sudah = localStorage.getItem('amanahku.notif.v1') === '1'; } catch (e) {}
+    let punya = true;
+    try { punya = !!window.Android.hasNotificationPermission(); } catch (e) { punya = true; }
+    if (punya || sudah) return;
+    try { localStorage.setItem('amanahku.notif.v1', '1'); } catch (e) {}
+    setTimeout(() => {
+        try { window.Android.requestNotificationPermission(); } catch (e) {}
+        akNotify('Izinkan notifikasi agar alarm adzan bisa dimatikan dari layar kunci');
+    }, 1500);
 }
 
 function akShowLoginMode(mode) {
@@ -1082,7 +1207,9 @@ function akScanBeep(jenis) {
     try {
         // Satu bunyi saja: "bip" pendek ~2,7 kHz, sama seperti scanner mesin kasir.
         // Tidak ada nada konfirmasi/gagal/antrean — bunyi hanya saat barcode dipindai.
-        const pola = [[2730, 0, 0.095]];
+        // Bip kasir: dua komponen tajam (2,7 kHz + 4 kHz) supaya terdengar "klik" keras
+        // seperti scanner toko, bukan nada pelan.
+        const pola = [[2730, 0, 0.13], [4100, 0, 0.05]];
         const mulai = ctx.currentTime + 0.005;
         for (const [freq, delay, durasi] of pola) {
             const t0 = mulai + delay;
@@ -1091,8 +1218,8 @@ function akScanBeep(jenis) {
             osc.type = 'square';
             osc.frequency.setValueAtTime(freq, t0);
             gain.gain.setValueAtTime(0.0001, t0);
-            gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.006);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durasi);
+            gain.gain.exponentialRampToValueAtTime(0.85, t0 + 0.004);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durasi * 0.9);
             osc.connect(gain);
             gain.connect(ctx.destination);
             osc.start(t0);
@@ -2197,9 +2324,20 @@ function akSheetOpen(html) {
     const sheet = akEl('ak-sheet');
     const body = akEl('ak-sheet-body');
     if (!sheet || !body) return;
-    body.innerHTML = html;
+    // Tombol tutup SELALU ada (dulu beberapa sheet seperti "Kelola anggota" tidak punya
+    // tombol apa pun sehingga pengguna terjebak di dalamnya).
+    body.innerHTML =
+        '<div class="flex items-center justify-end -mt-1 mb-1">' +
+        '<button type="button" onclick="akSheetClose()" aria-label="Tutup" ' +
+        'class="w-9 h-9 rounded-full bg-zinc-100 text-zinc-600 text-lg font-bold leading-none tap-scale">&times;</button>' +
+        '</div>' + html;
     sheet.classList.remove('hidden');
     sheet.classList.add('flex');
+    // Ketuk latar gelap = tutup (tidak menutup bila yang diketuk isi sheet).
+    if (!sheet.getAttribute('data-bind-close')) {
+        sheet.setAttribute('data-bind-close', '1');
+        sheet.addEventListener('click', ev => { if (ev.target === sheet) akSheetClose(); });
+    }
 }
 
 function akSheetClose() {

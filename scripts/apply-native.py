@@ -467,10 +467,10 @@ def patch_signing() -> None:
     x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
     x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 17", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.10.4"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 18", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.11.0"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + release minify + versionCode 17 / versionName 1.10.4")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 18 / versionName 1.11.0")
 
 
 LOCAL_SERVER_FILES = [
