@@ -166,6 +166,13 @@ public class AkLocalServerPlugin extends Plugin {
         }
         new Thread(() -> {
             AkNet.Result res = AkNet.request(baseUrl, method, path, token, bodyJson, timeout);
+            // Sekali coba ulang: soket LAN kadang gagal pada percobaan pertama
+            // (mis. Wi-Fi baru bangun) lalu berhasil pada percobaan kedua.
+            if (res != null && res.status == 0) {
+                try { Thread.sleep(250); } catch (InterruptedException ignored) { }
+                AkNet.Result again = AkNet.request(baseUrl, method, path, token, bodyJson, timeout);
+                if (again != null && again.status != 0) res = again;
+            }
             JSObject ret = new JSObject();
             ret.put("status", res.status);
             ret.put("body", res.body == null ? "" : res.body);

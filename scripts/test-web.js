@@ -1442,6 +1442,38 @@ async function main() {
     return 'tombol × selalu ada + ketuk latar menutup';
   });
 
+  await check('Buat Workspace: galat server ditampilkan jelas & 409 pindah ke form Masuk', async () => {
+    const asli = win.AKClient.request;
+    const isi = () => {
+      d.getElementById('ak-setup-ws').value = 'Toko Uji';
+      d.getElementById('ak-setup-name').value = 'Syarif';
+      d.getElementById('ak-setup-username').value = 'syarif';
+      d.getElementById('ak-setup-password').value = 'Rahasia123';
+    };
+    try {
+      // 1. server tidak menjawab → pesan menyebut penyebab, bukan "Gagal" kosong
+      win.akShowLoginMode('setup');
+      isi();
+      win.AKClient.request = async () => ({ status: 0, json: null });
+      await win.akSetupServer();
+      const galat = d.getElementById('ak-setup-error').textContent;
+      assert(/jaringan|tidak menjawab/i.test(galat), 'pesan galat jaringan tidak jelas: ' + galat);
+      assert(!d.getElementById('ak-setup-error').classList.contains('hidden'), 'galat tidak tampil');
+
+      // 2. server sudah punya akun → pindah otomatis ke form Masuk
+      win.akShowLoginMode('setup');
+      isi();
+      win.AKClient.request = async () => ({ status: 409, json: { error: 'already_setup', message: 'Server sudah dikonfigurasi.' } });
+      await win.akSetupServer();
+      assert(!d.getElementById('ak-form-login').classList.contains('hidden'), 'tidak pindah ke form Masuk');
+      assert(/sudah punya akun/i.test(d.getElementById('ak-setup-error').textContent), 'pesan 409 tidak menjelaskan');
+    } finally {
+      win.AKClient.request = asli;
+      win.akShowLoginMode('login');
+    }
+    return 'galat menyebut kode/penyebab + 409 → langsung form Masuk';
+  });
+
   await check('Layar masuk menjelaskan siapa yang membuat akun (Owner/Operator/Scanner)', async () => {
     win.akGo('login');
     win.akShowLoginMode('login');
@@ -1721,8 +1753,8 @@ async function main() {
 
     // 2) scan ulang barang yang sama dengan stok 5 → operator menambah +5 (bukan menimpa jadi 5)
     await win.akScanSend(kode, null, { form: { name: 'Kopi Sachet', stock: 5 }, force: true });
-    await waitFor(() => win.AK.scans.filter(x => x.barcode === kode && x.status === 'new').length > 0, 6000, 'scan kedua masuk');
-    const sc2 = win.AK.scans.find(x => x.barcode === kode && x.status === 'new');
+    await waitFor(() => win.AK.scans.some(x => x.barcode === kode && x.status === 'new' && x.stock === 5), 6000, 'scan kedua masuk');
+    const sc2 = win.AK.scans.find(x => x.barcode === kode && x.status === 'new' && x.stock === 5);
     assert(sc2 && sc2.stock === 5, 'isian stok scan kedua tidak tersimpan');
     win.akScanApproveOpen(sc2.id);
     doc.getElementById('ak-ap-delta').value = '5';

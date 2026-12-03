@@ -37,15 +37,20 @@ final class AkNet {
             conn = (HttpURLConnection) url(baseUrl, path).openConnection();
             conn.setRequestMethod(method == null ? "GET" : method.toUpperCase(java.util.Locale.US));
             conn.setConnectTimeout(4000);
-            conn.setReadTimeout(timeoutMs <= 0 ? 15000 : timeoutMs);
+            conn.setReadTimeout(timeoutMs <= 0 ? 30000 : Math.max(30000, timeoutMs));
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("Accept", "application/json");
             if (token != null && !token.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
+            // "close": server sederhana di APK menutup soket setiap jawaban — hindari
+            // keep-alive yang membuat permintaan POST menggantung.
+            conn.setRequestProperty("Connection", "close");
             boolean hasBody = bodyJson != null && !bodyJson.isEmpty()
                     && !conn.getRequestMethod().equals("GET") && !conn.getRequestMethod().equals("HEAD");
             if (hasBody) {
+                // Ditulis tanpa streaming mode: OkHttp mengirim Content-Length yang pasti
+                // (dulu fixed-length streaming membuat sebagian HP gagal di POST /api/setup).
                 byte[] payload = bodyJson.getBytes("UTF-8");
                 conn.setDoOutput(true);
                 conn.setFixedLengthStreamingMode(payload.length);

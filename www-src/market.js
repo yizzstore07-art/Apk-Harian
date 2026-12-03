@@ -458,11 +458,11 @@ async function akLogin(event) {
     akLoading(true);
     try {
         if (akServerPlugin() && !AK.server) await akCariServerOtomatis({ silent: true, timeout: 2000 });
-        const r = await AK.client.request('POST', '/api/auth/login', {
+        const r = await akKirimPenting('POST', '/api/auth/login', {
             username, password, deviceName: AK.client.deviceLabel(), platform: AK.client.isNative() ? 'android' : 'web'
         });
         if (r.status !== 200) {
-            err.textContent = (r.json && r.json.message) || 'Gagal masuk.';
+            err.textContent = akPesanGalat(r, 'Gagal masuk');
             err.classList.remove('hidden');
             return;
         }
@@ -478,6 +478,48 @@ async function akLogin(event) {
     } finally {
         akLoading(false);
     }
+}
+
+/*
+ * Bila server berjalan di HP ini juga, coba alamat 127.0.0.1 — tidak lewat Wi-Fi,
+ * jadi bebas dari masalah hotspot/router (penyebab "Gagal membuat workspace").
+ */
+async function akAlamatLocalhost() {
+    const plugin = akServerPlugin();
+    if (!plugin || !plugin.status) return '';
+    try {
+        const st = await plugin.status();
+        if (st && st.running) return 'http://127.0.0.1:' + (st.port || AK.localPort || 8787);
+    } catch (e) {}
+    return '';
+}
+
+/** Kirim permintaan; bila gagal di jalur jaringan (status 0), ulangi lewat 127.0.0.1. */
+async function akKirimPenting(method, path, body) {
+    let r = await AK.client.request(method, path, body);
+    if (r && r.status !== 0) return r;
+    const lokal = await akAlamatLocalhost();
+    if (lokal && lokal !== AK.client.baseUrl) {
+        const r2 = await AK.client.request(method, path, body, { baseUrl: lokal });
+        if (r2 && r2.status !== 0) return r2;
+    }
+    return r;
+}
+
+function akPesanGalat(r, awalan) {
+    const kode = r && r.status ? 'HTTP ' + r.status : 'server tidak menjawab (jaringan/timeout)';
+    const pesan = r && r.json && r.json.message ? r.json.message
+        : (r && r.json && r.json.error ? r.json.error : '');
+    return awalan + ' — ' + kode + (pesan ? ': ' + pesan : '') +
+        (r && r.status === 0 ? '. Periksa alamat di atas / sambungan Wi-Fi, lalu coba lagi.' : '');
+}
+
+async function akCekServerUlang() {
+    const info = akEl('ak-login-server-state');
+    if (info) info.textContent = 'Memeriksa server…';
+    AK.server = null;
+    await akBoot();
+    akNotify('Status server diperbarui');
 }
 
 async function akSetupServer(event) {
@@ -499,9 +541,17 @@ async function akSetupServer(event) {
     }
     akLoading(true);
     try {
-        const r = await AK.client.request('POST', '/api/setup', payload);
+        const r = await akKirimPenting('POST', '/api/setup', payload);
         if (r.status !== 200) {
-            err.textContent = (r.json && r.json.message) || 'Gagal membuat workspace.';
+            if (r.status === 409 || (r.json && r.json.error === 'already_setup')) {
+                err.textContent = 'Server ini ternyata sudah punya akun. Silakan masuk dengan username & password Anda.';
+                err.classList.remove('hidden');
+                akShowLoginMode('login');
+                AK.server = null;
+                akBoot();
+                return;
+            }
+            err.textContent = akPesanGalat(r, 'Gagal membuat workspace');
             err.classList.remove('hidden');
             return;
         }
@@ -646,8 +696,13 @@ async function akLoadItems() {
 }
 
 async function akLoadScans() {
+    const mulai = Date.now();
     const r = await AK.client.request('GET', '/api/scans?limit=100');
-    if (r.status === 200 && r.json) AK.scans = r.json.scans || [];
+    // Abaikan jawaban yang mulai diminta SEBELUM scan terakhir dikirim: data lama
+    // tidak boleh menimpa daftar terbaru (efek samping polling 4 detik).
+    if (r.status === 200 && r.json && (AK.lastScanWriteAt || 0) <= mulai) {
+        AK.scans = r.json.scans || [];
+    }
 }
 
 async function akLoadStock() {
@@ -1262,15 +1317,18 @@ async function akScanSend(code, note, opts) {
         box.classList.remove('hidden');
     };
 
-    if (AK.client.state !== 'online' || !AK.user) {
+    // Dulu: status realtime "offline" langsung membuat scan masuk antrean, walau HTTP
+    // sebenarnya masih bisa. Itu sebab scan tidak pernah sampai ke admin. Sekarang
+    // tetap DICOBA kirim lewat HTTP; antrean hanya bila benar-benar tidak terjangkau.
+    if (!AK.user || !AK.client.token) {
         AK.client.queue('scan', {
             barcode, note: note || null,
             name: form ? form.name : undefined,
             stock: form ? form.stock : undefined,
             category: form ? form.category : undefined
         });
-        showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (offline)',
-            'Kode akan terkirim otomatis begitu HP kembali terhubung ke server Operator.');
+        showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (belum masuk)',
+            'Masuk dulu ke akun Anda; kode akan terkirim otomatis setelah tersambung.');
         akRenderAll();
         return;
     }
@@ -1283,12 +1341,26 @@ async function akScanSend(code, note, opts) {
             category: form ? form.category : undefined,
             clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
         });
+        if (r.status === 0) {
+            // Server benar-benar tidak terjangkau → simpan di antrean, jangan hilang.
+            AK.client.queue('scan', {
+                barcode, note: note || null,
+                name: form ? form.name : undefined,
+                stock: form ? form.stock : undefined,
+                category: form ? form.category : undefined
+            });
+            showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean',
+                'Server tidak terjangkau. Kode dikirim otomatis saat koneksi pulih.');
+            akRenderAll();
+            return;
+        }
         if (r.status !== 200) {
             showResult('bg-rose-50 border-rose-200 text-rose-900', 'Gagal mengirim', akEsc((r.json && r.json.message) || 'Coba lagi.'));
             return;
         }
         const scan = r.json.scan;
-        AK.scans.unshift(scan);
+        AK.lastScanWriteAt = Date.now();
+        AK.scans = [scan].concat((AK.scans || []).filter(x => x.id !== scan.id));
         if (scan.item) {
             showResult('bg-emerald-50 border-emerald-200 text-emerald-900', 'Barang terdaftar — terkirim',
                 'Barang: <b>' + akEsc(scan.item.name) + '</b> · stok ' + scan.item.stock +

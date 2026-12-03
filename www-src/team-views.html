@@ -36,6 +36,7 @@
             </div>
             <button onclick="akUbahAlamatServer()" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale shrink-0">Ubah</button>
         </div>
+        <button onclick="akCekServerUlang()" class="mt-2 w-full py-2 rounded-xl border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Cek Ulang Status Server</button>
         <div id="ak-discover-row" class="mt-3 hidden">
             <button onclick="akCariServerOtomatis({ silent: false })" class="w-full py-2.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold tap-scale">Cari Server Otomatis</button>
             <p id="ak-discover-info" class="hidden text-[11px] font-semibold text-zinc-500 mt-2">Mencari server di jaringan…</p>
@@ -57,7 +58,7 @@
         </div>
         <p id="ak-login-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>
         <button type="submit" class="w-full py-3 rounded-xl bg-zinc-900 text-white text-sm font-bold tap-scale">Masuk</button>
-        <p class="text-[10px] text-zinc-400 leading-relaxed">Percobaan berulang dibatasi server. Password disimpan sebagai hash PBKDF2 — tidak pernah plaintext.</p>
+        <p class="text-[10px] text-zinc-400 leading-relaxed">Percobaan berulang dibatasi server. Password disimpan sebagai hash bcrypt — tidak pernah plaintext.</p>
     </form>
 
     <!-- 2. Ganti password wajib -->
