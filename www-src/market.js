@@ -1068,21 +1068,21 @@ function akBeepAktif() {
     return true;
 }
 
+// `jenis` dipertahankan demi kompatibilitas pemanggil lama, tetapi semua
+// jenis kini berbunyi sama: satu bip pendek saat barcode dipindai.
 function akScanBeep(jenis) {
     if (!akBeepAktif()) return;
     const ctx = akAudioScan();
     // Getar singkat tetap jalan walau audio diblokir perangkat.
     try {
-        if (navigator && navigator.vibrate) navigator.vibrate(jenis === 'gagal' ? [30, 60, 30] : 22);
-        else if (window.Android && window.Android.vibrate) window.Android.vibrate(jenis === 'gagal' ? 60 : 22);
+        if (navigator && navigator.vibrate) navigator.vibrate(22);
+        else if (window.Android && window.Android.vibrate) window.Android.vibrate(22);
     } catch (e) {}
     if (!ctx) return;
     try {
-        // [frekuensi Hz, mulai detik, durasi detik]
-        const pola = jenis === 'gagal' ? [[520, 0, 0.14], [360, 0.15, 0.20]]
-            : jenis === 'antre' ? [[1100, 0, 0.09], [900, 0.10, 0.10]]
-            : jenis === 'kirim' ? [[1760, 0, 0.07], [2637, 0.08, 0.09]]
-            : [[2730, 0, 0.095]];                    // bip tunggal khas scanner kasir
+        // Satu bunyi saja: "bip" pendek ~2,7 kHz, sama seperti scanner mesin kasir.
+        // Tidak ada nada konfirmasi/gagal/antrean — bunyi hanya saat barcode dipindai.
+        const pola = [[2730, 0, 0.095]];
         const mulai = ctx.currentTime + 0.005;
         for (const [freq, delay, durasi] of pola) {
             const t0 = mulai + delay;
@@ -1142,7 +1142,6 @@ async function akScanSend(code, note, opts) {
             stock: form ? form.stock : undefined,
             category: form ? form.category : undefined
         });
-        akScanBeep('antre');
         showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (offline)',
             'Kode akan terkirim otomatis begitu HP kembali terhubung ke server Operator.');
         akRenderAll();
@@ -1158,11 +1157,9 @@ async function akScanSend(code, note, opts) {
             clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
         });
         if (r.status !== 200) {
-            akScanBeep('gagal');
             showResult('bg-rose-50 border-rose-200 text-rose-900', 'Gagal mengirim', akEsc((r.json && r.json.message) || 'Coba lagi.'));
             return;
         }
-        akScanBeep('kirim');
         const scan = r.json.scan;
         AK.scans.unshift(scan);
         if (scan.item) {
@@ -1178,7 +1175,6 @@ async function akScanSend(code, note, opts) {
         if (window.Android && window.Android.vibrate) { try { window.Android.vibrate(40); } catch (e) {} }
     } catch (e) {
         AK.client.queue('scan', { barcode, note: note || null });
-        akScanBeep('antre');
         showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean',
             'Server tidak terjangkau. Kode dikirim otomatis saat koneksi pulih.');
     }

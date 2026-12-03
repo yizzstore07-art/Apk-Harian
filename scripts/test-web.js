@@ -1750,7 +1750,7 @@ async function main() {
   });
 
   // ------------------------------------ BUNYI SCANNER (bip seperti mesin kasir)
-  await check('Scan berbunyi "bip" seperti mesin kasir, bisa dimatikan di Pengaturan', () => {
+  await check('Scan berbunyi satu "bip" saja seperti mesin kasir, bisa dimatikan di Pengaturan', () => {
     const dibuat = [];
     function FakeCtx() {
       this.state = 'running';
@@ -1792,14 +1792,13 @@ async function main() {
     assert(dibuat.length > sebelum, 'barcode terbaca tapi tidak berbunyi');
     win.akSheetClose();
 
-    // 3. kirim berhasil = dua nada (konfirmasi), gagal = nada rendah
-    const n2 = dibuat.length;
-    win.akScanBeep('kirim');
-    assert(dibuat.length === n2 + 2, 'bunyi konfirmasi bukan dua nada: ' + (dibuat.length - n2));
-    const n3 = dibuat.length;
-    win.akScanBeep('gagal');
-    assert(dibuat.length === n3 + 2, 'bunyi gagal bukan dua nada');
-    assert(dibuat[dibuat.length - 1].freq < 600, 'nada gagal tidak rendah');
+    // 3. hanya satu bip — tidak ada nada konfirmasi/gagal/antrean tambahan
+    for (const jenis of ['kirim', 'gagal', 'antre']) {
+      const n = dibuat.length;
+      win.akScanBeep(jenis);
+      assert(dibuat.length === n + 1, `bunyi "${jenis}" bukan satu bip: ${dibuat.length - n} nada`);
+      assert(dibuat[dibuat.length - 1].freq === 2730, `nada "${jenis}" bukan bip scanner`);
+    }
 
     // 4. sakelar Pengaturan benar-benar mematikan bunyi
     assert(win.document.getElementById('set-scan-beep'), 'sakelar bunyi scan tidak ada di Pengaturan');
@@ -1816,7 +1815,7 @@ async function main() {
     win.AudioContext = asli.ctx;
     win.webkitAudioContext = asli.webkit;
     win.__akScanAudio = asli.scan;
-    return 'bip 2730 Hz saat barcode, 2 nada saat terkirim, nada rendah saat gagal, bisa dimatikan';
+    return 'satu bip 2730 Hz hanya saat barcode terbaca, tanpa nada lain, bisa dimatikan';
   });
 
   win.close();
