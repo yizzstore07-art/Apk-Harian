@@ -147,7 +147,26 @@ Prasyarat: JDK 17, Android SDK 34. Signing memakai keystore yang sudah ada
 
 ---
 
-## 8. Catatan kompatibilitas
+## 8. Hasil build APK (terverifikasi)
+
+| Item | Hasil |
+|---|---|
+| Workflow | `47139626316` — **success** (branch `arena/a7da8f06-apk-harian`, commit `6106387`) |
+| Uji web | 58 lulus / 0 gagal |
+| Uji server | 52 lulus / 0 gagal |
+| Unit test native | 24 lulus (AlarmManager, notifikasi, suara, reboot, tunda/matikan, PDF, cadangan) |
+| APK rilis | `AmanahKu-release.apk` — **7.803.243 byte** |
+| SHA-256 | `68773834e870519717598871bbda692d414d933b8f0385cb65ff63c03c9b2a81` |
+| Verifikasi | `sha256sum -c SHA256SUMS.txt` → **OK** (branch `ci-artifact`) |
+| Tanda tangan | sidik jari sertifikat sama dengan rilis sebelumnya (APK bisa menimpa versi lama) |
+
+Catatan: percobaan pertama gagal karena runner tidak bisa mengunduh dependensi Gradle
+(`kotlin-stdlib-jdk8:1.9.0`) — gangguan jaringan, bukan kode. Setelah dijalankan ulang,
+seluruh tahap lulus.
+
+---
+
+## 9. Catatan kompatibilitas
 
 * **Tidak ada menu/fitur lama yang dihapus.** Keuangan, Sholat, Agenda, PKL, Catatan,
   Beranda, Profil, tabungan, adzan native, PDF, foto, alarm, cadangan JSON, ikon & signing
