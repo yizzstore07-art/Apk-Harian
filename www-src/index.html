@@ -836,6 +836,46 @@
                 </button>
             </div>
 
+            <!-- Laporan Bug / Masalah aplikasi -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-zinc-900">Laporan Bug</h3>
+                        <p class="text-xs text-zinc-500">Ada fitur bermasalah? Tulis di sini lalu kirim ke pengembang.</p>
+                    </div>
+                    <span id="bug-count-badge" class="text-[10px] font-bold bg-zinc-100 text-zinc-600 px-2 py-1 rounded-md shrink-0">0</span>
+                </div>
+
+                <form onsubmit="submitBugReport(event)" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Fitur / bagian yang bermasalah</label>
+                        <select id="bug-area" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm font-medium text-zinc-900 bg-white focus:outline-none focus:border-zinc-900">
+                            <option value="Alarm &amp; Adzan">Alarm &amp; Adzan</option>
+                            <option value="Scan Produk">Scan Produk</option>
+                            <option value="Kirim &amp; Terima Kode">Kirim &amp; Terima Kode</option>
+                            <option value="Chat">Chat</option>
+                            <option value="Keuangan &amp; Tabungan">Keuangan &amp; Tabungan</option>
+                            <option value="Agenda">Agenda</option>
+                            <option value="Laporan PKL">Laporan PKL</option>
+                            <option value="Catatan">Catatan</option>
+                            <option value="Profil &amp; Cadangan">Profil &amp; Cadangan</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Yang terjadi</label>
+                        <textarea id="bug-detail" rows="3" required placeholder="Contoh: alarm sholat tidak muncul di notifikasi, padahal suara berbunyi" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="submit" class="py-2.5 px-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan Laporan</button>
+                        <button type="button" onclick="copyBugReport()" class="py-2.5 px-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Salin Laporan</button>
+                    </div>
+                    <button type="button" onclick="exportBugReports()" class="w-full py-2.5 px-3 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 tap-scale">Ekspor ke Dokumen (PDF)</button>
+                </form>
+
+                <div id="bug-list" class="space-y-2 pt-1"></div>
+            </div>
+
         </section>
 
         <!-- ==================== 8. TAB TOKO: SCAN PRODUK, KIRIM & TERIMA KODE ==================== -->
@@ -1884,6 +1924,8 @@
             pkl: pklStoreDefaults(),
             // Catatan bebas
             notes: [],
+            // Laporan bug dari pengguna
+            bugs: [],
             // Toko: 3 user, scan produk, kirim kode, chat
             market: marketDefaults()
         };
@@ -1907,6 +1949,7 @@
             store.pkl = { ...pklStoreDefaults(), ...store.pkl };
             if (!Array.isArray(store.pkl.entries)) store.pkl.entries = [];
             if (!Array.isArray(store.notes)) store.notes = [];
+            if (!Array.isArray(store.bugs)) store.bugs = [];
             if (!store.profile) store.profile = {};
             if (typeof store.profile.photo !== 'string') store.profile.photo = null;
             // Struktur fitur toko (user, produk, kode, chat) selalu tersedia.
@@ -5042,6 +5085,189 @@
             loadAdzanBuffer();
         }
 
+        // --- LAPORAN BUG (offline): catat masalah, salin, atau ekspor PDF ---
+        function bugStore() {
+            if (!Array.isArray(store.bugs)) store.bugs = [];
+            return store.bugs;
+        }
+
+        /** Info teknis otomatis, membantu pengembang menelusuri masalah. */
+        function bugEnvInfo() {
+            const u = akUser();
+            let status = {};
+            try {
+                if (window.Android && window.Android.getStatus) status = JSON.parse(window.Android.getStatus() || '{}');
+            } catch (e) {}
+            return {
+                waktu: new Date().toLocaleString('id-ID'),
+                versi: '1.6',
+                runtime: detectApkRuntime(),
+                user: u ? `${u.nama} (${AK_ROLE_LABEL[u.peran]})` : 'belum login',
+                sdk: status.sdk || '-',
+                notifikasi: status.notifications === true ? 'aktif' : status.notifications === false ? 'mati' : 'tidak diketahui',
+                channelAlarm: status.channelBlocked ? 'dimatikan' : 'aktif',
+                izinAlarm: status.exactAlarm ? 'aktif' : 'belum',
+                baterai: status.batteryUnrestricted ? 'tanpa batas' : 'dibatasi',
+                alarmTerjadwal: status.scheduled || 0,
+                alarmBerbunyi: status.ringing ? 'ya' : 'tidak'
+            };
+        }
+
+        function renderBugReports() {
+            const list = document.getElementById('bug-list');
+            const badge = document.getElementById('bug-count-badge');
+            const bugs = bugStore();
+            if (badge) badge.textContent = bugs.length + ' laporan';
+            if (!list) return;
+            const urut = bugs.slice().sort((a, b) => b.at - a.at).slice(0, 6);
+            list.innerHTML = urut.length ? urut.map(b => `
+                <div class="p-3 rounded-xl border border-zinc-200 bg-zinc-50/60">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="text-[11px] font-bold text-zinc-900">${bugEscape(b.area)}</p>
+                        <button onclick="deleteBugReport('${b.id}')" class="text-[10px] font-semibold text-rose-600 shrink-0">Hapus</button>
+                    </div>
+                    <p class="text-[11px] text-zinc-600 mt-0.5 leading-relaxed whitespace-pre-wrap break-words">${bugEscape(b.detail)}</p>
+                    <p class="text-[10px] text-zinc-400 mt-1">${bugEscape(b.createdLabel)}${b.status === 'terkirim' ? ' · sudah disalin' : ''}</p>
+                </div>`).join('')
+                : '<p class="text-[11px] text-zinc-500">Belum ada laporan. Kalau ada fitur yang error, tulis di atas.</p>';
+        }
+
+        function bugEscape(v) {
+            return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function submitBugReport(e) {
+            e.preventDefault();
+            const area = document.getElementById('bug-area').value;
+            const detail = document.getElementById('bug-detail').value.trim();
+            if (!detail) {
+                notify('Tulis dulu masalahnya');
+                return;
+            }
+            const info = bugEnvInfo();
+            bugStore().push({
+                id: 'bug-' + Date.now(),
+                at: Date.now(),
+                area: area,
+                detail: detail,
+                createdLabel: info.waktu,
+                env: info,
+                status: 'baru'
+            });
+            document.getElementById('bug-detail').value = '';
+            saveStore();
+            renderBugReports();
+            notify('Laporan bug disimpan');
+        }
+
+        /** Teks laporan lengkap (untuk disalin ke WhatsApp/chat pengembang). */
+        function bugReportText(b) {
+            const e2 = b.env || {};
+            return [
+                'KELUHAN AMANAHKU',
+                '-----------------',
+                'Fitur  : ' + b.area,
+                'Masalah: ' + b.detail,
+                '',
+                'Info HP (otomatis):',
+                'Waktu     : ' + (e2.waktu || b.createdLabel || '-'),
+                'Versi app : ' + (e2.versi || '-') + ' (' + (e2.runtime || '-') + ')',
+                'Android   : SDK ' + (e2.sdk || '-'),
+                'Pengguna  : ' + (e2.user || '-'),
+                'Notifikasi: ' + (e2.notifikasi || '-') + ' · channel alarm: ' + (e2.channelAlarm || '-'),
+                'Izin alarm: ' + (e2.izinAlarm || '-') + ' · baterai: ' + (e2.baterai || '-'),
+                'Alarm terjadwal: ' + (e2.alarmTerjadwal || 0) + ' · sedang berbunyi: ' + (e2.alarmBerbunyi || 'tidak')
+            ].join('\n');
+        }
+
+        function copyBugReport() {
+            const bugs = bugStore();
+            const detail = document.getElementById('bug-detail').value.trim();
+            if (!bugs.length && !detail) {
+                notify('Belum ada laporan untuk disalin');
+                return;
+            }
+            const terbaru = bugs.length ? bugs[bugs.length - 1] : null;
+            const text = terbaru && !detail ? bugReportText(terbaru)
+                : bugReportText({
+                    area: document.getElementById('bug-area').value,
+                    detail: detail || (terbaru ? terbaru.detail : ''),
+                    createdLabel: new Date().toLocaleString('id-ID'),
+                    env: bugEnvInfo()
+                });
+            try {
+                if (window.Android && window.Android.copyText) {
+                    window.Android.copyText(text);
+                } else {
+                    navigator.clipboard.writeText(text);
+                }
+                notify('Laporan disalin — tempel ke chat pengembang');
+            } catch (err) {
+                notify('Gagal menyalin, buka Ekspor PDF saja');
+            }
+        }
+
+        function deleteBugReport(id) {
+            if (!confirm('Hapus laporan ini?')) return;
+            store.bugs = bugStore().filter(b => b.id !== id);
+            saveStore();
+            renderBugReports();
+            notify('Laporan dihapus');
+        }
+
+        /** Ekspor semua laporan bug menjadi dokumen PDF (offline, lewat print Android). */
+        function exportBugReports() {
+            const bugs = bugStore();
+            if (!bugs.length) {
+                notify('Belum ada laporan bug');
+                return;
+            }
+            const bagian = bugs.slice().sort((a, b) => b.at - a.at).map((b, i) => {
+                const e2 = b.env || {};
+                return `<div class="laporan">
+                    <h3>${i + 1}. ${bugEscape(b.area)}</h3>
+                    <p class="tgl">${bugEscape(b.createdLabel)}</p>
+                    <p class="isi">${bugEscape(b.detail)}</p>
+                    <table>
+                        <tr><td>Versi app</td><td>${bugEscape(e2.versi)} (${bugEscape(e2.runtime)})</td></tr>
+                        <tr><td>Android</td><td>SDK ${bugEscape(e2.sdk)}</td></tr>
+                        <tr><td>Pengguna</td><td>${bugEscape(e2.user)}</td></tr>
+                        <tr><td>Notifikasi</td><td>${bugEscape(e2.notifikasi)} · channel alarm ${bugEscape(e2.channelAlarm)}</td></tr>
+                        <tr><td>Izin alarm / baterai</td><td>${bugEscape(e2.izinAlarm)} / ${bugEscape(e2.baterai)}</td></tr>
+                        <tr><td>Alarm terjadwal</td><td>${bugEscape(e2.alarmTerjadwal)} · berbunyi: ${bugEscape(e2.alarmBerbunyi)}</td></tr>
+                    </table>
+                </div>`;
+            }).join('');
+            const doc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+                <style>
+                  @page { size: A4; margin: 18mm 16mm; }
+                  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #111; }
+                  h1 { font-size: 16pt; margin: 0 0 2px; }
+                  .sub { font-size: 10pt; color: #444; margin-bottom: 16px; }
+                  .laporan { page-break-inside: avoid; border: 1px solid #bbb; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; }
+                  h3 { font-size: 12pt; margin: 0; }
+                  .tgl { font-size: 9pt; color: #666; margin: 2px 0 6px; }
+                  .isi { margin: 0 0 8px; white-space: pre-wrap; }
+                  table { border-collapse: collapse; width: 100%; font-size: 9.5pt; }
+                  td { border-top: 1px solid #eee; padding: 2px 4px; vertical-align: top; }
+                  td:first-child { width: 34%; color: #555; }
+                </style></head><body>
+                <h1>Laporan Bug — AmanahKu</h1>
+                <p class="sub">Dicetak ${new Date().toLocaleString('id-ID')} · ${bugs.length} laporan</p>
+                ${bagian}
+                </body></html>`;
+            try {
+                if (window.Android && window.Android.exportPdf) {
+                    window.Android.exportPdf(doc, 'Laporan-Bug-AmanahKu-' + getLocalDateStr());
+                    notify('Pilih "Simpan sebagai PDF"');
+                    return;
+                }
+            } catch (e) {}
+            const w = window.open('', '_blank');
+            if (w) { w.document.write(doc); w.document.close(); w.print(); }
+            else notify('Cetak tidak tersedia di perangkat ini');
+        }
+
         // --- 10. JADWAL SHOLAT REALTIME ---
         function tickPrayerTimes() {
             const activeSched = getActivePrayerSchedule();
@@ -5123,6 +5349,7 @@
             renderActivities();
             renderPkl();
             renderNotes();
+            renderBugReports();
             tickPrayerTimes();
         }
 

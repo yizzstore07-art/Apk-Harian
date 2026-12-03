@@ -91,6 +91,15 @@ def copy_native() -> None:
             print("  res:", f"{sub}/{f.name}")
 
 
+def copy_proguard() -> None:
+    """Aturan ProGuard untuk build release (APK rilis, bukan APK debug)."""
+    src = NATIVE / "proguard-rules.pro"
+    if not src.exists():
+        return
+    shutil.copy2(src, APP / "proguard-rules.pro")
+    print("  proguard-rules.pro disalin")
+
+
 def copy_unit_tests() -> None:
     src = NATIVE / "test" / "com" / "syarif" / "workspace"
     if not src.is_dir():
@@ -319,11 +328,25 @@ def patch_signing() -> None:
     if "        release {\n" in x and "signingConfig signingConfigs.syarif" not in x.split("        release {\n", 1)[1][:200]:
         x = x.replace("        release {\n",
                       "        release {\n            signingConfig signingConfigs.syarif\n", 1)
+    # Build RELEASE: APK untuk dipasang pengguna. Tanpa flag debug, tanpa simbol debug,
+    # sudah di-shrink — ini yang membuat APK tidak lagi ditandai "aplikasi debug" oleh
+    # Play Protect/antivirus dan ukurannya jauh lebih kecil.
+    # pastikan release: minify + shrink resource + tanpa debug symbol
+    def fix_release(match: re.Match) -> str:
+        block = match.group(0)
+        block = re.sub(r"\n\s*minifyEnabled (true|false)", "", block)
+        block = re.sub(r"\n\s*shrinkResources (true|false)", "", block)
+        block = block.replace("        release {\n",
+                              "        release {\n            minifyEnabled true\n            shrinkResources true\n")
+        return block
+
+    x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
+    x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 6", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.5"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 7", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.6"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + versionCode 6 / versionName 1.5")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 7 / versionName 1.6")
 
 
 def main() -> int:
@@ -332,6 +355,7 @@ def main() -> int:
         return 1
     print("Menyalin kode native...")
     copy_native()
+    copy_proguard()
     copy_unit_tests()
     patch_gradle()
     merge_strings()

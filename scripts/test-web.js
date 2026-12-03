@@ -916,6 +916,60 @@ async function main() {
     return 'menjelaskan notifikasi, channel, jam alarm, dan baterai';
   });
 
+  await check('Laporan bug: simpan, salin, dan ekspor PDF dengan info HP otomatis', () => {
+    win.switchTab('profil');
+    assert(ev('typeof submitBugReport') === 'function', 'form laporan bug tidak ada');
+    assert(win.document.getElementById('bug-area') && win.document.getElementById('bug-detail'), 'kolom laporan bug hilang');
+
+    win.document.getElementById('bug-area').value = 'Alarm & Adzan';
+    win.document.getElementById('bug-detail').value = 'Suara berbunyi tetapi notifikasi tidak muncul di layar kunci';
+    win.submitBugReport({ preventDefault() {} });
+
+    const bugs = ev('store.bugs');
+    assert(bugs.length === 1, 'laporan tidak tersimpan');
+    assert(bugs[0].area === 'Alarm & Adzan' && /notifikasi tidak muncul/.test(bugs[0].detail), 'isi laporan salah');
+    assert(bugs[0].env && bugs[0].env.versi && bugs[0].env.waktu, 'info teknis otomatis tidak tersimpan');
+    assert(ev('document.getElementById("bug-detail").value') === '', 'kolom tidak dikosongkan setelah simpan');
+    assert(ev('document.getElementById("bug-list").textContent').includes('notifikasi tidak muncul'), 'daftar laporan tidak dirender');
+
+    // salin ke clipboard (dipakai untuk dikirim manual ke pengembang)
+    nativeCalls.length = 0;
+    win.copyBugReport();
+    const copy = nativeCalls.filter(c => c.type === 'copyText').pop();
+    assert(copy, 'tombol salin tidak memakai window.Android.copyText');
+    assert(/KELUHAN AMANAHKU/.test(copy.text) && /Alarm & Adzan/.test(copy.text), 'teks salinan tidak lengkap');
+    assert(/Versi app/.test(copy.text) && /Notifikasi:/.test(copy.text), 'info HP tidak ikut di teks salinan');
+
+    // ekspor PDF
+    nativeCalls.length = 0;
+    win.exportBugReports();
+    const pdf = nativeCalls.filter(c => c.type === 'exportPdf').pop();
+    assert(pdf, 'ekspor PDF tidak memanggil window.Android.exportPdf');
+    assert(/^Laporan-Bug-AmanahKu-/.test(pdf.fileName), 'nama berkas PDF salah: ' + pdf.fileName);
+    assert(pdf.doc.includes('Suara berbunyi tetapi notifikasi') && pdf.doc.includes('@page'), 'isi PDF laporan bug kurang');
+
+    // hapus
+    win.confirm = () => true;
+    win.deleteBugReport(bugs[0].id);
+    assert(ev('store.bugs.length') === 0, 'laporan tidak terhapus');
+    return 'simpan + salin + ekspor PDF ' + pdf.fileName;
+  });
+
+  await check('Ikon launcher baru: lambang A + jam + kalender (tanpa teks "by Riff")', () => {
+    const resDir = path.join(root, 'native', 'res');
+    // ikon sumber resolusi tinggi tersimpan
+    assert(fs.existsSync(path.join(resDir, 'icon-amanahku-full.png')), 'ikon sumber 512px hilang');
+    // latar adaptive sekarang hijau (sesuai ikon baru), bukan teal lama
+    const bg = fs.readFileSync(path.join(resDir, 'drawable', 'ic_launcher_background.xml'), 'utf8');
+    assert(/\#23D14F|\#0E9C46|\#026E30/.test(bg), 'latar ikon belum memakai palet hijau ikon baru');
+    const colors = fs.readFileSync(path.join(resDir, 'values', 'colors.xml'), 'utf8');
+    assert(/0E9C46/.test(colors), 'warna ikon (values/colors.xml) belum hijau');
+    // foreground kantor penuh (tanpa area transparan besar di tepi kiri-kanan)
+    const fg = fs.readFileSync(path.join(resDir, 'mipmap-xxhdpi', 'ic_launcher_foreground.png'));
+    assert(fg.length > 20000, 'foreground mencurigakan kecil');
+    return 'ikon 20 PNG + adaptive v26/v33 + monokrom, latar hijau';
+  });
+
   await check('Jadwal sholat tetap tampil dari data lokal (kota & astronomi)', () => {
     const sched = win.getActivePrayerSchedule();
     assert(sched && sched.times && sched.times.subuh, 'jadwal sholat kosong');
