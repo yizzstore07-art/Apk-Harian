@@ -1,0 +1,278 @@
+# Tim Lokal AmanahKu — panduan menjalankan server & menghubungkan 3 HP
+
+Dokumen ini menjelaskan cara memakai fitur **Login aman, Team Workspace, Toko, Scanner,
+Scan Inbox, dan Chat** versi 1.7 — termasuk cara menjalankan server **tanpa VPS dan tanpa
+internet**.
+
+---
+
+## 1. Ringkasan arsitektur
+
+```
+HP Operator (Syarif)                          HP Scanner (Devan / Syandi)
+┌──────────────────────────────┐              ┌──────────────────────────┐
+│ APK AmanahKu                 │              │ APK AmanahKu             │
+│  ├ UI WebView (HTML)         │  Wi-Fi /     │  ├ UI WebView (HTML)     │
+│  ├ Inti server (JS) ─────────┼─ hotspot ───►│  ├ Klien HTTP/WS native  │
+│  ├ LocalServer.java (socket) │              │  └ Antrean saat offline  │
+│  └ SQLite amanahku_team.db   │              └──────────────────────────┘
+└──────────────────────────────┘
+```
+
+* **Socket HTTP + WebSocket dibuka oleh kode native Android** (`native/java/.../AkServer.java`).
+  JavaScript tidak bisa membuka port jaringan sendiri di Android — karena itu server dibuka
+  native, lalu isi permintaan diolah inti server JavaScript (`shared/ak-core.js`) lewat
+  jembatan `window.AKServerHost` dan basis data SQLite Android (`AKNativeStore`).
+* **Klien tidak pernah memakai `fetch()` ke internet.** Di APK, semua permintaan lewat
+  plugin native `AkLocalServer` (HTTP + WebSocket), jadi tidak kena blokir *mixed content*
+  dan tetap jalan saat internet mati.
+* **Satu inti, dua tempat jalan.** Kode yang sama (`shared/ak-core.js`) dipakai oleh:
+  1. server Node.js (`server/ak-server.js`) — untuk PC/kantor/Termux, dan
+  2. server di dalam APK — untuk HP Operator.
+
+---
+
+## 2. Cara build APK
+
+### A. Lewat GitHub Actions (paling mudah, tanpa PC)
+
+1. Push ke branch `arena/**` atau `main` (atau jalankan workflow manual).
+2. Workflow **Build APK** menjalankan: `npm ci` → `prepare-web` → `test-web` →
+   `cap sync` → `apply-native` → unit test native → `assembleRelease`.
+3. Unduh artefak **AmanahKu-release-apk**, atau ambil dari branch `ci-artifact`
+   (`AmanahKu-release.apk` + `SHA256SUMS.txt`).
+
+### B. Lewat komputer sendiri
+
+```bash
+# 1. Kebutuhan: Node.js 20+, JDK 17, Android SDK (platform 34, build-tools 34)
+npm ci
+
+# 2. Bangun aset web (Tailwind lokal + gabungkan modul Tim ke www/index.html)
+node scripts/prepare-web.js
+
+# 3. Uji otomatis (wajib lulus sebelum build)
+node scripts/test-web.js      # 51 pemeriksaan UI/HTML/jembatan native
+node scripts/test-server.js   # 47 pemeriksaan server HTTP+WS+SQLite sungguhan
+
+# 4. Sinkronkan ke proyek Android + pasang kode native
+npx cap sync android
+python3 scripts/apply-native.py
+
+# 5. Build APK release (ditandatangani keystore/release.p12 — update aman)
+cd android && ./gradlew assembleRelease
+# hasil: app/build/outputs/apk/release/app-release.apk
+```
+
+> APK debug dan release memakai kunci yang sama (`keystore/release.p12`),
+> jadi versi baru bisa menimpa versi lama tanpa uninstall.
+
+---
+
+## 3. Menjalankan server
+
+### A. Di HP Operator (mode yang diminta: tanpa VPS, tanpa internet)
+
+1. Pasang APK di HP Operator, buka **AmanahKu → Toko**.
+2. Pilih **Buat Workspace Baru** → isi nama toko, nama Anda, username, password.
+3. Setelah selesai, layar menampilkan **Room ID** (mis. `AK-7XQ2P9`) dan **PIN** (6 angka).
+   **Catat keduanya** — PIN hanya ditampilkan sekali (bisa dibuat ulang di
+   *Pengaturan Keamanan → PIN Ruang → Buat PIN Baru*).
+4. Server otomatis menyala di port **8787** untuk akun **Owner**.
+   Cek di **Toko → ketuk nama Anda → Server Lokal**: status, port, dan alamat LAN
+   (mis. `http://192.168.1.5:8787`).
+5. Biarkan aplikasi tetap terbuka (boleh layar mati). Selama aplikasi ditutup total,
+   server berhenti — HP lain akan menyambung ulang otomatis saat aplikasi dibuka lagi.
+
+### B. Di komputer / laptop (opsional, untuk toko dengan PC kasir)
+
+```bash
+npm ci
+node server/ak-server.js --setup syarif:Rahasia123:Syarif --www
+# → tercetak Room ID, PIN, dan alamat LAN; aplikasi web juga disajikan di alamat itu
+```
+
+Menjalankan lagi (data tersimpan di `data/amanahku.db`):
+
+```bash
+node server/ak-server.js --www                 # port 8787
+node server/ak-server.js --port 9000 --db /path/amanahku.db
+node server/ak-server.js --new-pin             # cetak PIN ruang baru
+node server/ak-server.js --status              # ringkasan server
+```
+
+`.db`, `.db-wal`, dan `.db-shm` sudah masuk `.gitignore` (jangan pernah commit data toko).
+
+---
+
+## 4. Menghubungkan 3 HP
+
+### A. Lewat router Wi-Fi (MikroTik, TP-Link, IndiHome, dsb.)
+
+1. Sambungkan **ketiga HP** ke SSID yang sama (band 2,4 GHz biasanya paling stabil).
+2. Di HP Operator: **Toko → nama Anda → Server Lokal → Nyalakan**, lihat alamat LAN,
+   mis. `http://192.168.1.5:8787`.
+3. **Matikan "AP isolation" / "Client isolation"** di router bila ada — fitur itu
+   memblokir HP saling terhubung (penyebab paling sering "server tidak ditemukan").
+4. Di HP Scanner: pasang APK → **Toko → Masuk / Gabung Tim**:
+   * **Ubah** alamat server → isi `http://192.168.1.5:8787` (alamat HP Operator), atau
+   * pindai **QR pairing** (lihat bagian 5) yang sudah memuat alamat + Room ID + PIN.
+
+### B. Lewat hotspot HP Operator (tanpa router)
+
+1. Di HP Operator: **Pengaturan Android → Hotspot Portabel → Aktifkan**.
+2. Nyalakan server di APK (langkah 4.A.2). Alamat LAN biasanya `http://192.168.43.1:8787`
+   (bervariasi: 192.168.137.x, 172.20.10.x pada iPhone).
+3. HP Scanner menyambung ke hotspot tersebut, lalu bergabung seperti langkah 4.A.4.
+
+### C. Pocket Wi-Fi / modem MiFi
+
+Sama seperti router: semua HP ke SSID MiFi, lalu pakai alamat LAN HP Operator.
+
+### D. Tanpa jaringan sama sekali (LOCAL MODE)
+
+Tidak ada internet? Tidak masalah — semua data berjalan di LAN. Yang perlu hanya:
+HP Operator menyalakan hotspot (atau router tanpa kabel internet), lalu HP Scanner
+tersambung ke situ. Alamat server tetap `http://<ip-operator>:8787`.
+
+---
+
+## 5. Membuat akun & pairing
+
+### Operator membuat akun Scanner (tanpa HP Scanner menyentuh server)
+
+1. HP Operator: **Toko → Anggota → Tambah Akun Baru**.
+2. Isi nama (mis. *Devan*), username (`devan`), password sementara (min. 8 karakter,
+   ada huruf + angka), role **Scanner**.
+3. Aplikasi menampilkan username + password sementara. Berikan ke Devan
+   (boleh lewat WhatsApp atau diucapkan langsung).
+4. Devan: buka APK → **Ubah alamat server** → masuk dengan username/password itu →
+   diminta membuat password pribadi (password sementara tidak bisa dipakai terus).
+
+### Undangan + QR pairing (sekali pakai)
+
+1. **Anggota → + Buat** (di bagian Undangan) → pilih role (Operator hanya bisa
+   mengundang **Scanner**; Owner bisa mengundang **Operator** juga).
+2. Ketuk **QR** pada undangan → QR berisi alamat server, Room ID, PIN, dan kode undangan.
+3. HP Scanner: **Masuk → Pindai QR** → kolom terisi otomatis → isi nama, username,
+   password → **Gabung**.
+4. Tanpa undangan sah, server **menolak** (403) — tidak ada cara masuk tanpa disetujui
+   Owner/Operator. Undangan kedaluwarsa dalam 48 jam atau setelah dipakai (sekali pakai).
+
+---
+
+## 6. Peran & izin (divalidasi di server, bukan hanya tampilan)
+
+| Aksi | OWNER | OPERATOR | SCANNER |
+|---|---|---|---|
+| Melihat & mengubah barang, stok, harga | ✅ | ✅ | ❌ |
+| Scan barcode & kirim ke Scan Inbox | ✅ | ✅ | ✅ |
+| Melihat **semua** scan masuk | ✅ | ✅ | hanya miliknya |
+| Membuat akun Scanner | ✅ | ✅ | ❌ |
+| Membuat akun Operator | ✅ | ❌ | ❌ |
+| Mengubah role / mengalihkan kepemilikan | ✅ | ❌ | ❌ |
+| Mengundang Scanner | ✅ | ✅ | ❌ |
+| Melihat undangan, perangkat semua anggota | ✅ | ✅ | perangkat sendiri |
+| Chat grup & pribadi | ✅ | ✅ | ✅ |
+| Ekspor / pulihkan cadangan | ✅ | ❌ | ❌ |
+| Membuat PIN ruang baru | ✅ | ❌ | ❌ |
+
+Semua aturan ini diperiksa di server (`shared/ak-core.js`); menyembunyikan tombol di UI
+hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
+(mis. "Scanner tidak bisa membuat akun, mengubah barang...").
+
+---
+
+## 7. Alur kerja Toko sehari-hari
+
+**Scanner (Devan/Syandi)**
+1. **Toko → Pindai Barcode** (kamera) atau ketik manual.
+2. Kode langsung terkirim ke Operator; layar menampilkan nama barang, stok, harga bila
+   barcode sudah terdaftar, atau "barang baru" bila belum.
+3. Daftar **Kiriman Terakhir** menunjukkan status: *Menunggu Operator* → *Diterima* →
+   *Terdaftar*.
+4. **Penting:** memindai ulang **tidak** mengubah stok.
+
+**Operator (Syarif)**
+1. Notifikasi + bunyi singkat setiap ada scan masuk (juga muncul di **Scan Inbox**).
+2. Kartu scan menampilkan: nomor barcode, nama scanner, waktu, nama barang, stok,
+   harga beli, harga jual.
+3. Barang baru → **Isi Barang** → nama, kategori, stok, harga beli/jual, foto opsional.
+   Setelah disimpan, status scan menjadi *Terdaftar* dan barcode tidak bisa didaftarkan
+   dua kali (server menolak duplikat).
+4. Stok hanya berubah lewat **Detail Barang → Ubah Stok** (tercatat di riwayat stok:
+   siapa, kapan, berapa, alasannya).
+
+---
+
+## 8. Chat
+
+* **Grup "Tim"** otomatis dibuat saat workspace dibuat; semua anggota langsung masuk.
+* **Chat pribadi** lewat ikon chat di kanan atas (pilih anggota).
+* Status pesan: *Terkirim* / *Dibaca N* (read receipt nyata dari server).
+* Identitas pengirim + timestamp tampil di setiap pesan; titik hijau = anggota online.
+* Tombol **barcode** di kotak pesan mengirim kartu barcode; Operator bisa mengetuk kartu
+  itu untuk langsung membuka form barang (terisi barcode-nya).
+* Pesan disimpan di SQLite server; anggota yang bukan bagian ruang chat mendapat 403.
+
+---
+
+## 9. Keamanan & pemulihan
+
+| Kebutuhan | Cara |
+|---|---|
+| Password tidak plaintext | PBKDF2-HMAC-SHA256, 40.000 iterasi, salt 16 byte (`shared/ak-crypto.js`) |
+| Sesi perangkat | Tabel `sessions` + `devices`; 30 hari; token 32 byte |
+| Logout | tombol **Keluar** mencabut sesi + perangkat |
+| Cabut akses | *Pengaturan Keamanan → Perangkat/Sesi → Cabut* (Owner bisa mencabut anggota lain) |
+| Reset password | *Anggota → Kelola → Reset Password* → password sementara + semua sesi dicabut |
+| Akun nonaktif | *Anggota → Kelola → Nonaktifkan* → login ditolak, sesi dicabut |
+| Hapus akun | *Anggota → Kelola → Hapus* → akun dihapus lunak, riwayat aktivitas tetap ada |
+| Pembatasan percobaan login | 3 kali gagal → tunggu (15–300 detik), per username+IP |
+| Isolasi antar-workspace | semua query memakai `workspace_id` (diuji) |
+| Backup | *Pengaturan Keamanan → Ekspor* (teks JSON, salin & simpan) |
+| Restore | *Pengaturan Keamanan → Pulihkan*, tempel JSON |
+
+**Catatan jujur tentang keamanan LAN**
+
+* Server memakai HTTP biasa di LAN (tanpa TLS) karena tanpa sertifikat/domain. Artinya
+  siapa pun di Wi-Fi yang sama dan bisa menyadap paket dapat membaca lalu lintas —
+  **gunakan hotspot/Wi-Fi pribadi**, bukan Wi-Fi publik kafe.
+* PIN ruang disimpan **hanya sebagai hash** di server; HP Owner menyimpan PIN di
+  `localStorage` untuk membuat QR. Kalau PIN bocor: buat PIN baru (PIN lama langsung mati).
+* Inti server hidup di WebView, jadi server hanya aktif selama aplikasi Operator hidup.
+  Ini konsekuensi dari APK tanpa proses latar khusus — bukan bug yang disembunyikan.
+
+---
+
+## 10. Pemecahan masalah
+
+| Gejala | Penyebab & solusi |
+|---|---|
+| "Server tidak ditemukan" di HP Scanner | Alamat salah (pakai IP Operator, bukan `127.0.0.1`), HP beda Wi-Fi, atau **AP isolation** aktif di router |
+| Server mati sendiri | Aplikasi Operator ditutup total/dimatikan sistem. Buka lagi; matikan optimasi baterai untuk AmanahKu (Profil → Pengaturan → Baterai tanpa batas) |
+| Port 8787 dipakai aplikasi lain | Di `AkLocalServer.start` pakai port lain (mis. 8790) **dan** isi alamat yang sama di HP Scanner: `http://<ip>:8790` |
+| Barcode tidak terbaca | Dekatkan kamera, cahaya cukup, atau ketik manual; coba "Scan dari Foto" di versi lama (EAN-13/8, UPC, Code-128/39, QR) |
+| Chat tidak masuk | Cek indikator status di Toko: `terhubung`/`offline`. Saat offline, pesan dan scan masuk antrean dan terkirim otomatis saat tersambung |
+| Lupa PIN | Owner: *Pengaturan Keamanan → PIN Ruang → Buat PIN Baru* (PIN lama tidak berlaku) |
+| Lupa password Owner | Belum ada reset mandiri. Dari PC: `node server/ak-server.js --status` untuk melihat data; reset manual: buka `data/amanahku.db` (atau SQLite Android) dan ganti `pass_hash` dengan hasil `AKCrypto.hashPassword('passwordbaru')`. **Cadangkan dulu.** |
+
+---
+
+## 11. Berkas penting
+
+| Berkas | Isi |
+|---|---|
+| `shared/ak-core.js` | seluruh aturan server: auth, role, barang, scan, stok, chat, audit, cadangan |
+| `shared/ak-crypto.js` | SHA-256, HMAC, PBKDF2, token acak (tanpa dependensi) |
+| `server/ak-server.js` | server Node.js: HTTP statis + API + WebSocket + SQLite (`node:sqlite`) |
+| `www-src/ak-client.js` | klien: sesi, API, realtime otomatis sambung ulang, antrean offline |
+| `www-src/ak-host.js` | inti server di dalam WebView APK (`window.AKServerHost`) |
+| `www-src/team-views.html` | tampilan Login, Team, Toko, Scanner, Inbox, Detail Barang, Chat, Anggota, Keamanan |
+| `www-src/market.js` | logika UI Tim/Toko/Chat (menggantikan modul 3-user lama) |
+| `www-src/qrgen.js` | pembuat QR pairing (diuji dengan decoder jsQR) |
+| `native/java/.../AkServer.java` | socket HTTP + WebSocket native Android |
+| `native/java/.../AkLocalServerPlugin.java` | plugin Capacitor: start/stop/status + klien HTTP/WS |
+| `native/java/.../AkDb.java` + `AkStoreBridge.java` | SQLite Android untuk inti server |
+| `scripts/test-server.js` | 47 uji server nyata (HTTP, WebSocket, isolasi, antrean, cadangan) |
+| `scripts/test-web.js` | 51 uji UI nyata di jsdom + server lokal sungguhan |
