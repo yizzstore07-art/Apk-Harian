@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 const { WebSocket } = require('ws');
+const { JSDOM, VirtualConsole } = require('jsdom');
 const AKCrypto = require('../shared/ak-crypto.js');
 const { start, openDb } = require('../server/ak-server.js');
 
@@ -44,10 +45,10 @@ async function main() {
     const base = 'http://127.0.0.1:' + port;
     const state = {};
 
-    function api(method, p, body, token) {
+    function api(method, p, body, token, baseUrl) {
         return new Promise((resolve, reject) => {
             const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
-            const req = http.request(base + p, {
+            const req = http.request((baseUrl || base) + p, {
                 method,
                 headers: Object.assign(
                     { 'Content-Type': 'application/json' },
@@ -69,9 +70,9 @@ async function main() {
         });
     }
 
-    function httpGet(p, method) {
+    function httpGet(p, method, baseUrl) {
         return new Promise((resolve, reject) => {
-            const req = http.request(base + p, { method: method || 'GET' }, res => {
+            const req = http.request((baseUrl || base) + p, { method: method || 'GET' }, res => {
                 const chunks = [];
                 res.on('data', c => chunks.push(c));
                 res.on('end', () => resolve({
@@ -771,6 +772,85 @@ async function main() {
         eq(b.status, 403);
         const c = await api('GET', '/api/stock-log', undefined, state.devan.token);
         eq(c.status, 403);
+    });
+
+    await check('Browser PC: halaman dari server bisa login, baca barang, & chat realtime', async () => {
+        const db2 = path.join(os.tmpdir(), 'amanahku-web-' + Date.now() + '.db');
+        const quiet2 = console.log;
+        console.log = () => {};
+        const srv2 = await start({ port: 0, db: db2 });
+        console.log = quiet2;
+        const base2 = 'http://127.0.0.1:' + srv2.server.address().port;
+        const doms = [];
+        try {
+            const setup = await api('POST', '/api/setup', {
+                workspaceName: 'Toko Browser', name: 'Syarif', username: 'syarif', password: 'Rahasia123'
+            }, null, base2);
+            eq(setup.status, 200, JSON.stringify(setup.json));
+
+            const page = await httpGet('/', 'GET', base2);
+            eq(page.status, 200);
+            const html = page.body.toString('utf8');
+            ok(html.indexOf('ak-sidebar') >= 0, 'sidebar tidak ada di halaman yang disajikan');
+
+            const vc = new VirtualConsole();
+            const errors = [];
+            vc.on('jsdomError', e => errors.push(String((e && e.message) || e)));
+            const dom = new JSDOM(html, {
+                url: base2 + '/', runScripts: 'dangerously', resources: 'usable',
+                pretendToBeVisual: true, virtualConsole: vc,
+                beforeParse(w) {
+                    // jsdom tidak punya fetch; browser sungguhan punya. Diteruskan ke HTTP nyata.
+                    w.fetch = (url, opts) => fetch(String(url), opts);
+                    w.HTMLMediaElement.prototype.play = () => Promise.resolve();
+                    w.HTMLMediaElement.prototype.pause = () => {};
+                    w.scrollTo = () => {};
+                }
+            });
+            doms.push(dom);
+            const w = dom.window;
+            await new Promise(r => setTimeout(r, 2000));
+            ok(w.AK && w.AK.client, 'aplikasi tidak termuat di browser');
+            eq(w.AK.client.baseUrl, base2, 'alamat server browser bukan origin halaman');
+            eq(w.AK.client.isNative(), false);
+
+            w.akShowLoginMode('login');
+            w.document.getElementById('ak-login-username').value = 'syarif';
+            w.document.getElementById('ak-login-password').value = 'Rahasia123';
+            await w.akLogin();
+            await new Promise(r => setTimeout(r, 800));
+            eq(w.AK.user && w.AK.user.role, 'OWNER', 'login dari browser gagal');
+            eq(w.AK.client.state, 'online', 'WebSocket browser tidak tersambung');
+            ok(!w.document.getElementById('ak-store').classList.contains('hidden'), 'toko tidak terbuka setelah login');
+
+            // Barang dibuat "dari HP" → terbaca di browser (database workspace yang sama).
+            const add = await api('POST', '/api/items', {
+                barcode: '8991000000031', name: 'Barang dari HP', stock: 4
+            }, w.AK.client.token, base2);
+            eq(add.status, 200, JSON.stringify(add.json));
+            await w.akLoadItems();
+            ok(w.AK.items.some(i => i.barcode === '8991000000031'), 'barang tidak terbaca di browser');
+
+            // Chat realtime: dikirim lewat HTTP, diterima WebSocket browser.
+            const rooms = await api('GET', '/api/chat/rooms', undefined, w.AK.client.token, base2);
+            const roomId = rooms.json.rooms[0].id;
+            w.akGo('chat');
+            w.AK.activeRoom = roomId;
+            await w.akOpenRoom(roomId);
+            const sent = await api('POST', '/api/chat/messages', { roomId, body: 'halo dari HP Operator' }, w.AK.client.token, base2);
+            eq(sent.status, 200);
+            let diterima = false;
+            for (let i = 0; i < 30 && !diterima; i++) {
+                await new Promise(r => setTimeout(r, 150));
+                diterima = (w.AK.messages || []).some(m => m.body === 'halo dari HP Operator');
+            }
+            ok(diterima, 'chat realtime tidak sampai ke browser');
+            ok(errors.length === 0, 'ada error JavaScript di browser: ' + errors.slice(0, 2).join(' | '));
+        } finally {
+            for (const d of doms) { try { d.window.close(); } catch (e) {} }
+            try { srv2.close(); } catch (e) {}
+            try { fs.unlinkSync(db2); fs.unlinkSync(db2 + '-wal'); fs.unlinkSync(db2 + '-shm'); } catch (e) {}
+        }
     });
 
     if (ownerWs) ownerWs.close();

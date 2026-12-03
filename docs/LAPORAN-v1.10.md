@@ -94,13 +94,23 @@ Warna header tidak lagi ditulis per elemen, tetapi lewat **token tema** terpusat
 | `www-src/market.js` | `akItemsTableHtml()` + `akLayarLebar()`, render ulang saat resize, sidebar ikut menu aktif, pesan kamera di http LAN |
 | `.github/workflows/build-apk.yml` | penjaga regresi: sidebar, header tema, serveWeb, 0.0.0.0, setStatusBarTheme |
 | `scripts/test-web.js` | +3 pemeriksaan (header/tema, desktop/sidebar/tabel/chat, origin browser) → **61** |
-| `scripts/test-server.js` | +2 pemeriksaan (sajian web untuk PC, bind 0.0.0.0) → **54** |
+| `scripts/test-server.js` | +3 pemeriksaan (sajian web untuk PC, bind 0.0.0.0, **browser nyata** login + realtime) → **55** |
 
 ---
 
 ## 5. Uji & batasan (jujur)
 
-Hasil otomatis terakhir: **61/61 web**, **54/54 server**.
+Hasil otomatis terakhir: **61/61 web**, **55/55 server**.
+
+Yang **sudah** dibuktikan otomatis (bukan sekadar klaim):
+
+* Halaman `http://127.0.0.1:<port>/` yang disajikan server **dimuat penuh di jsdom** (HTML +
+  `tailwind.css` + semua skrip), lalu **login**, membaca barang yang dibuat dari "HP" lain,
+  dan menerima **chat realtime** lewat WebSocket — semuanya tanpa plugin native.
+* Server menolak path traversal (`/../package.json`) dan tidak menyajikan
+  `capacitor.config.json`.
+* Bind socket benar-benar **0.0.0.0** (diperiksa dari `server.address()`), sementara `127.0.0.1`
+  tetap melayani permintaan.
 
 Yang **belum** bisa diuji di sandbox ini:
 

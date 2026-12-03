@@ -23,7 +23,7 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | **UI desktop** | Sidebar navigasi (9 menu sama), dashboard lebih lebar, **tabel inventaris**, Scan Inbox 2 kolom, **chat 2 kolom**. Di HP tetap kartu + navigasi bawah. |
 | **Header bertema penuh** | Light: putih `#FFFFFF` + ikon gelap. Dark: `#0F1714` + ikon terang. Tidak ada lagi latar putih tertinggal (header, nav, chip, input, sheet). |
 | **Status bar Android** | `setStatusBarTheme()` native mengatur warna bilah status/navigasi + ikon; berubah seketika saat tema diganti atau Android masuk mode malam. |
-| **Uji** | `node scripts/test-web.js` → 61 lulus; `node scripts/test-server.js` → 54 lulus. |
+| **Uji** | `node scripts/test-web.js` → 61 lulus; `node scripts/test-server.js` → 55 lulus (termasuk browser nyata login + chat realtime). |
 
 Panduan & batasan (kamera browser di http LAN): [`docs/LAPORAN-v1.10.md`](docs/LAPORAN-v1.10.md).
 
