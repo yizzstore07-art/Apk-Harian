@@ -196,6 +196,9 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * Sakelar **Pengaturan → Bunyi saat Scan (bip)**, tersimpan di `store.settings.scanBeep`,
   berbunyi contoh saat dinyalakan.
 * Uji web naik ke **62** pemeriksaan (frekuensi, pemicu, pola nada, sakelar).
+* Build: workflow `47199013610` **success**, APK **7.813.704 byte**,
+  SHA-256 `a8557593baf2d80d2dcc6d0567a8fa9305170aee0c33dafb6a7c1b10cad78e52`
+  (`sha256sum -c` OK di branch `ci-artifact`).
 
 ### C. Build APK
 
