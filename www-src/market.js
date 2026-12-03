@@ -1,1069 +1,1987 @@
-/* ==========================================================================
-   FITUR: 3 USER (Devan, Syandi, Syarif Operator) · SCAN PRODUK · KIRIM KODE
-   · TERIMA OPERATOR · CHAT
-   File ini disisipkan apa adanya ke dalam <script> utama index.html oleh
-   scripts/prepare-web.js (disisipkan pada penanda MARKET di index.html).
+/* =====================================================================
+ * AMANAHKU TEAM — modul Toko / Scanner / Scan Inbox / Chat / Anggota.
+ *
+ * Menggantikan modul lama (3 user tanpa password + sinkronisasi ntfy.sh)
+ * dengan server lokal sungguhan (HTTP + WebSocket + SQLite):
+ *   - HP Operator menjalankan server (native LocalServer.java)
+ *   - HP Scanner terhubung lewat Wi-Fi/hotspot yang sama
+ *   - semua data di server, bukan di localStorage
+ *
+ * Fungsi di bawah dipanggil dari HTML (onclick) dan dari window.onload
+ * milik index.html (akStartSync/akRenderAll/akPoll).
+ * ===================================================================== */
 
-   Prinsip:
-   - Tetap jalan 100% offline. Semua data disimpan di localStorage.
-   - Chat & kirim kode memakai "kode ruang" lewat server publik (ntfy.sh) HANYA
-     bila internet tersedia. Kalau tidak ada internet, kode tiket tetap
-     ditampilkan dan bisa diketik manual oleh Operator -> fitur inti tidak pernah
-     bergantung pada jaringan.
-   ========================================================================== */
+var AK_ROLE_LABEL = { OWNER: 'Owner', OPERATOR: 'Operator', SCANNER: 'Scanner' };
 
-/* ---------------------------------------------------------------- konfigurasi */
-const AK_USERS = [
-    { id: 'devan', nama: 'Devan', peran: 'petugas', avatar: 'bg-blue-700', inisial: 'DV' },
-    { id: 'syandi', nama: 'Syandi', peran: 'petugas', avatar: 'bg-emerald-700', inisial: 'SY' },
-    { id: 'syarif', nama: 'Syarif', peran: 'operator', avatar: 'bg-zinc-900', inisial: 'SR' }
-];
-
-const AK_ROLE_LABEL = { petugas: 'Petugas', operator: 'Operator' };
-
-/* Server sinkron (gratis, tanpa akun, tanpa kunci API).
-   Bisa diganti lewat Pengaturan -> "Server Chat" bila ingin server lain. */
-const AK_SYNC = {
-    base: 'https://ntfy.sh',
-    room: 'amanahku-3sahabat-9x7k',
-    pollMs: 6000,
-    lastPoll: 0,
-    timer: null,
-    online: false,
-    busy: false,
-    error: ''
+var AK = {
+    started: false,
+    ready: false,
+    booting: false,
+    discovering: false,
+    discoverTimer: null,
+    discoverTriedAt: 0,
+    discovered: [],
+    localPort: 0,
+    client: null,
+    server: null,
+    user: null,
+    workspace: null,
+    members: [],
+    items: [],
+    scans: [],
+    stock: [],
+    activity: [],
+    invites: [],
+    rooms: [],
+    messages: [],
+    online: {},
+    activeRoom: null,
+    itemDetail: null,
+    storeTab: 'items',
+    inboxFilter: 'new',
+    pendingItems: [],
+    cam: { stream: null, timer: 0, mode: '', last: '', lastAt: 0, detector: null },
+    seenBarcode: {},
+    chatUnread: 0,
+    syncing: false
 };
 
-/* ------------------------------------------------------------------ data awal */
-function marketDefaults() {
-    return {
-        user: null,                       // id user yang sedang login
-        users: {
-            devan: { bio: 'Bagian gudang & stok barang.', color: 'bg-blue-700' },
-            syandi: { bio: 'Bagian kasir & pelayanan pembeli.', color: 'bg-emerald-700' },
-            syarif: { bio: 'Operator penerima kode produk.', color: 'bg-zinc-900' }
-        },
-        products: [],                     // master produk: diisi dari hasil scan (kosong saat baru pasang)
-        orders: [],                       // kiriman kode ke operator
-        chats: [],                        // chat yang kita kirim
-        inbox: [],                        // chat yang kita terima
-        seen: {},                         // id event yang sudah diproses (anti dobel)
-        readAt: { devan: 0, syandi: 0, syarif: 0 },
-        attempts: [],                     // antrean kirim ulang saat offline
-        log: []                           // riwayat singkat aktivitas
-    };
-}
-
-/* ------------------------------------------------------------------ utilitas */
-function akUser() {
-    return AK_USERS.find(u => u.id === (store.market && store.market.user)) || null;
-}
-
-function akIsOperator() {
-    const u = akUser();
-    return !!u && u.peran === 'operator';
-}
-
-function akNama(id) {
-    const u = AK_USERS.find(x => x.id === id);
-    return u ? u.nama : (id || 'Sistem');
-}
-
-function akNow() {
-    return Date.now();
-}
-
-function akTime(ts) {
-    const d = new Date(ts);
-    return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-}
-
-function akDateTime(ts) {
-    const d = new Date(ts);
-    const tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-    return `${tgl} · ${akTime(ts)}`;
-}
-
-function akRandom(n) {
-    // huruf saja: kode tiket = 2 huruf + 4 angka, mudah dibaca & diketik ulang
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    let out = '';
-    for (let i = 0; i < n; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-    return out;
-}
-
-function akEventId() {
-    return 'e' + Date.now().toString(36) + akRandom(5).toLowerCase();
-}
-
-/* Kode tiket: 2 huruf + 4 angka, mudah dibaca/diketik ulang saat offline. */
-function akTicketCode() {
-    let code = '';
-    while (!code || store.market.orders.some(o => o.tiket === code)) {
-        code = akRandom(2) + String(Math.floor(1000 + Math.random() * 9000));
-    }
-    return code;
-}
-
-function akEscape(s) {
-    return String(s == null ? '' : s)
+/* ------------------------------------------------------------- utilitas */
+function akEsc(value) {
+    return String(value === null || value === undefined ? '' : value)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/* ------------------------------------------------------- login / pilih user */
-function akRequireLogin() {
-    if (akUser()) return true;
-    akOpenLogin();
-    return false;
+function akMoney(n) {
+    const v = Number(n || 0);
+    try { return 'Rp ' + v.toLocaleString('id-ID'); } catch (e) { return 'Rp ' + v; }
 }
 
-function akOpenLogin() {
-    const el = document.getElementById('view-market');
-    if (el) switchTab('market');
-    akRenderLogin();
-}
-
-function akPickUser(id) {
-    const u = AK_USERS.find(x => x.id === id);
-    if (!u) return;
-    store.market.user = id;
-    store.profile.name = u.nama;
-    store.profile.color = store.market.users[id]?.color || u.avatar;
-    saveStore();
-    akRenderAll();
-    notify(`Masuk sebagai ${u.nama} (${AK_ROLE_LABEL[u.peran]})`);
-    // Setelah login, langsung tawarkan scan untuk petugas / terima kode untuk operator.
-    if (u.peran === 'operator') akRenderOrders();
-}
-
-function akLogout() {
-    if (!confirm('Keluar dari akun ini? Data tetap tersimpan di HP.')) return;
-    store.market.user = null;
-    saveStore();
-    akRenderAll();
-    notify('Berhasil keluar akun');
-}
-
-function akRenderLogin() {
-    const box = document.getElementById('ak-login-list');
-    if (!box) return;
-    box.innerHTML = AK_USERS.map(u => `
-        <button type="button" onclick="akPickUser('${u.id}')" class="w-full flex items-center gap-3 p-3.5 rounded-2xl border border-zinc-200 bg-white hover:bg-zinc-50 transition tap-scale text-left">
-            <span class="w-10 h-10 rounded-full ${u.avatar} text-white flex items-center justify-center text-xs font-extrabold shrink-0">${u.inisial}</span>
-            <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold text-zinc-900 truncate">${u.nama}</span>
-                <span class="block text-[11px] text-zinc-500">${AK_ROLE_LABEL[u.peran]}${u.peran === 'operator' ? ' · menerima kode' : ' · scan & kirim kode'}</span>
-            </span>
-            <svg class="w-4 h-4 text-zinc-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>`).join('');
-}
-
-/* ------------------------------------------------------------ master produk */
-function akCariProduk(kode) {
-    const key = String(kode || '').trim();
-    if (!key) return null;
-    return store.market.products.find(p => p.kode === key)
-        || store.market.products.find(p => p.kode.toLowerCase() === key.toLowerCase())
-        || null;
-}
-
-function akSimpanProduk(kode, nama, harga) {
-    const key = String(kode || '').trim();
-    if (!key) return;
-    const ada = akCariProduk(key);
-    const h = Number(harga) || 0;
-    if (ada) {
-        ada.nama = String(nama || ada.nama).trim() || ada.nama;
-        ada.harga = h || ada.harga;
-        return;
-    }
-    store.market.products.push({ kode: key, nama: String(nama || 'Produk ' + key).trim(), harga: h });
-}
-
-/* Menjelaskan format kode yang diketik/discan agar pengguna paham. */
-function akJenisKode(kode) {
-    const k = String(kode || '').trim();
-    if (!k) return '';
-    if (/^\d{13}$/.test(k)) return 'Format: EAN-13 (barcode produk)';
-    if (/^\d{12}$/.test(k)) return 'Format: UPC-A (barcode produk)';
-    if (/^\d{8}$/.test(k)) return 'Format: EAN-8';
-    if (/^\d+$/.test(k)) return 'Format: angka (' + k.length + ' digit)';
-    return 'Format: teks / Code-128 / Code-39';
-}
-
-function akIsiProdukDariKode() {
-    const kode = document.getElementById('scan-kode').value.trim();
-    const kodeInfo = document.getElementById('scan-kode-info');
-    if (kodeInfo) kodeInfo.textContent = akJenisKode(kode);
-    const p = akCariProduk(kode);
-    const info = document.getElementById('scan-produk-info');
-    if (p) {
-        document.getElementById('scan-nama').value = p.nama;
-        document.getElementById('scan-harga').value = p.harga || '';
-        if (info) {
-            info.textContent = `Produk dikenal: ${p.nama}${p.harga ? ' · Rp ' + Number(p.harga).toLocaleString('id-ID') : ''}`;
-            info.className = 'text-[11px] font-semibold text-emerald-600 mt-1';
-        }
-    } else if (info) {
-        info.textContent = kode ? 'Produk baru — isi nama & harga di bawah, otomatis tersimpan.' : '';
-        info.className = 'text-[11px] font-semibold text-zinc-500 mt-1';
-    }
-}
-
-/* --------------------------------------------------------------- alur scan */
-function akOpenScan() {
-    if (!akRequireLogin()) return;
-    document.getElementById('scan-step-1').classList.remove('hidden');
-    document.getElementById('scan-step-2').classList.add('hidden');
-    document.getElementById('scan-hasil').classList.add('hidden');
-    document.getElementById('scan-kode').value = '';
-    document.getElementById('scan-nama').value = '';
-    document.getElementById('scan-harga').value = '';
-    document.getElementById('scan-qty').value = '1';
-    document.getElementById('scan-catatan').value = '';
-    document.getElementById('scan-produk-info').textContent = '';
-    document.getElementById('sheet-scan').classList.remove('hidden');
-    akRenderScanQuickList();
-}
-
-function akCloseScan() {
-    akStopCamera();
-    document.getElementById('sheet-scan').classList.add('hidden');
-}
-
-function akRenderScanQuickList() {
-    const box = document.getElementById('scan-quick-list');
-    if (!box) return;
-    const items = store.market.products.slice(-12).reverse();
-    box.innerHTML = items.length
-        ? items.map(p => `
-            <button type="button" onclick="akPilihProduk('${akEscape(p.kode)}')" class="px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 tap-scale whitespace-nowrap">
-                ${akEscape(p.nama)}
-            </button>`).join('')
-        : '<p class="text-[11px] text-zinc-500">Belum ada produk tersimpan. Scan atau ketik kode baru.</p>';
-}
-
-function akPilihProduk(kode) {
-    document.getElementById('scan-kode').value = kode;
-    akIsiProdukDariKode();
-}
-
-function akScanLanjut() {
-    const kode = document.getElementById('scan-kode').value.trim();
-    if (!kode) {
-        notify('Kode produk masih kosong');
-        return;
-    }
-    akIsiProdukDariKode();
-    akStopCamera();
-    document.getElementById('scan-step-1').classList.add('hidden');
-    document.getElementById('scan-step-2').classList.remove('hidden');
-}
-
-function akScanKembali() {
-    document.getElementById('scan-step-2').classList.add('hidden');
-    document.getElementById('scan-step-1').classList.remove('hidden');
-}
-
-/* --------------------------------------------------------- kirim kode (order) */
-function akKirimKode() {
-    if (!akRequireLogin()) return;
-    const u = akUser();
-    const kode = document.getElementById('scan-kode').value.trim();
-    const nama = document.getElementById('scan-nama').value.trim() || 'Produk ' + kode;
-    const harga = Number(document.getElementById('scan-harga').value) || 0;
-    const qty = Math.max(1, Number(document.getElementById('scan-qty').value) || 1);
-    const catatan = document.getElementById('scan-catatan').value.trim();
-    if (!kode) {
-        notify('Kode produk kosong');
-        return;
-    }
-    akSimpanProduk(kode, nama, harga);
-
-    const order = {
-        tiket: akTicketCode(),
-        dari: u.id,
-        ke: 'syarif',
-        kode,
-        produk: nama,
-        harga,
-        qty,
-        catatan,
-        status: 'menunggu',
-        dikirimAt: akNow(),
-        diterimaAt: 0,
-        oleh: ''
-    };
-    store.market.orders.push(order);
-    store.market.log.unshift({ t: akNow(), teks: `${u.nama} mengirim kode ${order.tiket} (${nama})` });
-    akPushEvent('order', order);
-
-    /* Simpan juga ke transaksi/tabungan besar? Tidak — cukup stok produk saat diterima. */
-    saveStore();
-
-    const hasil = document.getElementById('scan-hasil');
-    hasil.classList.remove('hidden');
-    document.getElementById('scan-hasil-kode').textContent = order.tiket;
-    document.getElementById('scan-hasil-info').textContent =
-        `Kode tiket untuk ${nama} (${qty}x) sudah dikirim ke Syarif Operator. ` +
-        `Bila HP operator sedang tanpa internet, sampaikan kode ini langsung: ${order.tiket}`;
-    document.getElementById('scan-step-2').classList.add('hidden');
-    akRenderScanQuickList();
-    akRenderOrders();
-    notify(`Kode ${order.tiket} terkirim ke Operator`);
-}
-
-function akCopyTiket(code) {
-    const text = String(code || '');
+function akClock(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
     try {
-        if (window.Android && window.Android.copyText) {
-            window.Android.copyText(text);
-            notify('Kode tiket disalin');
+        return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return d.toTimeString().slice(0, 5); }
+}
+
+function akAgo(ts) {
+    if (!ts) return '—';
+    const diff = Date.now() - ts;
+    if (diff < 45000) return 'baru saja';
+    if (diff < 3600000) return Math.round(diff / 60000) + ' menit lalu';
+    if (diff < 86400000) return Math.round(diff / 3600000) + ' jam lalu';
+    const d = new Date(ts);
+    try { return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' ' + akClock(ts); } catch (e) { return akClock(ts); }
+}
+
+function akInitials(name) {
+    const parts = String(name || '').trim().split(/\s+/).slice(0, 2);
+    return parts.map(p => (p[0] || '').toUpperCase()).join('') || '?';
+}
+
+function akRoleLabel(role) { return AK_ROLE_LABEL[role] || role || '-'; }
+
+function akIsOperatorRole(role) { return role === 'OWNER' || role === 'OPERATOR'; }
+function akIsOperator() { return !!(AK.user && akIsOperatorRole(AK.user.role)); }
+function akIsOwner() { return !!(AK.user && AK.user.role === 'OWNER'); }
+
+function akEl(id) { return document.getElementById(id); }
+function akShow(id, on) {
+    const el = akEl(id);
+    if (!el) return;
+    if (on) el.classList.remove('hidden'); else el.classList.add('hidden');
+}
+
+function akNotify(message) {
+    if (typeof notify === 'function') { notify(message); return; }
+    try { alert(message); } catch (e) {}
+}
+
+function akLocalNotify(title, body) {
+    try {
+        if (window.Android && window.Android.showNotification) {
+            window.Android.showNotification(String(title), String(body));
             return;
         }
     } catch (e) {}
     try {
-        navigator.clipboard.writeText(text);
-        notify('Kode tiket disalin');
-    } catch (e) {
-        notify('Kode tiket: ' + text);
+        if (typeof sendSystemNotification === 'function') {
+            sendSystemNotification(title, body);
+            return;
+        }
+    } catch (e) {}
+    try {
+        if (window.Notification && Notification.permission === 'granted') {
+            new Notification(title, { body: String(body) });
+        }
+    } catch (e) {}
+}
+
+/** Kompatibilitas dengan kode lama index.html (laporan bug & label role). */
+function akUser() {
+    if (!AK.user) return null;
+    return { id: AK.user.id, nama: AK.user.name, peran: AK.user.role };
+}
+
+/* ------------------------------------------------------------ navigasi */
+function akGo(view) {
+    if (typeof switchTab === 'function') {
+        switchTab(view);
+    } else {
+        document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+        const el = akEl('view-' + view);
+        if (el) el.classList.remove('hidden');
+    }
+    AK.cam.mode && view !== 'scan' && akScanCamera(false);
+    if (view === 'market') akRenderAll();
+    if (view === 'chat') { akRenderChat(); akMarkRead(); }
+    if (view === 'team') akRenderTeam();
+    if (view === 'members') akLoadMembersPage();
+    if (view === 'security') { akLoadDevices(); akLoadSessions(); }
+    if (view === 'inbox') akRenderInboxPage();
+    if (view === 'scan') akRenderMyScans();
+}
+
+function akOpenMarket() { akGo('market'); }
+function akOpenChat() { akGo('chat'); }
+function akOpenScan() { akGo('scan'); }
+function akCloseScan() { akScanCamera(false); akGo('market'); }
+function akBukaTerimaKode() { akGo('inbox'); }
+
+/* --------------------------------------------------------- awal mula */
+function akStartSync() {
+    if (AK.started) return;
+    AK.started = true;
+    AK.client = window.AKClient;
+    if (!AK.client) { console.error('AKClient belum dimuat'); return; }
+    AK.client.init();
+    if (AK.client.isNative() && !AK.client.baseUrl) AK.client.baseUrl = 'http://127.0.0.1:8787';
+    if (!AK.client.baseUrl && /^https?:/.test(location.protocol)) AK.client.setBaseUrl(location.origin);
+    akBindClient();
+    akBoot();
+}
+
+function akBindClient() {
+    if (AK.bound) return;
+    AK.bound = true;
+    AK.client.on('change', () => { akRenderAll(); akRenderTeam(); });
+    AK.client.on('event', akOnEvent);
+    AK.client.on('presence', msg => {
+        AK.online = {};
+        (msg.online || []).forEach(u => { AK.online[u.userId] = u; });
+        akRenderTeam();
+        akRenderChat();
+        if (AK.user) akRenderMembersList();
+    });
+    AK.client.on('queued', () => akRenderAll());
+    AK.client.on('flushed', info => {
+        if (info && info.sent) {
+            akNotify(info.sent + ' data tertunda terkirim');
+            akLoadData();
+        }
+    });
+    AK.client.on('_message', msg => akOnMessageEvent(msg));
+    AK.client.on('_read', msg => {
+        if (msg && msg.roomId && msg.roomId === AK.activeRoom) akFetchMessages(msg.roomId);
+        akLoadRooms();
+    });
+    AK.client.on('_scan', () => akLoadData());
+    AK.client.on('_scan.status', () => akLoadData());
+    AK.client.on('_item', () => akLoadData());
+    AK.client.on('_stock', () => akLoadData());
+    AK.client.on('_members', () => { akLoadMembers(); akRenderTeam(); });
+    AK.client.on('_rooms', () => akLoadRooms());
+    AK.client.on('_reload', () => akLoadData());
+}
+
+async function akBoot() {
+    if (AK.booting) return;
+    AK.booting = true;
+    try {
+        await akBootInti();
+    } finally {
+        AK.booting = false;
     }
 }
 
-/* ------------------------------------------------------- terima operator */
-function akPendingOrders() {
-    return store.market.orders
-        .filter(o => o.status === 'menunggu' && (!akIsOperator() || o.ke === 'syarif'))
-        .sort((a, b) => b.dikirimAt - a.dikirimAt);
-}
-
-function akMyOrders() {
-    const u = akUser();
-    if (!u) return [];
-    return store.market.orders.filter(o => o.dari === u.id).sort((a, b) => b.dikirimAt - a.dikirimAt);
-}
-
-function akRenderOrders() {
-    const panel = document.getElementById('operator-panel');
-    if (panel) panel.classList.toggle('hidden', !akIsOperator());
-    const badge = document.getElementById('ak-operator-badge');
-    if (badge) {
-        const n = store.market.orders.filter(o => o.status === 'menunggu').length;
-        badge.textContent = String(n);
-        badge.classList.toggle('hidden', n === 0);
-    }
-
-    const box = document.getElementById('operator-order-list');
-    if (box) {
-        const list = akPendingOrders();
-        box.innerHTML = list.length ? list.map(o => `
-            <div class="p-3.5 rounded-2xl border border-zinc-200 bg-white space-y-2">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Kode tiket</p>
-                        <p class="text-lg font-extrabold tracking-widest text-zinc-900">${akEscape(o.tiket)}</p>
-                    </div>
-                    <span class="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded-md shrink-0">Menunggu</span>
-                </div>
-                <p class="text-xs text-zinc-700 font-semibold">${akEscape(o.produk)} · ${o.qty}x</p>
-                <p class="text-[11px] text-zinc-500">Kode: ${akEscape(o.kode)} · dari ${akEscape(akNama(o.dari))} · ${akDateTime(o.dikirimAt)}</p>
-                ${o.catatan ? `<p class="text-[11px] text-zinc-500 italic">"${akEscape(o.catatan)}"</p>` : ''}
-                <div class="grid grid-cols-2 gap-2 pt-0.5">
-                    <button onclick="akTerimaKode('${akEscape(o.tiket)}')" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Terima</button>
-                    <button onclick="akTolakKode('${akEscape(o.tiket)}')" class="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold tap-scale">Tolak</button>
-                </div>
-            </div>`).join('')
-            : '<p class="text-[11px] text-zinc-500">Belum ada kiriman menunggu. Kode dari Devan/Syandi akan muncul di sini.</p>';
-    }
-
-    const mine = document.getElementById('my-order-list');
-    if (mine) {
-        const list = akMyOrders().slice(0, 12);
-        mine.innerHTML = list.length ? list.map(o => {
-            const warna = o.status === 'menunggu' ? 'bg-amber-100 text-amber-700'
-                : o.status === 'diterima' ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-rose-100 text-rose-700';
-            const label = o.status === 'menunggu' ? 'Menunggu' : o.status === 'diterima' ? 'Diterima' : 'Ditolak';
-            return `
-            <div class="p-3 rounded-xl border border-zinc-200 bg-white flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                    <p class="text-xs font-bold text-zinc-900 truncate">${akEscape(o.produk)} · ${o.qty}x</p>
-                    <p class="text-[11px] text-zinc-500">${akEscape(o.tiket)} · ${akDateTime(o.dikirimAt)}</p>
-                </div>
-                <span class="text-[10px] font-bold px-2 py-1 rounded-md shrink-0 ${warna}">${label}</span>
-            </div>`;
-        }).join('') : '<p class="text-[11px] text-zinc-500">Belum ada kode yang kamu kirim.</p>';
-    }
-}
-
-/* Pintasan: buka panel terima kode (atau arahkan ke scan bila bukan operator). */
-function akBukaTerimaKode() {
-    const u = akUser();
-    if (!u) {
-        akOpenLogin();
-        return;
-    }
-    if (!akIsOperator()) {
-        notify('Kamu ' + AK_ROLE_LABEL[u.peran] + ' — pilih scan produk untuk mengirim kode');
-        akOpenScan();
-        return;
-    }
-    akRenderOrders();
-    const panel = document.getElementById('operator-panel');
-    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+async function akBootInti() {
     akRenderAll();
-    notify('Panel terima kode dibuka');
-}
-
-function akCariTiket(tiket) {
-    const key = String(tiket || '').trim().toUpperCase();
-    if (!key) return null;
-    return store.market.orders.find(o => o.tiket.toUpperCase() === key) || null;
-}
-
-/* Operator menerima kode yang diketik manual (saat offline / beda jaringan). */
-function akTerimaManual() {
-    if (!akRequireLogin()) return;
-    if (!akIsOperator()) {
-        notify('Hanya Syarif Operator yang bisa menerima kode');
+    const st = await AK.client.health();
+    AK.server = st;
+    if (!st) {
+        AK.client._setState('offline', 'Server tidak ditemukan');
+        akShowLoginMode('offline');
+        akRenderAll();
+        // OTOMATIS: cari server di Wi-Fi/hotspot ini, lalu sambung sendiri.
+        // Dibatasi sekali per 5 detik agar tidak berputar saat server memang mati.
+        if (akServerPlugin()) {
+            if (Date.now() - (AK.discoverTriedAt || 0) > 5000) {
+                AK.discoverTriedAt = Date.now();
+                akCariServerOtomatis({ silent: true, timeout: 1500 });
+            }
+            akJadwalkanCariServer();
+        }
         return;
     }
-    const input = document.getElementById('operator-manual-input');
-    const tiket = input ? input.value.trim() : '';
-    const order = akCariTiket(tiket);
-    if (!order) {
-        notify('Kode tiket tidak ditemukan: ' + (tiket || '-'));
+    akStopCariServer();
+    if (!st.setup) {
+        akShowLoginMode('setup');
+        akRenderLoginInfo();
+        akRenderAll();
         return;
     }
-    akTerimaKode(order.tiket);
-    if (input) input.value = '';
+    if (AK.client.token) {
+        const me = await AK.client.request('GET', '/api/me');
+        if (me.status === 200 && me.json && me.json.user) {
+            AK.user = me.json.user;
+            AK.workspace = me.json.workspace;
+            AK.ready = true;
+            akAfterLogin();
+            return;
+        }
+        AK.client.clearSession();
+    }
+    akShowLoginMode('login');
+    akRenderLoginInfo();
+    akRenderAll();
 }
 
-function akTerimaKode(tiket) {
-    if (!akIsOperator()) {
-        notify('Hanya Syarif Operator yang bisa menerima kode');
+function akAfterLogin() {
+    if (!AK.user) return;
+    AK.ready = true;
+    // HP Owner menjadi server utama: nyalakan port LAN otomatis di APK (cari port kosong sendiri).
+    if (AK.user.role === 'OWNER' && akServerPlugin()) {
+        akStartLocalServer(true).then(status => { if (status) AK.serverStatus = status; });
+        akAnnounceServer();
+    }
+    AK.client.connect();
+    akGo('market');
+    akLoadData();
+    if (AK.user.mustChange) {
+        akGo('login');
+        akShow('ak-form-mustchange', true);
+        akNotify('Ganti password sementara dulu');
+    }
+}
+
+function akShowLoginMode(mode) {
+    akShow('ak-form-setup', mode === 'setup');
+    akShow('ak-form-login', mode !== 'setup');
+    akShow('ak-form-join', mode !== 'setup');
+    if (mode === 'offline') {
+        const err = akEl('ak-login-error');
+        if (err) {
+            err.textContent = 'Server tidak ditemukan. Nyalakan server di HP Operator, lalu sambungkan HP ini ke Wi-Fi/hotspot yang sama.';
+            err.classList.remove('hidden');
+        }
+    }
+}
+
+function akRenderLoginInfo() {
+    akShow('ak-discover-row', !!akServerPlugin());
+    const url = akEl('ak-login-server-url');
+    const state = akEl('ak-login-server-state');
+    if (url) url.textContent = AK.client.baseUrl || 'belum diatur';
+    if (state) {
+        if (AK.server) {
+            state.textContent = AK.server.setup
+                ? (AK.server.workspaceName + ' · ' + AK.server.room + ' · ' + (AK.server.online || 0) + ' online')
+                : 'Server siap — belum ada akun (buat workspace baru)';
+            state.className = 'text-[11px] text-emerald-600 font-semibold mt-0.5';
+        } else {
+            state.textContent = 'Tidak dapat terhubung';
+            state.className = 'text-[11px] text-rose-600 font-semibold mt-0.5';
+        }
+    }
+}
+
+function akUbahAlamatServer() {
+    const current = AK.client.baseUrl || '';
+    const value = prompt('Alamat server (contoh: http://192.168.1.5:8787)\nDi HP Operator biasanya http://127.0.0.1:8787', current);
+    if (value === null) return;
+    AK.client.setBaseUrl(value.trim());
+    akBoot();
+}
+
+/* --------------------------------------------------------------- login */
+async function akLogin(event) {
+    if (event) event.preventDefault();
+    const username = (akEl('ak-login-username').value || '').trim().toLowerCase();
+    const password = akEl('ak-login-password').value || '';
+    const err = akEl('ak-login-error');
+    err.classList.add('hidden');
+    if (!username || !password) {
+        err.textContent = 'Username dan password wajib diisi.';
+        err.classList.remove('hidden');
         return;
     }
-    const order = akCariTiket(tiket);
-    if (!order) {
-        notify('Kode tiket tidak ditemukan');
+    akLoading(true);
+    try {
+        if (akServerPlugin() && !AK.server) await akCariServerOtomatis({ silent: true, timeout: 2000 });
+        const r = await AK.client.request('POST', '/api/auth/login', {
+            username, password, deviceName: AK.client.deviceLabel(), platform: AK.client.isNative() ? 'android' : 'web'
+        });
+        if (r.status !== 200) {
+            err.textContent = (r.json && r.json.message) || 'Gagal masuk.';
+            err.classList.remove('hidden');
+            return;
+        }
+        AK.client.setSession(r.json);
+        AK.user = r.json.user;
+        AK.workspace = r.json.workspace;
+        akEl('ak-login-password').value = '';
+        akAfterLogin();
+        akNotify('Masuk sebagai ' + AK.user.name);
+    } catch (e) {
+        err.textContent = 'Tidak bisa menghubungi server: ' + (e.message || e);
+        err.classList.remove('hidden');
+    } finally {
+        akLoading(false);
+    }
+}
+
+async function akSetupServer(event) {
+    if (event) event.preventDefault();
+    const err = akEl('ak-setup-error');
+    err.classList.add('hidden');
+    const payload = {
+        workspaceName: (akEl('ak-setup-ws').value || '').trim(),
+        name: (akEl('ak-setup-name').value || '').trim(),
+        username: (akEl('ak-setup-username').value || '').trim().toLowerCase(),
+        password: akEl('ak-setup-password').value || '',
+        deviceName: AK.client.deviceLabel(),
+        platform: AK.client.isNative() ? 'android' : 'web'
+    };
+    if (!payload.workspaceName || !payload.name || !payload.username || !payload.password) {
+        err.textContent = 'Semua kolom wajib diisi.';
+        err.classList.remove('hidden');
         return;
     }
-    if (order.status !== 'menunggu') {
-        notify(`Kode ${order.tiket} sudah ${order.status}`);
+    akLoading(true);
+    try {
+        const r = await AK.client.request('POST', '/api/setup', payload);
+        if (r.status !== 200) {
+            err.textContent = (r.json && r.json.message) || 'Gagal membuat workspace.';
+            err.classList.remove('hidden');
+            return;
+        }
+        AK.client.setSession(r.json);
+        AK.user = r.json.user;
+        AK.workspace = r.json.workspace;
+        akSimpanPinRuang(r.json.pair.room, r.json.pair.pin);
+        akAfterLogin();
+        akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Workspace siap</h3>' +
+            '<p class="text-xs text-zinc-500 mb-3">Catat Room ID &amp; PIN ini. PIN hanya ditampilkan sekali (bisa dibuat ulang di Pengaturan Keamanan).</p>' +
+            '<div class="rounded-2xl bg-zinc-900 text-white p-4 space-y-2">' +
+            '<div><p class="text-[10px] uppercase font-bold tracking-wider text-zinc-400">Room ID</p><p class="text-xl font-extrabold tracking-widest">' + akEsc(r.json.pair.room) + '</p></div>' +
+            '<div><p class="text-[10px] uppercase font-bold tracking-wider text-zinc-400">PIN</p><p class="text-xl font-extrabold tracking-[0.3em]">' + akEsc(r.json.pair.pin) + '</p></div>' +
+            '</div>' +
+            '<button onclick="akSheetClose();akShowPairQr()" class="mt-3 w-full py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Tampilkan QR Pairing</button>');
+    } catch (e) {
+        err.textContent = 'Gagal: ' + (e.message || e);
+        err.classList.remove('hidden');
+    } finally {
+        akLoading(false);
+    }
+}
+
+async function akJoinWorkspace(event) {
+    if (event) event.preventDefault();
+    const err = akEl('ak-join-error');
+    err.classList.add('hidden');
+    const payload = {
+        room: (akEl('ak-join-room').value || '').trim().toUpperCase(),
+        pin: (akEl('ak-join-pin').value || '').trim(),
+        invite: (akEl('ak-join-invite').value || '').trim().toUpperCase(),
+        name: (akEl('ak-join-name').value || '').trim(),
+        username: (akEl('ak-join-username').value || '').trim().toLowerCase(),
+        password: akEl('ak-join-password').value || '',
+        deviceName: AK.client.deviceLabel(),
+        platform: AK.client.isNative() ? 'android' : 'web'
+    };
+    if (!payload.room || !payload.pin || !payload.invite || !payload.name || !payload.username || !payload.password) {
+        err.textContent = 'Lengkapi Room ID, PIN, kode undangan, nama, username, dan password.';
+        err.classList.remove('hidden');
         return;
     }
-    const u = akUser();
-    order.status = 'diterima';
-    order.diterimaAt = akNow();
-    order.oleh = u ? u.nama : 'Operator';
-    /* Stok produk bertambah & tercatat sebagai pemasok masuk bila harga diisi. */
-    akSimpanProduk(order.kode, order.produk, order.harga);
-    store.market.log.unshift({ t: akNow(), teks: `${order.oleh} menerima kode ${order.tiket} (${order.produk})` });
-    akPushEvent('order-status', { tiket: order.tiket, status: 'diterima', oleh: order.oleh });
-    saveStore();
-    akRenderOrders();
-    notify(`Kode ${order.tiket} diterima`);
+    akLoading(true);
+    try {
+        // Bila belum tersambung dan HP ini APK, cari server dulu (tanpa mengetik IP).
+        if (akServerPlugin() && !AK.server) await akCariServerOtomatis({ silent: true, timeout: 2000 });
+        const r = await AK.client.request('POST', '/api/pair/join', payload);
+        if (r.status !== 200) {
+            err.textContent = (r.json && r.json.message) || 'Tidak bisa bergabung.';
+            err.classList.remove('hidden');
+            return;
+        }
+        AK.client.setSession(r.json);
+        AK.user = r.json.user;
+        AK.workspace = r.json.workspace;
+        akSimpanPinRuang(payload.room, payload.pin);
+        akAfterLogin();
+        akNotify('Bergabung ke ' + r.json.workspace.name);
+    } catch (e) {
+        err.textContent = 'Gagal: ' + (e.message || e);
+        err.classList.remove('hidden');
+    } finally {
+        akLoading(false);
+    }
 }
 
-function akTolakKode(tiket) {
-    if (!akIsOperator()) {
-        notify('Hanya Syarif Operator yang bisa menolak kode');
+async function akLogout() {
+    if (!confirm('Keluar dari akun ini? Perangkat ini akan dicabut aksesnya.')) return;
+    try { await AK.client.request('POST', '/api/auth/logout'); } catch (e) {}
+    AK.client.clearSession();
+    AK.user = null;
+    AK.workspace = null;
+    AK.ready = false;
+    AK.messages = [];
+    AK.activeRoom = null;
+    akScanCamera(false);
+    akShow('ak-form-mustchange', false);
+    akShowLoginMode('login');
+    akRenderAll();
+    akGo('login');
+    akNotify('Sudah keluar');
+}
+
+async function akChangePassword(event, mustChange) {
+    if (event) event.preventDefault();
+    const current = mustChange ? akEl('ak-mc-current').value : akEl('ak-pw-current').value;
+    const next = mustChange ? akEl('ak-mc-next').value : akEl('ak-pw-next').value;
+    const r = await AK.client.request('POST', '/api/auth/password', { current, next });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mengganti password'); return; }
+    akShow('ak-form-mustchange', false);
+    if (akEl('ak-pw-current')) akEl('ak-pw-current').value = '';
+    if (akEl('ak-pw-next')) akEl('ak-pw-next').value = '';
+    AK.user.mustChange = false;
+    akNotify('Password berhasil diganti');
+    akGo('market');
+}
+
+/* --------------------------------------------------------- muat data */
+async function akLoadData() {
+    if (!AK.user || AK.syncing) return;
+    AK.syncing = true;
+    try {
+        const jobs = [
+            akLoadMembers(), akLoadRooms(), akLoadItems(), akLoadScans()
+        ];
+        if (akIsOperator()) jobs.push(akLoadStock(), akLoadActivity(), akLoadInvites());
+        await Promise.all(jobs.map(p => p.catch(() => {})));
+    } finally {
+        AK.syncing = false;
+    }
+    akRenderAll();
+    if (!akEl('view-chat').classList.contains('hidden')) akRenderChat();
+    if (!akEl('view-team').classList.contains('hidden')) akRenderTeam();
+    if (!akEl('view-inbox').classList.contains('hidden')) akRenderInboxPage();
+    if (!akEl('view-members').classList.contains('hidden')) akRenderMembersList();
+}
+
+async function akLoadMembers() {
+    const r = await AK.client.request('GET', '/api/members');
+    if (r.status === 200 && r.json) {
+        AK.members = r.json.members || [];
+        AK.user = Object.assign({}, AK.user, (AK.members.find(m => m.isMe) || {}));
+    }
+}
+
+async function akLoadItems() {
+    const q = (akEl('ak-search-items') && akEl('ak-search-items').value || '').trim();
+    const r = await AK.client.request('GET', '/api/items?limit=200' + (q ? '&q=' + encodeURIComponent(q) : ''));
+    if (r.status === 200 && r.json) AK.items = r.json.items || [];
+}
+
+async function akLoadScans() {
+    const r = await AK.client.request('GET', '/api/scans?limit=100');
+    if (r.status === 200 && r.json) AK.scans = r.json.scans || [];
+}
+
+async function akLoadStock() {
+    const r = await AK.client.request('GET', '/api/stock-log');
+    if (r.status === 200 && r.json) AK.stock = r.json.log || [];
+}
+
+async function akLoadActivity() {
+    const r = await AK.client.request('GET', '/api/activity?limit=40');
+    if (r.status === 200 && r.json) AK.activity = r.json.activity || [];
+}
+
+async function akLoadInvites() {
+    const r = await AK.client.request('GET', '/api/invites');
+    if (r.status === 200 && r.json) AK.invites = r.json.invites || [];
+}
+
+async function akLoadRooms() {
+    const r = await AK.client.request('GET', '/api/chat/rooms');
+    if (r.status === 200 && r.json) {
+        AK.rooms = r.json.rooms || [];
+        if (!AK.activeRoom && AK.rooms.length) {
+            const group = AK.rooms.find(x => x.type === 'group') || AK.rooms[0];
+            AK.activeRoom = group.id;
+        }
+        akUpdateChatBadge();
+    }
+}
+
+/* ---------------------------------------------------- realtime events */
+function akOnEvent(msg) {
+    if (!msg || !msg.t) return;
+    if (msg.t === 'scan' && msg.scan) {
+        if (akIsOperator()) {
+            AK.scans.unshift(msg.scan);
+            const known = msg.scan.item ? (msg.scan.item.name + ' · stok ' + msg.scan.item.stock) : 'barang baru — perlu diisi';
+            akLocalNotify('Scan dari ' + msg.scan.scannerName, msg.scan.barcode + ' — ' + known);
+            akNotify('Kode masuk dari ' + msg.scan.scannerName);
+            akRenderAll();
+            if (!akEl('view-inbox').classList.contains('hidden')) akRenderInboxPage();
+            if (window.Android && window.Android.vibrate) { try { window.Android.vibrate(60); } catch (e) {} }
+        }
+    }
+    if (msg.t === 'presence') {
+        AK.online = {};
+        (msg.online || []).forEach(u => { AK.online[u.userId] = u; });
+        akRenderTeam();
+        akRenderChatRooms();
+    }
+}
+
+function akOnMessageEvent(msg) {
+    const m = msg.message;
+    if (!m) return;
+    if (!AK.activeRoom) AK.activeRoom = m.roomId;
+    if (m.roomId === AK.activeRoom) {
+        if (!AK.messages.some(x => x.id === m.id)) AK.messages.push(m);
+        akRenderMessages();
+        if (m.senderId !== AK.user.id) {
+            AK.client.request('POST', '/api/chat/read', { roomId: m.roomId, upTo: m.at }).then(() => {});
+        }
+    }
+    if (m.senderId !== AK.user.id && (m.roomId !== AK.activeRoom || akEl('view-chat').classList.contains('hidden'))) {
+        akLocalNotify(m.senderName, m.kind === 'barcode' ? 'Mengirim barcode ' + m.barcode : (m.body || ''));
+    }
+    akLoadRooms();
+    akRenderChatRooms();
+}
+
+/* ------------------------------------------------------------ render */
+function akRenderAll() {
+    const loggedIn = !!(AK.user && AK.client && AK.client.token);
+    akShow('ak-store-gate', !loggedIn);
+    akShow('ak-store', loggedIn);
+    akShow('ak-chat-gate', !loggedIn);
+    akShow('ak-chat', loggedIn);
+
+    if (loggedIn) {
+        const avatar = akEl('ak-me-avatar');
+        if (avatar) avatar.textContent = akInitials(AK.user.name);
+        const name = akEl('ak-me-name');
+        if (name) name.textContent = AK.user.name;
+        const role = akEl('ak-me-role');
+        if (role) role.textContent = akRoleLabel(AK.user.role) + ' · ' + ((AK.workspace && AK.workspace.name) || '');
+        const pill = akEl('ak-sync-pill');
+        if (pill) {
+            const state = AK.client.state;
+            pill.textContent = state === 'online' ? 'terhubung' : (state === 'connecting' ? 'menyambung…' : 'offline');
+            pill.className = 'px-2 py-1 rounded-full text-[10px] font-bold ' +
+                (state === 'online' ? 'bg-emerald-50 text-emerald-700' : (state === 'connecting' ? 'bg-amber-50 text-amber-700' : 'bg-zinc-100 text-zinc-600'));
+        }
+        const items = AK.items.length;
+        const stock = AK.items.reduce((sum, i) => sum + (i.stock || 0), 0);
+        const inbox = AK.scans.filter(s => s.status === 'new').length;
+        if (akEl('ak-stat-items')) akEl('ak-stat-items').textContent = items;
+        if (akEl('ak-stat-stock')) akEl('ak-stat-stock').textContent = stock;
+        if (akEl('ak-stat-inbox')) akEl('ak-stat-inbox').textContent = inbox;
+        akRenderStoreActions();
+        akRenderItems();
+        akRenderInbox();
+        akRenderStock();
+        akRenderChatRooms();
+        const pending = AK.client.pending.length;
+        const sp = akEl('ak-scan-pending');
+        if (sp) {
+            sp.textContent = pending + ' menunggu';
+            sp.classList.toggle('hidden', pending === 0);
+        }
+    }
+    akUpdateChatBadge();
+    akRenderNavBadges();
+}
+
+function akRenderStoreActions() {
+    const box = akEl('ak-store-actions');
+    if (!box) return;
+    const card = (icon, title, subtitle, action, extra) =>
+        '<button onclick="' + action + '" class="relative flex flex-col items-start gap-1.5 p-4 rounded-2xl ' +
+        (extra || 'border border-zinc-200 bg-white') + ' tap-scale text-left">' +
+        '<span class="text-xs font-extrabold">' + title + '</span>' +
+        '<span class="text-[10px] opacity-70 leading-snug">' + subtitle + '</span></button>';
+
+    if (akIsOperator()) {
+        const inbox = AK.scans.filter(s => s.status === 'new').length;
+        box.innerHTML =
+            card('', 'Scan Inbox' + (inbox ? ' (' + inbox + ')' : ''), 'Kode masuk realtime dari scanner', 'akGo(\'inbox\')',
+                inbox ? 'bg-emerald-600 text-white' : 'border border-zinc-200 bg-white') +
+            card('', 'Tambah Barang', 'Input barang baru + stok', 'akOpenItemForm()') +
+            card('', 'Chat Tim', 'Grup & pribadi', 'akGo(\'chat\')') +
+            card('', 'Anggota', 'Akun scanner & undangan', 'akGo(\'members\')');
+    } else {
+        box.innerHTML =
+            card('', 'Pindai Barcode', 'Kirim kode ke Operator', 'akGo(\'scan\')', 'bg-zinc-900 text-white') +
+            card('', 'Scan Inbox', 'Status kode yang Anda kirim', 'akGo(\'scan\')') +
+            card('', 'Chat Tim', 'Grup & pribadi', 'akGo(\'chat\')') +
+            card('', 'Workspace', 'Status tim & koneksi', 'akGo(\'team\')');
+    }
+}
+
+function akRenderItems() {
+    const box = akEl('ak-items-list');
+    if (!box) return;
+    if (!AK.items.length) {
+        box.innerHTML = '<div class="bg-white border border-zinc-200 rounded-2xl p-6 text-center text-xs text-zinc-500">' +
+            (akIsOperator() ? 'Belum ada barang. Ketuk “Tambah Barang” untuk mulai.' : 'Belum ada barang terdaftar.') + '</div>';
         return;
     }
-    const order = akCariTiket(tiket);
-    if (!order || order.status !== 'menunggu') return;
-    if (!confirm(`Tolak kode ${order.tiket}?`)) return;
-    const u = akUser();
-    order.status = 'ditolak';
-    order.diterimaAt = akNow();
-    order.oleh = u ? u.nama : 'Operator';
-    akPushEvent('order-status', { tiket: order.tiket, status: 'ditolak', oleh: order.oleh });
-    saveStore();
-    akRenderOrders();
-    notify(`Kode ${order.tiket} ditolak`);
+    box.innerHTML = AK.items.map(item => {
+        const low = item.stock <= 3;
+        return '<button onclick="akOpenItem(\'' + akEsc(item.id) + '\')" class="w-full text-left bg-white border border-zinc-200 rounded-2xl p-3.5 flex items-center gap-3 tap-scale">' +
+            '<span class="w-10 h-10 rounded-xl bg-zinc-100 flex items-center justify-center shrink-0 text-[11px] font-extrabold text-zinc-500">' + akEsc(akInitials(item.name)) + '</span>' +
+            '<span class="min-w-0 flex-1">' +
+            '<span class="block text-sm font-bold text-zinc-900 truncate">' + akEsc(item.name) + '</span>' +
+            '<span class="block text-[10px] text-zinc-400 font-mono">' + akEsc(item.barcode) + (item.category ? ' · ' + akEsc(item.category) : '') + '</span>' +
+            '<span class="block text-[11px] text-zinc-500 mt-0.5">Beli ' + akMoney(item.buyPrice) + ' · Jual ' + akMoney(item.sellPrice) + '</span>' +
+            '</span>' +
+            '<span class="text-right shrink-0">' +
+            '<span class="block text-sm font-extrabold ' + (low ? 'text-rose-600' : 'text-zinc-900') + '">' + item.stock + '</span>' +
+            '<span class="block text-[9px] font-bold uppercase tracking-wide text-zinc-400">stok</span>' +
+            '</span></button>';
+    }).join('');
 }
 
-/* ------------------------------------------------------------------- chat */
-function akContacts() {
-    const me = akUser();
-    return AK_USERS.filter(u => !me || u.id !== me.id);
+function akScanCard(scan, compact) {
+    const statusMap = {
+        new: ['Baru', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+        received: ['Diterima', 'bg-zinc-100 text-zinc-700 border-zinc-200'],
+        registered: ['Terdaftar', 'bg-indigo-50 text-indigo-700 border-indigo-200'],
+        ignored: ['Diabaikan', 'bg-zinc-100 text-zinc-500 border-zinc-200']
+    };
+    const st = statusMap[scan.status] || statusMap.new;
+    const item = scan.item;
+    return '<div class="bg-white border border-zinc-200 rounded-2xl p-3.5 space-y-2">' +
+        '<div class="flex items-start justify-between gap-2">' +
+        '<div class="min-w-0">' +
+        '<p class="text-base font-extrabold font-mono tracking-wide text-zinc-900">' + akEsc(scan.barcode) + '</p>' +
+        '<p class="text-[11px] text-zinc-500">' + akEsc(scan.scannerName || 'Scanner') + ' · ' + akAgo(scan.at) + '</p>' +
+        '</div>' +
+        '<span class="px-2 py-1 rounded-full border text-[10px] font-bold shrink-0 ' + st[1] + '">' + st[0] + '</span>' +
+        '</div>' +
+        (item
+            ? '<div class="rounded-xl bg-zinc-50 border border-zinc-200/80 p-2.5">' +
+              '<p class="text-xs font-bold text-zinc-900 truncate">' + akEsc(item.name) + '</p>' +
+              '<p class="text-[10px] text-zinc-500 mt-0.5">Stok ' + item.stock + ' · Beli ' + akMoney(item.buyPrice) + ' · Jual ' + akMoney(item.sellPrice) + '</p>' +
+              '</div>'
+            : '<div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5">' +
+              '<p class="text-[11px] font-bold text-amber-800">Barang belum terdaftar</p>' +
+              '<p class="text-[10px] text-amber-700">Isi nama, kategori, stok, dan harga untuk mendaftarkannya.</p>' +
+              '</div>') +
+        (scan.note ? '<p class="text-[10px] text-zinc-500 italic">“' + akEsc(scan.note) + '”</p>' : '') +
+        (akIsOperator() && !compact && scan.status !== 'registered'
+            ? '<div class="flex gap-2 pt-0.5">' +
+              '<button onclick="akOpenItemForm({barcode:\'' + akEsc(scan.barcode) + '\',scanId:\'' + akEsc(scan.id) + '\',name:' + (item ? '\'' + akEsc(item.name).replace(/'/g, '') + '\'' : 'null') + '})" class="flex-1 py-2 rounded-xl bg-zinc-900 text-white text-[11px] font-bold tap-scale">' +
+              (item ? 'Perbarui Barang' : 'Isi Barang') + '</button>' +
+              (scan.status === 'new'
+                  ? '<button onclick="akScanStatus(\'' + akEsc(scan.id) + '\',\'received\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Terima</button>'
+                  : '') +
+              '<button onclick="akChatBarcode(\'' + akEsc(scan.barcode) + '\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Chat</button>' +
+              '</div>'
+            : '') +
+        '</div>';
 }
 
-function akActiveChat() {
-    const me = akUser();
-    const contacts = akContacts();
-    const saved = store.market.chatWith;
-    if (saved && contacts.some(u => u.id === saved)) return saved;
-    const el = document.getElementById('chat-target');
-    const fromSelect = el ? el.value : '';
-    if (fromSelect && contacts.some(u => u.id === fromSelect)) return fromSelect;
-    // Operator otomatis membuka chat ke petugas pertama; petugas ke Operator.
-    if (me && me.peran === 'petugas') return 'syarif';
-    return contacts.length ? contacts[0].id : 'syarif';
+function akRenderInbox() {
+    const box = akEl('ak-inbox-list');
+    if (!box) return;
+    const rows = AK.scans.filter(s => s.status !== 'ignored').slice(0, 8);
+    box.innerHTML = rows.length
+        ? rows.map(s => akScanCard(s, true)).join('')
+        : '<div class="bg-white border border-zinc-200 rounded-2xl p-6 text-center text-xs text-zinc-500">Belum ada kode masuk.</div>';
 }
 
-function akPilihChat(id) {
-    if (!AK_USERS.some(u => u.id === id)) return;
-    store.market.chatWith = id;
-    saveStore();
-    akRenderChat();
-    akMarkRead();
+function akRenderInboxPage() {
+    const box = akEl('ak-inbox-full');
+    if (!box) return;
+    const rows = AK.scans.filter(s => !AK.inboxFilter || s.status === AK.inboxFilter);
+    box.innerHTML = rows.length
+        ? rows.map(s => akScanCard(s)).join('')
+        : '<div class="bg-white border border-zinc-200 rounded-2xl p-6 text-center text-xs text-zinc-500">Tidak ada kode pada filter ini.</div>';
 }
 
-function akChatThread(peer) {
-    const me = akUser();
-    if (!me) return [];
-    const mine = store.market.chats.filter(c => c.dari === me.id && c.ke === peer);
-    const theirs = store.market.inbox.filter(c => c.dari === peer && (c.ke === me.id || !c.ke));
-    return mine.concat(theirs).sort((a, b) => a.at - b.at);
+function akInboxFilter(filter) {
+    AK.inboxFilter = filter;
+    ['new', 'received', 'all'].forEach(key => {
+        const el = akEl('ak-ifilter-' + key);
+        if (!el) return;
+        const on = (filter || 'all') === (key === 'all' ? '' : key);
+        el.className = 'flex-1 py-2 rounded-lg text-[11px] font-bold ' + (on ? 'bg-white text-zinc-900' : 'text-zinc-500');
+    });
+    akRenderInboxPage();
+}
+
+function akRenderStock() {
+    const box = akEl('ak-stock-list');
+    if (!box) return;
+    if (!AK.stock.length) {
+        box.innerHTML = '<div class="bg-white border border-zinc-200 rounded-2xl p-6 text-center text-xs text-zinc-500">Belum ada perubahan stok.</div>';
+        return;
+    }
+    box.innerHTML = AK.stock.slice(0, 60).map(row =>
+        '<div class="bg-white border border-zinc-200 rounded-xl p-3 flex items-center justify-between gap-2">' +
+        '<div class="min-w-0">' +
+        '<p class="text-xs font-bold text-zinc-900 truncate">' + akEsc(row.itemName || 'Barang') + '</p>' +
+        '<p class="text-[10px] text-zinc-500">' + akEsc(row.reason || 'penyesuaian') + ' · ' + akEsc(row.actor) + ' · ' + akAgo(row.at) + '</p>' +
+        '</div>' +
+        '<div class="text-right shrink-0">' +
+        '<p class="text-xs font-extrabold ' + (row.delta > 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (row.delta > 0 ? '+' : '') + row.delta + '</p>' +
+        '<p class="text-[10px] text-zinc-400">' + row.before + ' → ' + row.after + '</p>' +
+        '</div></div>').join('');
+}
+
+function akRenderMyScans() {
+    const box = akEl('ak-my-scans');
+    if (!box) return;
+    const own = AK.scans.filter(s => !AK.user || s.scannerId === AK.user.id).slice(0, 20);
+    box.innerHTML = own.length
+        ? own.map(s => {
+            const label = s.status === 'new' ? 'Menunggu Operator' : (s.status === 'received' ? 'Diterima Operator' : (s.status === 'registered' ? 'Barang terdaftar' : 'Diabaikan'));
+            const color = s.status === 'new' ? 'text-amber-600' : (s.status === 'registered' ? 'text-indigo-600' : 'text-emerald-600');
+            return '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5">' +
+                '<div class="min-w-0"><p class="text-xs font-bold font-mono text-zinc-900">' + akEsc(s.barcode) + '</p>' +
+                '<p class="text-[10px] text-zinc-500">' + (s.item ? akEsc(s.item.name) : 'belum terdaftar') + ' · ' + akClock(s.at) + '</p></div>' +
+                '<span class="text-[10px] font-bold shrink-0 ' + color + '">' + label + '</span></div>';
+        }).join('')
+        : '<p class="text-[11px] text-zinc-500">Belum ada kiriman.</p>';
+}
+
+function akRenderChatRooms() {
+    const box = akEl('ak-chat-rooms');
+    if (!box) return;
+    if (!AK.rooms.length) { box.innerHTML = ''; return; }
+    box.innerHTML = AK.rooms.map(room => {
+        const active = room.id === AK.activeRoom;
+        const other = AK.members.find(m => m.name === room.name);
+        const dot = room.type === 'dm' && other && AK.online[other.id] ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1"></span>' : '';
+        return '<button onclick="akOpenRoom(\'' + akEsc(room.id) + '\')" class="px-3 py-2 rounded-xl border whitespace-nowrap text-[11px] font-bold tap-scale ' +
+            (active ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-700 border-zinc-200') + '">' +
+            dot + (room.type === 'group' ? '# ' : '') + akEsc(room.name) +
+            (room.unread ? ' <span class="ml-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px]">' + room.unread + '</span>' : '') +
+            '</button>';
+    }).join('');
 }
 
 function akRenderChat() {
-    const box = document.getElementById('chat-messages');
+    akShow('ak-chat-gate', !AK.user);
+    akShow('ak-chat', !!AK.user);
+    if (!AK.user) return;
+    akRenderChatRooms();
+    const room = AK.rooms.find(r => r.id === AK.activeRoom);
+    const title = akEl('ak-chat-title');
+    if (title) title.textContent = room ? room.name : 'Chat Tim';
+    akRenderMessages();
+}
+
+function akRenderMessages() {
+    const box = akEl('ak-chat-messages');
     if (!box) return;
-    const me = akUser();
-    if (!me) {
-        box.innerHTML = '<p class="text-xs text-zinc-500 text-center py-6">Masuk sebagai salah satu user untuk mulai chat.</p>';
+    if (!AK.messages.length) {
+        box.innerHTML = '<p class="text-center text-[11px] text-zinc-400 py-8">Belum ada pesan. Mulai percakapan.</p>';
         return;
     }
-    const peer = akActiveChat();
-    const thread = akChatThread(peer);
-    box.innerHTML = thread.length ? thread.map(m => {
-        const own = m.dari === me.id;
-        return `
-        <div class="flex ${own ? 'justify-end' : 'justify-start'}">
-            <div class="max-w-[78%] ${own ? 'bg-zinc-900 text-white rounded-2xl rounded-br-md' : 'bg-white border border-zinc-200 text-zinc-900 rounded-2xl rounded-bl-md'} px-3.5 py-2.5">
-                ${own ? '' : `<p class="text-[10px] font-bold text-zinc-500 mb-0.5">${akEscape(akNama(m.dari))}</p>`}
-                <p class="text-xs leading-relaxed whitespace-pre-wrap break-words">${akEscape(m.teks)}</p>
-                <p class="text-[9px] mt-1 ${own ? 'text-zinc-400' : 'text-zinc-400'} text-right">
-                    ${akTime(m.at)}${own && m.terkirim === false ? ' · menunggu sinyal' : ''}
-                </p>
-            </div>
-        </div>`;
-    }).join('') : `<p class="text-xs text-zinc-500 text-center py-8">Belum ada pesan dengan ${akNama(peer)}.<br>Coba sapa dulu 👋</p>`;
-
-    const head = document.getElementById('chat-peer-name');
-    if (head) head.textContent = akNama(peer);
+    const onlineIds = Object.keys(AK.online);
+    box.innerHTML = AK.messages.map(m => {
+        const mine = m.senderId === AK.user.id;
+        const isBarcode = m.kind === 'barcode';
+        const readBy = (m.readBy || []).filter(id => id !== m.senderId);
+        const status = mine ? (readBy.length ? 'Dibaca ' + readBy.length : 'Terkirim') : '';
+        return '<div class="flex ' + (mine ? 'justify-end' : 'justify-start') + '">' +
+            '<div class="max-w-[85%] rounded-2xl px-3 py-2 ' + (mine ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-900') + '">' +
+            (!mine ? '<p class="text-[10px] font-bold opacity-70 mb-0.5">' + akEsc(m.senderName) + ' · ' + akRoleLabel(m.senderRole) + '</p>' : '') +
+            (isBarcode
+                ? '<button onclick="akOpenBarcodeCard(\'' + akEsc(m.barcode) + '\')" class="block text-left w-full">' +
+                  '<span class="text-[9px] font-bold uppercase tracking-wider opacity-60">Kartu Barcode</span>' +
+                  '<span class="block font-extrabold font-mono tracking-wide text-sm">' + akEsc(m.barcode) + '</span>' +
+                  '<span class="block text-[10px] opacity-70 mt-0.5">' + (akIsOperator() ? 'Ketuk untuk isi barang' : 'Ketuk untuk lihat status') + '</span>' +
+                  '</button>'
+                : '<p class="text-sm whitespace-pre-wrap break-words">' + akEsc(m.body || '') + '</p>') +
+            '<p class="text-[9px] opacity-60 mt-1 text-right">' + akClock(m.at) + (status ? ' · ' + status : '') + '</p>' +
+            '</div></div>';
+    }).join('');
     box.scrollTop = box.scrollHeight;
+}
 
-    const chips = document.getElementById('chat-contacts');
-    if (chips) {
-        chips.innerHTML = akContacts().map(u => {
-            const aktif = u.id === peer;
-            return `<button type="button" onclick="akPilihChat('${u.id}')" class="flex items-center gap-2 px-3 py-1.5 rounded-full border ${aktif ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-200 bg-white text-zinc-700'} text-[11px] font-bold tap-scale">
-                <span class="w-4 h-4 rounded-full ${u.avatar} text-white text-[8px] font-extrabold flex items-center justify-center">${u.inisial}</span>
-                ${u.nama}
-            </button>`;
-        }).join('');
+function akRenderTeam() {
+    if (!akEl('view-team') || !AK.user) return;
+    if (akEl('ak-team-name')) akEl('ak-team-name').textContent = (AK.workspace && AK.workspace.name) || 'Workspace';
+    if (akEl('ak-team-room')) akEl('ak-team-room').textContent = (AK.workspace && AK.workspace.room) || '—';
+    if (akEl('ak-team-server')) akEl('ak-team-server').textContent = AK.client.baseUrl || '—';
+    if (akEl('ak-team-count')) akEl('ak-team-count').textContent = AK.members.length;
+    if (akEl('ak-team-online')) akEl('ak-team-online').textContent = Object.keys(AK.online).length;
+    if (akEl('ak-team-pending')) akEl('ak-team-pending').textContent = AK.client.pending.length;
+    const live = akEl('ak-team-live');
+    if (live) {
+        const online = AK.client.state === 'online';
+        live.innerHTML = '<span class="w-1.5 h-1.5 rounded-full ' + (online ? 'bg-emerald-400' : 'bg-amber-400') + '"></span>' + (online ? 'online' : 'offline');
+        live.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ' + (online ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/10 text-white');
+    }
+    if (akServerPlugin()) {
+        akRenderServerCard(AK.serverStatus || null);
+        if (!AK.serverStatus) akRefreshServerStatus();
+    }
+    const actions = akEl('ak-team-actions');
+    if (actions) {
+        const btn = (label, sub, action) => '<button onclick="' + action + '" class="text-left p-3.5 rounded-2xl bg-white border border-zinc-200 tap-scale">' +
+            '<span class="block text-xs font-extrabold text-zinc-900">' + label + '</span>' +
+            '<span class="block text-[10px] text-zinc-500 mt-0.5">' + sub + '</span></button>';
+        actions.innerHTML =
+            btn('Scan', 'Kirim barcode', 'akGo(\'scan\')') +
+            btn('Chat', 'Grup & pribadi', 'akGo(\'chat\')') +
+            (akIsOperator() ? btn('Anggota', 'Kelola akun', 'akGo(\'members\')') : btn('Undangan', 'Minta ke Operator', 'akShowPairHelp()')) +
+            btn('Keamanan', 'Password & perangkat', 'akGo(\'security\')');
+    }
+    const box = akEl('ak-team-members');
+    if (box) {
+        box.innerHTML = AK.members.map(m =>
+            '<div class="flex items-center gap-2.5">' +
+            '<span class="relative w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-[10px] font-extrabold text-zinc-600">' + akEsc(akInitials(m.name)) +
+            (AK.online[m.id] ? '<span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>' : '') +
+            '</span>' +
+            '<span class="min-w-0 flex-1"><span class="block text-xs font-bold text-zinc-900 truncate">' + akEsc(m.name) + (m.isMe ? ' (Anda)' : '') + '</span>' +
+            '<span class="block text-[10px] text-zinc-500">' + akRoleLabel(m.role) + (m.status !== 'active' ? ' · nonaktif' : '') + '</span></span>' +
+            '</div>').join('');
     }
 }
 
-function akKirimChat() {
-    if (!akRequireLogin()) return;
-    const me = akUser();
-    const input = document.getElementById('chat-input');
-    const teks = input ? input.value.trim() : '';
-    if (!teks) return;
-    const peer = akActiveChat();
-    const msg = { id: akEventId(), dari: me.id, ke: peer, teks, at: akNow(), terkirim: false };
-    store.market.chats.push(msg);
-    if (input) input.value = '';
-    akPushEvent('chat', msg);
-    saveStore();
-    akRenderChat();
-}
+function akRenderMembersList() {
+    const box = akEl('ak-members-list');
+    if (!box) return;
+    box.innerHTML = AK.members.map(m => {
+        const canManage = akIsOwner() || (akIsOperator() && m.role === 'SCANNER');
+        return '<div class="bg-white border border-zinc-200 rounded-2xl p-3.5">' +
+            '<div class="flex items-start justify-between gap-2">' +
+            '<div class="min-w-0">' +
+            '<p class="text-sm font-bold text-zinc-900 truncate">' + akEsc(m.name) + (m.isMe ? ' (Anda)' : '') + '</p>' +
+            '<p class="text-[11px] text-zinc-500 font-mono">@' + akEsc(m.username) + '</p>' +
+            '<p class="text-[10px] mt-0.5 ' + (m.status === 'active' ? 'text-emerald-600' : 'text-rose-600') + '">' +
+            akRoleLabel(m.role) + ' · ' + (m.status === 'active' ? (AK.online[m.id] ? 'online' : 'aktif') : 'nonaktif') + '</p>' +
+            '</div>' +
+            (canManage && !m.isMe
+                ? '<button onclick="akMemberSheet(\'' + akEsc(m.id) + '\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale shrink-0">Kelola</button>'
+                : '') +
+            '</div></div>';
+    }).join('');
 
-/* Menandai pesan kita sudah sampai server (status centang). */
-function akTandaiTerkirim(id) {
-    const m = store.market.chats.find(c => c.id === id);
-    if (m && !m.terkirim) {
-        m.terkirim = true;
-        saveStore();
-        akRenderChat();
+    const inv = akEl('ak-invites-list');
+    if (inv) {
+        inv.innerHTML = AK.invites.length
+            ? AK.invites.map(i =>
+                '<div class="rounded-xl border border-zinc-200 p-2.5 flex items-center justify-between gap-2">' +
+                '<div class="min-w-0"><p class="text-xs font-extrabold font-mono text-zinc-900">' + akEsc(i.code) + '</p>' +
+                '<p class="text-[10px] text-zinc-500">' + akRoleLabel(i.role) + ' · dipakai ' + i.uses + '/' + i.maxUses + ' · sisa ' + Math.max(0, Math.round((i.expiresAt - Date.now()) / 3600000)) + ' jam</p></div>' +
+                '<div class="flex gap-1.5 shrink-0">' +
+                '<button onclick="akShowPairQr(\'' + akEsc(i.code) + '\')" class="px-2 py-1.5 rounded-lg bg-zinc-900 text-white text-[10px] font-bold tap-scale">QR</button>' +
+                '<button onclick="akRevokeInvite(\'' + akEsc(i.code) + '\')" class="px-2 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-[10px] font-bold tap-scale">Cabut</button>' +
+                '</div></div>').join('')
+            : '<p class="text-[11px] text-zinc-500">Belum ada undangan aktif.</p>';
+    }
+
+    const act = akEl('ak-activity-list');
+    if (act) {
+        act.innerHTML = AK.activity.slice(0, 25).map(a =>
+            '<div class="flex items-start gap-2 text-[11px]">' +
+            '<span class="w-1.5 h-1.5 rounded-full bg-zinc-300 mt-1.5 shrink-0"></span>' +
+            '<span class="min-w-0"><span class="font-bold text-zinc-800">' + akEsc(a.actor) + '</span> ' +
+            '<span class="text-zinc-500">' + akEsc(akActionLabel(a.action)) + '</span>' +
+            '<span class="block text-[9px] text-zinc-400">' + akAgo(a.at) + '</span></span></div>').join('') ||
+            '<p class="text-[11px] text-zinc-500">Belum ada aktivitas.</p>';
     }
 }
 
-/* --------------------------------------------------- sinkron (kode ruang) */
-function akSyncUrl(suffix) {
-    const base = (store.market.syncBase || AK_SYNC.base).replace(/\/+$/, '');
-    const room = (store.market.room || AK_SYNC.room).trim() || AK_SYNC.room;
-    return `${base}/${encodeURIComponent(room)}${suffix || ''}`;
-}
-
-function akTransport() {
-    return window.__akTransport || window.fetch;
-}
-
-/* Kirim satu kejadian ke server ruang. Bila gagal, masuk antrean & dikirim ulang. */
-async function akPushEvent(type, payload) {
-    const me = akUser();
-    const ev = {
-        id: payload && payload.id ? payload.id : akEventId(),
-        type,
-        dari: me ? me.id : 'system',
-        at: akNow(),
-        payload
+function akActionLabel(action) {
+    const map = {
+        'auth.login': 'masuk', 'auth.logout': 'keluar', 'auth.login_failed': 'gagal masuk',
+        'auth.password_change': 'mengganti password', 'member.create': 'menambah anggota',
+        'member.update': 'mengubah anggota', 'member.delete': 'menghapus anggota',
+        'member.reset_password': 'mereset password', 'member.join': 'bergabung lewat undangan',
+        'invite.create': 'membuat undangan', 'invite.revoke': 'mencabut undangan',
+        'item.create': 'menambah barang', 'item.update': 'mengubah barang', 'item.delete': 'menghapus barang',
+        'item.stock': 'mengubah stok', 'scan.status': 'memproses scan',
+        'device.revoke': 'mencabut perangkat', 'session.revoke': 'mencabut sesi',
+        'workspace.pin_rotate': 'membuat PIN baru', 'backup.export': 'mengekspor cadangan',
+        'backup.restore': 'memulihkan cadangan', 'chat.dm_create': 'membuat chat pribadi',
+        'chat.group_create': 'membuat grup chat', 'workspace.create': 'membuat workspace',
+        'workspace.transfer': 'mengalihkan kepemilikan'
     };
-    if (ev.type === 'chat') ev.id = payload.id;
-    store.market.seen[ev.id] = 1;
-    try {
-        const doFetch = akTransport();
-        const res = await doFetch(akSyncUrl(''), {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-            body: JSON.stringify(ev)
-        });
-        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '-'));
-        AK_SYNC.online = true;
-        AK_SYNC.error = '';
-        if (ev.type === 'chat') akTandaiTerkirim(ev.id);
-    } catch (e) {
-        AK_SYNC.online = false;
-        AK_SYNC.error = String(e && e.message || e);
-        store.market.attempts.push(ev);
-        saveStore();
-    }
-    akRenderSyncStatus();
-    return ev;
+    return map[action] || action;
 }
 
-function akApplyEvent(ev) {
-    if (!ev || !ev.id || store.market.seen[ev.id]) return false;
-    const me = akUser();
-    if (!me) return false;
-    store.market.seen[ev.id] = 1;
-    const p = ev.payload || {};
-
-    if (ev.type === 'chat') {
-        if (ev.dari === me.id) return false;
-        if (p.ke && p.ke !== me.id) return false;
-        if (store.market.inbox.some(c => c.id === p.id)) return false;
-        store.market.inbox.push({ id: p.id, dari: ev.dari, ke: p.ke, teks: p.teks, at: p.at || ev.at });
-        // Pesan baru langsung dibuka percakapannya supaya tidak terlewat.
-        if (AK_USERS.some(u => u.id === ev.dari)) store.market.chatWith = ev.dari;
-        return true;
-    }
-    if (ev.type === 'order') {
-        if (ev.dari === me.id) return false;          // kiriman sendiri sudah ada
-        if (!akIsOperator()) return false;            // hanya operator yang menerima kode
-        if (store.market.orders.some(o => o.tiket === p.tiket)) return false;
-        store.market.orders.push({
-            tiket: p.tiket, dari: p.dari, ke: p.ke || 'syarif', kode: p.kode,
-            produk: p.produk, harga: p.harga || 0, qty: p.qty || 1, catatan: p.catatan || '',
-            status: 'menunggu', dikirimAt: p.dikirimAt || ev.at, diterimaAt: 0, oleh: ''
-        });
-        return true;
-    }
-    if (ev.type === 'order-status') {
-        const o = akCariTiket(p.tiket);
-        if (!o || o.dari !== me.id) return false;      // hanya pengirim yang perlu tahu
-        o.status = p.status;
-        o.diterimaAt = ev.at;
-        o.oleh = p.oleh || 'Operator';
-        return true;
-    }
-    return false;
-}
-
-/* Ambil kejadian baru dari server ruang (poll). */
-async function akPoll() {
-    if (AK_SYNC.busy) return;
-    AK_SYNC.busy = true;
-    try {
-        const since = Math.floor((store.market.lastPollAt || (akNow() - 60 * 60 * 1000)) / 1000);
-        const res = await akTransport()(akSyncUrl(`/json?poll=1&since=${since}`), { method: 'GET' });
-        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '-'));
-        const text = await res.text();
-        let changed = false;
-        String(text || '').split('\n').forEach(line => {
-            if (!line.trim()) return;
-            let row;
-            try { row = JSON.parse(line); } catch (e) { return; }
-            if (row.event === 'keepalive' || !row.message) return;
-            let ev;
-            try { ev = JSON.parse(row.message); } catch (e) { return; }
-            if (akApplyEvent(ev)) changed = true;
-        });
-        AK_SYNC.online = true;
-        AK_SYNC.error = '';
-        store.market.lastPollAt = akNow();
-        /* Kirim ulang antrean yang tertunda. */
-        const queue = store.market.attempts.splice(0, store.market.attempts.length);
-        if (changed || queue.length) saveStore();
-        for (const ev of queue) {
-            await akPushEvent(ev.type, ev.payload);
-        }
-        if (changed) {
-            akRenderAll();
-            akNotifyIncoming();
-        }
-    } catch (e) {
-        AK_SYNC.online = false;
-        AK_SYNC.error = String(e && e.message || e);
-    } finally {
-        AK_SYNC.busy = false;
-        akRenderSyncStatus();
-    }
-}
-
-function akStartSync() {
-    if (AK_SYNC.timer) return;
-    akPoll();
-    AK_SYNC.timer = setInterval(akPoll, AK_SYNC.pollMs);
-}
-
-function akStopSync() {
-    if (AK_SYNC.timer) {
-        clearInterval(AK_SYNC.timer);
-        AK_SYNC.timer = null;
-    }
-}
-
-function akRenderSyncStatus() {
-    const el = document.getElementById('sync-status');
-    if (!el) return;
-    const online = AK_SYNC.online;
-    el.innerHTML = `<span class="inline-flex items-center gap-1.5 ${online ? 'text-emerald-600' : 'text-amber-600'} font-semibold">
-        <span class="w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-        ${online ? 'Tersambung · kode ruang aktif' : 'Offline · kirim kode manual tetap bisa'}
-    </span>${AK_SYNC.error ? `<span class="text-[10px] text-zinc-400 ml-1">(${akEscape(AK_SYNC.error)})</span>` : ''}`;
-
-    const pending = document.getElementById('sync-pending');
-    if (pending) {
-        const n = store.market.attempts.length;
-        pending.textContent = n ? `${n} pesan menunggu sinyal` : '';
-        pending.classList.toggle('hidden', n === 0);
-    }
-}
-
-/* Notifikasi sederhana saat ada pesan / kode baru masuk. */
-function akNotifyIncoming() {
-    const me = akUser();
-    if (!me) return;
-    const unread = store.market.inbox.filter(c => c.at > (store.market.readAt[me.id] || 0)).length;
-    const menunggu = akIsOperator()
-        ? store.market.orders.filter(o => o.status === 'menunggu').length
-        : store.market.orders.filter(o => o.dari === me.id && o.status !== 'menunggu').length;
-    const badge = document.getElementById('ak-chat-badge');
+function akUpdateChatBadge() {
+    const unread = AK.rooms.reduce((n, r) => n + (r.unread || 0), 0);
+    AK.chatUnread = unread;
+    const badge = akEl('ak-chat-badge');
     if (badge) {
-        badge.textContent = String(unread);
+        badge.textContent = unread;
         badge.classList.toggle('hidden', unread === 0);
     }
-    if (unread > 0) {
-        sendSystemNotification('Chat AmanahKu', `${unread} pesan baru masuk`, 2001);
+    const nav = akEl('ak-nav-chat-badge');
+    if (nav) {
+        nav.textContent = unread;
+        nav.classList.toggle('hidden', unread === 0);
     }
-    if (menunggu > 0 && akIsOperator()) {
-        sendSystemNotification('Kode Produk Baru', `${menunggu} kode menunggu diterima`, 2002);
-    }
 }
 
-function akMarkRead() {
-    const me = akUser();
-    if (!me) return;
-    store.market.readAt[me.id] = akNow();
-    const badge = document.getElementById('ak-chat-badge');
-    if (badge) badge.classList.add('hidden');
-    saveStore();
-}
-
-
-/* ------------------------------------------------- daftar produk & aktivitas */
-function akRenderProducts() {
-    const box = document.getElementById('ak-product-list');
-    const count = document.getElementById('ak-product-count');
-    const list = store.market.products.slice().reverse();
-    if (count) count.textContent = list.length + ' produk';
-    if (!box) return;
-    box.innerHTML = list.length ? list.map(p => `
-        <button type="button" onclick="akPilihProduk('${akEscape(p.kode)}');akOpenScan();" class="px-3 py-1.5 rounded-full border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 tap-scale">
-            ${akEscape(p.nama)}${p.harga ? ' · ' + Number(p.harga).toLocaleString('id-ID') : ''}
-        </button>`).join('')
-        : '<p class="text-[11px] text-zinc-500">Belum ada produk. Scan produk pertama untuk memulai.</p>';
-}
-
-function akRenderLog() {
-    const box = document.getElementById('ak-log-list');
-    if (!box) return;
-    const list = store.market.log.slice(0, 8);
-    box.innerHTML = list.length ? list.map(l => `
-        <div class="flex items-start gap-2">
-            <span class="w-1.5 h-1.5 rounded-full bg-zinc-300 mt-1.5 shrink-0"></span>
-            <p class="text-[11px] text-zinc-600 leading-relaxed">${akEscape(l.teks)}<span class="text-zinc-400"> · ${akDateTime(l.t)}</span></p>
-        </div>`).join('')
-        : '<p class="text-[11px] text-zinc-500">Belum ada aktivitas.</p>';
-}
-
-/* Badge di navigasi bawah (Toko & Chat) */
 function akRenderNavBadges() {
-    const me = akUser();
-    const unread = me ? store.market.inbox.filter(c => c.at > (store.market.readAt[me.id] || 0)).length : 0;
-    const menunggu = me
-        ? (akIsOperator()
-            ? store.market.orders.filter(o => o.status === 'menunggu').length
-            : store.market.orders.filter(o => o.dari === me.id && o.status !== 'menunggu' && !o.dibaca).length)
-        : 0;
-    const chatBadge = document.getElementById('nav-chat-badge');
-    if (chatBadge) {
-        chatBadge.textContent = String(unread);
-        chatBadge.classList.toggle('hidden', unread === 0);
-    }
-    const tokoBadge = document.getElementById('nav-market-badge');
-    if (tokoBadge) {
-        tokoBadge.textContent = String(menunggu);
-        tokoBadge.classList.toggle('hidden', menunggu === 0);
+    const inbox = AK.scans.filter(s => s.status === 'new').length;
+    const badge = akEl('ak-nav-inbox-badge');
+    if (badge) {
+        badge.textContent = inbox;
+        badge.classList.toggle('hidden', inbox === 0);
     }
 }
 
-/* --------------------------------------------------------------- render all */
-function akRenderAll() {
-    const u = akUser();
-    const loginCard = document.getElementById('ak-login-card');
-    const mainCard = document.getElementById('ak-main-card');
-    if (loginCard) loginCard.classList.toggle('hidden', !!u);
-    if (mainCard) mainCard.classList.toggle('hidden', !u);
-    akRenderLogin();
-
-    const akun = document.getElementById('ak-active-user');
-    if (akun) {
-        akun.innerHTML = u
-            ? `<span class="w-8 h-8 rounded-full ${u.avatar} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">${u.inisial}</span>
-               <span class="min-w-0"><span class="block text-xs font-bold text-zinc-900 truncate">${u.nama}</span>
-               <span class="block text-[10px] text-zinc-500">${AK_ROLE_LABEL[u.peran]}</span></span>`
-            : '';
-    }
-
-    const peranInfo = document.getElementById('ak-role-info');
-    if (peranInfo) {
-        peranInfo.textContent = !u ? ''
-            : u.peran === 'operator'
-                ? 'Kamu Operator: terima kode kiriman, balas chat, dan pantau stok.'
-                : 'Kamu Petugas: scan produk lalu kirim kodenya ke Syarif Operator.';
-    }
-
-    akRenderOrders();
-    akRenderChat();
-    akRenderScanQuickList();
-    akRenderProducts();
-    akRenderLog();
-    akRenderSyncStatus();
-    akNotifyIncoming();
-    akRenderNavBadges();
-
-    const gate = document.getElementById('market-gate');
-    if (gate) gate.classList.toggle('hidden', !!u);
+function akLoading(on) {
+    ['ak-login-error'].forEach(() => {});
+    const buttons = document.querySelectorAll('#view-login button[type="submit"]');
+    buttons.forEach(b => { b.disabled = !!on; b.classList.toggle('opacity-60', !!on); });
 }
 
-/* --------------------------------------------------- kamera (scan barcode) */
-const AK_CAM = { stream: null, raf: 0, detector: null, canvas: null, frame: 0 };
+/* ------------------------------------------------------------ toko tab */
+function akStoreTab(tab) {
+    AK.storeTab = tab;
+    ['items', 'inbox', 'stock'].forEach(key => {
+        akShow('ak-pane-' + key, key === tab);
+        const btn = akEl('ak-tab-' + key);
+        if (!btn) return;
+        const on = key === tab;
+        btn.className = 'flex-1 py-2 rounded-lg text-[11px] font-bold ' + (on ? 'bg-white text-zinc-900' : 'text-zinc-500');
+    });
+    if (tab === 'inbox') akRenderInbox();
+    if (tab === 'stock') akRenderStock();
+    if (tab === 'items') akRenderItems();
+}
 
-/* --------------------------------------------------------- pemindaian gambar */
-function akCanvasFor(src, maxSide) {
-    const w = src.videoWidth || src.naturalWidth || src.width;
-    const h = src.videoHeight || src.naturalHeight || src.height;
-    if (!w || !h) return null;
-    const scale = Math.min(1, maxSide / Math.max(w, h));
+var akSearchTimer = null;
+function akCariBarang(value) {
+    clearTimeout(akSearchTimer);
+    akSearchTimer = setTimeout(async () => {
+        await akLoadItems();
+        akRenderItems();
+    }, 220);
+}
+
+/* ------------------------------------------------------------ scan kirim */
+async function akScanSend(code, note) {
+    const barcode = String(code || '').trim();
+    if (!barcode) return;
+    const now = Date.now();
+    if (AK.cam.last === barcode && now - AK.cam.lastAt < 2500) return;   // cegah kiriman ganda
+    AK.cam.last = barcode;
+    AK.cam.lastAt = now;
+    AK.seenBarcode[barcode] = now;
+
+    const box = akEl('ak-scan-result');
+    const showResult = (state, title, detail) => {
+        if (!box) return;
+        box.className = 'rounded-2xl p-4 border ' + state;
+        box.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider">' + akEsc(title) + '</p>' +
+            '<p class="text-xl font-extrabold font-mono tracking-wide mt-1">' + akEsc(barcode) + '</p>' +
+            '<p class="text-[11px] mt-1 leading-relaxed">' + detail + '</p>';
+        box.classList.remove('hidden');
+    };
+
+    if (AK.client.state !== 'online' || !AK.user) {
+        AK.client.queue('scan', { barcode, note: note || null });
+        showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (offline)',
+            'Kode akan terkirim otomatis begitu HP kembali terhubung ke server Operator.');
+        akRenderAll();
+        return;
+    }
+
+    try {
+        const r = await AK.client.request('POST', '/api/scans', {
+            barcode, note: note || null, clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
+        });
+        if (r.status !== 200) {
+            showResult('bg-rose-50 border-rose-200 text-rose-900', 'Gagal mengirim', akEsc((r.json && r.json.message) || 'Coba lagi.'));
+            return;
+        }
+        const scan = r.json.scan;
+        AK.scans.unshift(scan);
+        if (scan.item) {
+            showResult('bg-emerald-50 border-emerald-200 text-emerald-900', 'Terkirim ke Operator',
+                'Barang: <b>' + akEsc(scan.item.name) + '</b> · stok ' + scan.item.stock +
+                ' · beli ' + akMoney(scan.item.buyPrice) + ' · jual ' + akMoney(scan.item.sellPrice));
+        } else {
+            showResult('bg-indigo-50 border-indigo-200 text-indigo-900', 'Terkirim — barang baru',
+                'Barcode belum terdaftar. Operator akan mengisi nama, kategori, stok, dan harganya.');
+        }
+        akRenderMyScans();
+        akRenderAll();
+        if (window.Android && window.Android.vibrate) { try { window.Android.vibrate(40); } catch (e) {} }
+    } catch (e) {
+        AK.client.queue('scan', { barcode, note: note || null });
+        showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean',
+            'Server tidak terjangkau. Kode dikirim otomatis saat koneksi pulih.');
+    }
+}
+
+function akScanManual() {
+    const input = akEl('ak-scan-manual');
+    if (!input) return;
+    const value = (input.value || '').trim();
+    if (!value) { akNotify('Ketik barcode dulu'); return; }
+    input.value = '';
+    akScanSend(value);
+}
+
+function akScanStatus(id, status) {
+    AK.client.request('POST', '/api/scans/' + encodeURIComponent(id) + '/status', { status })
+        .then(r => {
+            if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal memperbarui'); return; }
+            const idx = AK.scans.findIndex(s => s.id === id);
+            if (idx >= 0) AK.scans[idx] = r.json.scan;
+            akRenderInboxPage();
+            akRenderInbox();
+            akRenderAll();
+        });
+}
+
+/* ----------------------------------------------------------- kamera */
+function akDecodeFrame(source, maxSide) {
+    if (typeof akDecodeImage === 'function') {
+        // fungsi lama tetap dipakai (BarcodeDetector/jsQR/AKBarcode 1D)
+        return akDecodeFromCanvas(source, maxSide);
+    }
+    return akDecodeFromCanvas(source, maxSide);
+}
+
+function akDecodeFromCanvas(source, maxSide) {
+    const w = source.videoWidth || source.naturalWidth || source.width;
+    const h = source.videoHeight || source.naturalHeight || source.height;
+    if (!w || !h) return '';
+    const scale = Math.min(1, (maxSide || 900) / Math.max(w, h));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(w * scale));
     canvas.height = Math.max(1, Math.round(h * scale));
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
-    return canvas;
-}
-
-/**
- * Membaca kode dari gambar (video/canvas/img):
- * 1) barcode 1D (EAN-13/EAN-8/UPC/Code-128/Code-39) — kasus barcode produk kemasan,
- * 2) QR (jsQR) — untuk label QR.
- * Keduanya offline, tanpa layanan Google.
- */
-function akDecodeImage(src, maxSide) {
-    const canvas = akCanvasFor(src, maxSide || 900);
-    if (!canvas) return '';
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return '';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     let image = null;
-    try {
-        image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    } catch (e) {
-        return '';
-    }
-    // 1) barcode batang
+    try { image = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (e) { return ''; }
     try {
         if (window.AKBarcode && window.AKBarcode.decode) {
             const code = window.AKBarcode.decode(image);
             if (code) return code;
         }
     } catch (e) {}
-    // 2) QR
     try {
-        const jsQR = window.jsQR || (typeof jsQR !== 'undefined' ? jsQR : null);
-        if (jsQR) {
-            const qr = jsQR(image.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
+        const decoder = window.jsQR || (typeof jsQR !== 'undefined' ? jsQR : null);
+        if (decoder) {
+            const qr = decoder(image.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
             if (qr && qr.data) return qr.data;
         }
     } catch (e) {}
     return '';
 }
 
-function akTerapkanKode(kode, sumber) {
-    const value = String(kode || '').trim();
-    if (!value) return false;
-    document.getElementById('scan-kode').value = value;
-    akIsiProdukDariKode();
-    akStopCamera();
-    notify((sumber || 'Kode') + ' terbaca: ' + value);
-    return true;
+function akScanCamera(on, mode) {
+    if (mode) AK.cam.mode = mode;
+    if (!on) {
+        if (AK.cam.timer) { clearTimeout(AK.cam.timer); AK.cam.timer = 0; }
+        if (AK.cam.stream) {
+            try { AK.cam.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+            AK.cam.stream = null;
+        }
+        const video = akEl('ak-scan-video');
+        if (video) { try { video.pause(); video.srcObject = null; } catch (e) {} }
+        AK.cam.detector = null;
+        const info = akEl('ak-scan-cam-info');
+        if (info) info.textContent = 'Kamera mati';
+        return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        akNotify('Kamera tidak tersedia di perangkat ini — gunakan input manual');
+        return;
+    }
+    const video = akEl('ak-scan-video');
+    if (!video) return;
+    navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    }).then(stream => {
+        AK.cam.stream = stream;
+        video.srcObject = stream;
+        video.setAttribute('playsinline', 'true');
+        return video.play().catch(() => {});
+    }).then(() => {
+        const info = akEl('ak-scan-cam-info');
+        if (info) info.textContent = 'Arahkan kamera ke barcode';
+        if (window.BarcodeDetector) {
+            try {
+                window.BarcodeDetector.getSupportedFormats().then(list => {
+                    const ok = Array.isArray(list) && list.some(f => /ean|upc|code|qr/i.test(f));
+                    AK.cam.detector = ok ? new window.BarcodeDetector() : null;
+                }).catch(() => { AK.cam.detector = null; });
+            } catch (e) { AK.cam.detector = null; }
+        }
+        akScanLoop();
+    }).catch(() => {
+        const info = akEl('ak-scan-cam-info');
+        if (info) info.textContent = 'Izin kamera ditolak';
+        akNotify('Izin kamera ditolak — ketik barcode manual');
+    });
 }
 
-/* Scan dari foto galeri (bila kamera sulit fokus / barcode kecil). */
-function akPilihFotoBarcode() {
-    const input = document.getElementById('scan-photo-input');
-    if (!input) return;
-    input.value = '';
-    input.click();
+function akScanLoop() {
+    const video = akEl('ak-scan-video');
+    if (!video || !AK.cam.stream) return;
+    if (AK.cam.detector && video.readyState >= 2) {
+        AK.cam.detector.detect(video).then(codes => {
+            if (codes && codes.length) {
+                const value = codes[0].rawValue || '';
+                if (value) akOnFrameCode(value);
+            }
+        }).catch(() => {});
+    }
+    const code = akDecodeFromCanvas(video, 900);
+    if (code) akOnFrameCode(code);
+    AK.cam.timer = setTimeout(akScanLoop, 320);
 }
 
-function akScanDariFoto(event) {
+function akOnFrameCode(code) {
+    if (!code) return;
+    const now = Date.now();
+    if (AK.cam.last === code && now - AK.cam.lastAt < 2500) return;
+    if (AK.cam.mode === 'pair') {
+        akApplyPairUri(code);
+        return;
+    }
+    AK.cam.last = code;
+    AK.cam.lastAt = now;
+    const input = akEl('ak-scan-manual');
+    if (input) input.value = code;
+    akScanSend(code);
+}
+
+/* ------------------------------------------------ server lokal di HP ini */
+function akServerPlugin() {
+    try {
+        const cap = window.Capacitor;
+        return cap && cap.Plugins ? (cap.Plugins.AkLocalServer || null) : null;
+    } catch (e) { return null; }
+}
+
+function akRenderServerCard(status) {
+    const card = akEl('ak-server-card');
+    if (!card) return;
+    const plugin = akServerPlugin();
+    akShow('ak-server-card', !!plugin);
+    if (!plugin) return;
+    const pill = akEl('ak-server-pill');
+    const info = akEl('ak-server-info');
+    if (!status) {
+        if (info) info.textContent = 'Memeriksa…';
+        return;
+    }
+    const ips = String(status.ips || '').split(',').filter(Boolean);
+    if (pill) {
+        pill.textContent = status.running ? 'aktif' : 'mati';
+        pill.className = 'px-2 py-1 rounded-full text-[10px] font-bold ' +
+            (status.running ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-600');
+    }
+    if (info) {
+        info.innerHTML = 'port ' + akEsc(status.port || 8787) + ' · ' + (status.clients || 0) + ' HP terhubung' +
+            (ips.length ? '<br>' + ips.map(ip => 'http://' + akEsc(ip) + ':' + akEsc(status.port || 8787)).join('<br>') : '') +
+            (status.error ? '<br><span class="text-rose-600">' + akEsc(status.error) + '</span>' : '');
+    }
+}
+
+async function akRefreshServerStatus() {
+    const plugin = akServerPlugin();
+    if (!plugin) { akNotify('Server lokal hanya tersedia di APK Android'); return null; }
+    try {
+        const status = await plugin.status();
+        akRenderServerCard(status);
+        return status;
+    } catch (e) {
+        akNotify('Gagal membaca status server: ' + (e.message || e));
+        return null;
+    }
+}
+
+const AK_SERVER_PORTS = [8787, 8790, 8791, 8792];
+
+function akAnnounceServer() {
+    const plugin = akServerPlugin();
+    if (!plugin || !plugin.announce) return;
+    const ws = AK.workspace || {};
+    try {
+        plugin.announce({ room: ws.room || '', name: ws.name || '' }).catch(() => {});
+    } catch (e) { /* diabaikan: penemuan otomatis hanya pelengkap */ }
+}
+
+async function akStartLocalServer(silent) {
+    const plugin = akServerPlugin();
+    if (!plugin) { if (!silent) akNotify('Hanya di APK Android'); return null; }
+    let last = null;
+    for (const port of AK_SERVER_PORTS) {
+        try {
+            const status = await plugin.start({ port });
+            last = status;
+            if (status && status.running) {
+                AK.serverStatus = status;
+                AK.localPort = status.port || port;
+                // HP ini servernya sendiri → arahkan klien ke localhost port yang berhasil.
+                AK.client.setBaseUrl('http://127.0.0.1:' + AK.localPort);
+                akRenderServerCard(status);
+                akAnnounceServer();
+                if (!silent) akNotify('Server aktif di port ' + AK.localPort);
+                return status;
+            }
+        } catch (e) { last = null; }
+    }
+    akRenderServerCard(last);
+    if (!silent) akNotify('Server gagal dinyalakan: ' + ((last && last.error) || 'semua port terpakai'));
+    return last;
+}
+
+/* ------------------------------------------- penemuan server otomatis */
+function akDiscoverRow() { return akEl('ak-discover-info'); }
+
+async function akDiscoverServers(timeoutMs) {
+    const plugin = akServerPlugin();
+    if (!plugin || !plugin.discover) return [];
+    try {
+        const res = await plugin.discover({ timeout: timeoutMs || 2000 });
+        const list = JSON.parse((res && res.servers) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+}
+
+function akStopCariServer() {
+    if (AK.discoverTimer) {
+        clearInterval(AK.discoverTimer);
+        AK.discoverTimer = null;
+    }
+}
+
+function akJadwalkanCariServer() {
+    if (!akServerPlugin() || AK.discoverTimer) return;
+    AK.discoverTimer = setInterval(async () => {
+        if (AK.server) { akStopCariServer(); return; }
+        if (AK.discovering) return;
+        AK.discovering = true;
+        try {
+            await akCariServerOtomatis({ silent: true, timeout: 1500, fromLoop: true });
+        } finally {
+            AK.discovering = false;
+        }
+    }, 7000);
+}
+
+/**
+ * Cari server di LAN dan sambungkan otomatis — pengguna tidak perlu mengetik IP.
+ * Bila lebih dari satu server, yang Room ID-nya cocok dengan isian dipilih.
+ */
+async function akCariServerOtomatis(opts) {
+    opts = opts || {};
+    const plugin = akServerPlugin();
+    const info = akDiscoverRow();
+    if (!plugin || !plugin.discover) {
+        if (info && !opts.silent) {
+            info.classList.remove('hidden');
+            info.textContent = 'Pencarian otomatis hanya tersedia di APK Android.';
+        }
+        return [];
+    }
+    if (info) {
+        info.classList.remove('hidden');
+        info.className = 'text-[11px] font-semibold text-zinc-500 mt-2';
+        info.textContent = 'Mencari server di jaringan…';
+    }
+    AK.discoverTriedAt = Date.now();
+    const list = await akDiscoverServers(opts.timeout || 2000);
+    AK.discovered = list;
+    if (!list.length) {
+        if (info) info.textContent = 'Belum ada server. Pastikan HP Operator menyalakan server dan Wi-Fi/hotspot-nya sama.';
+        return [];
+    }
+    const roomField = akEl('ak-join-room');
+    const typedRoom = ((roomField && roomField.value) || '').trim().toUpperCase();
+    const pick = list.find(s => typedRoom && String(s.room || '').toUpperCase() === typedRoom) || list[0];
+    if (roomField && !roomField.value && pick.room) roomField.value = pick.room;
+    const changed = AK.client.baseUrl !== pick.http;
+    AK.client.setBaseUrl(pick.http);
+    if (info) {
+        info.className = 'text-[11px] font-semibold text-emerald-700 mt-2';
+        info.textContent = 'Tersambung otomatis: ' + pick.http +
+            (pick.name ? ' · ' + pick.name : '') + (pick.room ? ' · ' + pick.room : '');
+    }
+    akRenderLoginInfo();
+    if (changed || !opts.fromLoop) akBoot();
+    if (!opts.silent) akNotify('Server ditemukan: ' + pick.http);
+    return list;
+}
+
+async function akStopLocalServer() {
+    const plugin = akServerPlugin();
+    if (!plugin) return null;
+    try {
+        const status = await plugin.stop();
+        akRenderServerCard(status);
+        akNotify('Server lokal dihentikan');
+        return status;
+    } catch (e) {
+        akNotify('Gagal menghentikan server');
+        return null;
+    }
+}
+
+/* --------------------------------------------------------- QR pairing */
+function akSimpanPinRuang(room, pin) {
+    try { localStorage.setItem('amanahku.pair.v1', JSON.stringify({ room, pin, at: Date.now() })); } catch (e) {}
+}
+
+function akPinRuang() {
+    try {
+        const raw = localStorage.getItem('amanahku.pair.v1');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.pin) return null;
+        return parsed;
+    } catch (e) { return null; }
+}
+
+function akShowPairHelp() {
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Minta undangan</h3>' +
+        '<p class="text-xs text-zinc-500 leading-relaxed">Hanya Owner/Operator yang bisa mengundang. Minta mereka membuka <b>Anggota → + Buat</b> lalu pindai QR yang muncul dengan HP ini.</p>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Mengerti</button>');
+}
+
+function akShowPairQr(inviteCode) {
+    let pin = akPinRuang();
+    if (!pin) {
+        const typed = prompt('Masukkan PIN ruang (6 angka) untuk membuat QR pairing:');
+        if (!typed) return;
+        pin = { room: (AK.workspace && AK.workspace.room) || '', pin: typed.trim() };
+        akSimpanPinRuang(pin.room, pin.pin);
+    }
+    const room = (AK.workspace && AK.workspace.room) || pin.room;
+    const code = inviteCode || (AK.invites[0] && AK.invites[0].code) || '';
+    const uri = AK.client.pairUri({ room, pin: pin.pin, invite: code });
+    let svg = '';
+    try { svg = window.AKQR.svg(uri, { quiet: 2 }); } catch (e) { svg = '<p class="text-xs text-rose-600">Gagal membuat QR: ' + akEsc(e.message) + '</p>'; }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Pairing HP Scanner</h3>' +
+        '<p class="text-xs text-zinc-500 mb-3">Pindai QR ini dari HP Scanner (menu Masuk → Pindai QR). HP harus tersambung ke Wi-Fi/hotspot yang sama.</p>' +
+        '<div class="mx-auto w-56 h-56 rounded-2xl bg-white border border-zinc-200 p-2">' + svg + '</div>' +
+        '<div class="mt-3 grid grid-cols-2 gap-2 text-[11px]">' +
+        '<div class="rounded-xl bg-zinc-50 border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase text-zinc-400">Room ID</p><p class="font-extrabold tracking-wider">' + akEsc(room) + '</p></div>' +
+        '<div class="rounded-xl bg-zinc-50 border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase text-zinc-400">PIN</p><p class="font-extrabold tracking-[0.2em]">' + akEsc(pin.pin) + '</p></div>' +
+        '</div>' +
+        (code
+            ? '<div class="mt-2 rounded-xl bg-emerald-50 border border-emerald-200 p-2.5"><p class="text-[9px] font-bold uppercase text-emerald-700">Kode undangan</p><p class="font-extrabold font-mono">' + akEsc(code) + '</p></div>'
+            : '<p class="mt-2 text-[11px] text-amber-700">Belum ada kode undangan — buat dulu di menu Anggota.</p>') +
+        '<p class="mt-2 text-[10px] text-zinc-400">Alamat server: ' + akEsc(AK.client.baseUrl) + '</p>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
+}
+
+function akApplyPairUri(uri) {
+    const text = String(uri || '');
+    if (text.indexOf('amanahku://pair') !== 0) {
+        akNotify('QR bukan QR pairing AmanahKu');
+        return;
+    }
+    const query = text.split('?')[1] || '';
+    const params = {};
+    query.split('&').forEach(pair => {
+        const [k, v] = pair.split('=');
+        if (k) params[k] = decodeURIComponent(v || '');
+    });
+    if (params.h) {
+        const base = 'http://' + params.h;
+        AK.client.setBaseUrl(base);
+    }
+    if (akEl('ak-join-room') && params.r) akEl('ak-join-room').value = params.r;
+    if (akEl('ak-join-pin') && params.n) akEl('ak-join-pin').value = params.n;
+    if (akEl('ak-join-invite') && params.i) akEl('ak-join-invite').value = params.i;
+    akScanCamera(false);
+    akGo('login');
+    akNotify('Data pairing terisi — lengkapi nama, username, dan password');
+}
+
+function akScanPairingQr() {
+    akGo('login');
+    AK.cam.mode = 'pair';
+    akScanCamera(true, 'pair');
+    akNotify('Arahkan kamera ke QR pairing di HP Operator');
+}
+
+async function akBuatUndangan() {
+    const role = akIsOwner() ? (prompt('Role undangan: SCANNER atau OPERATOR', 'SCANNER') || 'SCANNER').toUpperCase() : 'SCANNER';
+    if (role !== 'SCANNER' && role !== 'OPERATOR') { akNotify('Role hanya SCANNER atau OPERATOR'); return; }
+    const r = await AK.client.request('POST', '/api/invites', { role, ttlHours: 48, maxUses: 1 });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal membuat undangan'); return; }
+    await akLoadInvites();
+    akRenderMembersList();
+    akShowPairQr(r.json.invite.code);
+}
+
+async function akRevokeInvite(code) {
+    if (!confirm('Cabut undangan ' + code + '?')) return;
+    await AK.client.request('DELETE', '/api/invites/' + encodeURIComponent(code));
+    await akLoadInvites();
+    akRenderMembersList();
+}
+
+/* ------------------------------------------------------ form barang */
+function akSheetOpen(html) {
+    const sheet = akEl('ak-sheet');
+    const body = akEl('ak-sheet-body');
+    if (!sheet || !body) return;
+    body.innerHTML = html;
+    sheet.classList.remove('hidden');
+    sheet.classList.add('flex');
+}
+
+function akSheetClose() {
+    const sheet = akEl('ak-sheet');
+    if (!sheet) return;
+    sheet.classList.add('hidden');
+    sheet.classList.remove('flex');
+}
+
+function akOpenItemForm(opts) {
+    const o = opts || {};
+    if (!akIsOperator()) { akNotify('Hanya Operator yang boleh mengisi barang'); return; }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">' + (o.id ? 'Ubah Barang' : 'Barang Baru') + '</h3>' +
+        '<p class="text-xs text-zinc-500 mb-3">' + (o.scanId ? 'Diisi dari scan masuk — setelah disimpan status scan menjadi terdaftar.' : 'Lengkapi data barang.') + '</p>' +
+        '<form onsubmit="akSaveItem(event)" class="space-y-2.5">' +
+        '<input type="hidden" id="ak-item-id" value="' + akEsc(o.id || '') + '">' +
+        '<input type="hidden" id="ak-item-scan" value="' + akEsc(o.scanId || '') + '">' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Barcode</span>' +
+        '<input id="ak-item-barcode" value="' + akEsc(o.barcode || '') + '" ' + (o.id ? '' : '') + ' class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm font-mono"></label>' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Nama barang</span>' +
+        '<input id="ak-item-name" value="' + akEsc(o.name || '') + '" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm"></label>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Kategori</span>' +
+        '<input id="ak-item-category" value="' + akEsc(o.category || '') + '" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm"></label>' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Stok</span>' +
+        '<input id="ak-item-stock" inputmode="numeric" value="' + (o.stock === undefined ? '0' : o.stock) + '" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm"></label>' +
+        '</div>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Harga beli</span>' +
+        '<input id="ak-item-buy" inputmode="numeric" value="' + (o.buyPrice === undefined ? '' : o.buyPrice) + '" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm"></label>' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Harga jual</span>' +
+        '<input id="ak-item-sell" inputmode="numeric" value="' + (o.sellPrice === undefined ? '' : o.sellPrice) + '" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm"></label>' +
+        '</div>' +
+        '<label class="block"><span class="text-[11px] font-semibold text-zinc-600">Foto barang (opsional)</span>' +
+        '<input id="ak-item-photo" type="file" accept="image/*" onchange="akItemPhoto(event)" class="mt-1 w-full text-[11px]">' +
+        '<div id="ak-item-photo-preview" class="mt-2"></div></label>' +
+        '<p id="ak-item-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>' +
+        '<div class="grid grid-cols-2 gap-2 pt-1">' +
+        '<button type="button" onclick="akSheetClose()" class="py-3 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-700 tap-scale">Batal</button>' +
+        '<button type="submit" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan</button>' +
+        '</div></form>');
+    AK.itemPhoto = o.photo || null;
+    if (o.photo) akEl('ak-item-photo-preview').innerHTML = '<img src="' + akEsc(o.photo) + '" class="w-20 h-20 object-cover rounded-xl border border-zinc-200">';
+}
+
+function akItemPhoto(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onerror = () => notify('Gagal membaca foto');
     reader.onload = () => {
         const img = new Image();
-        img.onerror = () => notify('Berkas bukan gambar');
         img.onload = () => {
-            const kode = akDecodeImage(img, 1400);
-            if (!kode) {
-                notify('Barcode tidak terbaca — coba foto lebih dekat/terang, atau ketik kodenya');
-                return;
-            }
-            akTerapkanKode(kode, 'Barcode');
+            const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            AK.itemPhoto = canvas.toDataURL('image/jpeg', 0.7);
+            const box = akEl('ak-item-photo-preview');
+            if (box) box.innerHTML = '<img src="' + AK.itemPhoto + '" class="w-20 h-20 object-cover rounded-xl border border-zinc-200">';
         };
         img.src = reader.result;
     };
     reader.readAsDataURL(file);
 }
 
-function akKameraDidukung() {
-    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-}
-
-function akOpenCamera() {
-    if (!akKameraDidukung()) {
-        notify('Kamera tidak tersedia — ketik kode produk manual');
+async function akSaveItem(event) {
+    if (event) event.preventDefault();
+    const id = akEl('ak-item-id').value;
+    const payload = {
+        barcode: (akEl('ak-item-barcode').value || '').trim(),
+        name: (akEl('ak-item-name').value || '').trim(),
+        category: (akEl('ak-item-category').value || '').trim(),
+        stock: Number(akEl('ak-item-stock').value || 0),
+        buyPrice: Number(akEl('ak-item-buy').value || 0),
+        sellPrice: Number(akEl('ak-item-sell').value || 0)
+    };
+    if (AK.itemPhoto) payload.photo = AK.itemPhoto;
+    const err = akEl('ak-item-error');
+    err.classList.add('hidden');
+    const res = id
+        ? await AK.client.request('PATCH', '/api/items/' + encodeURIComponent(id), payload)
+        : await AK.client.request('POST', '/api/items', payload);
+    if (res.status !== 200) {
+        err.textContent = (res.json && res.json.message) || 'Gagal menyimpan barang';
+        err.classList.remove('hidden');
         return;
     }
-    const box = document.getElementById('scan-camera-box');
-    const video = document.getElementById('scan-video');
-    if (!box || !video) return;
-    box.classList.remove('hidden');
-    navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-            audio: false
-        })
-        .then(stream => {
-            AK_CAM.stream = stream;
-            video.srcObject = stream;
-            video.setAttribute('playsinline', 'true');
-            return video.play().catch(() => {});
-        })
-        .then(() => {
-            // Pemindai cadangan (EAN/Code-128/Code-39/QR) selalu aktif, jadi HP tanpa
-            // BarcodeDetector tetap bisa scan barcode produk.
-            if (window.BarcodeDetector) {
-                try {
-                    window.BarcodeDetector.getSupportedFormats().then(list => {
-                        const didukung = Array.isArray(list) && list.some(f => /ean|upc|code/i.test(f));
-                        AK_CAM.detector = didukung ? new window.BarcodeDetector() : null;
-                    }).catch(() => { AK_CAM.detector = null; });
-                } catch (e) {
-                    AK_CAM.detector = null;
-                }
-            }
-            akScanLoop();
-        })
-        .catch(() => {
-            akStopCamera();
-            notify('Izin kamera ditolak — ketik kode produk manual');
-        });
-}
-
-function akScanLoop() {
-    const video = document.getElementById('scan-video');
-    const box = document.getElementById('scan-camera-box');
-    if (!video || !box || box.classList.contains('hidden')) return;
-    AK_CAM.frame++;
-
-    // 1) BarcodeDetector bawaan HP (kalau ada & mendukung) — cepat bila tersedia.
-    if (AK_CAM.detector && video.readyState >= 2) {
-        AK_CAM.detector.detect(video).then(codes => {
-            if (codes && codes.length) {
-                const value = codes[0].rawValue || '';
-                if (value && !document.getElementById('scan-kode').value) {
-                    akTerapkanKode(value, 'Barcode');
-                }
-            }
-        }).catch(() => {});
-    }
-
-    // 2) Decoder offline sendiri (EAN-13/8, UPC, Code-128, Code-39, QR) — SELALU jalan,
-    //    jadi barcode batang tetap terbaca walau HP tidak punya BarcodeDetector.
-    if (video.readyState >= 2 && AK_CAM.frame % 2 === 0) {
-        const kode = akDecodeImage(video, 900);
-        if (kode) return;   // akTerapkanKode() sudah menghentikan kamera
-    }
-    AK_CAM.raf = setTimeout(akScanLoop, 350);
-}
-
-function akStopCamera() {
-    if (AK_CAM.raf) {
-        clearTimeout(AK_CAM.raf);
-        AK_CAM.raf = 0;
-    }
-    if (AK_CAM.stream) {
-        try { AK_CAM.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-        AK_CAM.stream = null;
-    }
-    const video = document.getElementById('scan-video');
-    if (video) { try { video.pause(); video.srcObject = null; } catch (e) {} }
-    const box = document.getElementById('scan-camera-box');
-    if (box) box.classList.add('hidden');
-    AK_CAM.detector = null;
-}
-
-/* ------------------------------------------------------------ tab & sambungan */
-function akOpenMarket() {
-    switchTab('market');
+    const scanId = akEl('ak-item-scan').value;
+    if (scanId) await AK.client.request('POST', '/api/scans/' + encodeURIComponent(scanId) + '/status', { status: 'registered' });
+    akSheetClose();
+    AK.itemPhoto = null;
+    await akLoadItems();
+    await akLoadScans();
+    await akLoadStock();
     akRenderAll();
-    akMarkRead();
+    akRenderInboxPage();
+    akNotify('Barang disimpan');
 }
 
-function akOpenChat() {
-    switchTab('chat');
-    akRenderChat();
-    akMarkRead();
+async function akOpenItem(id) {
+    const item = AK.items.find(i => i.id === id);
+    if (!item) return;
+    AK.itemDetail = item;
+    akGo('item');
+    const body = akEl('ak-item-body');
+    body.innerHTML = '<div class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2">' +
+        (item.photo ? '<img src="' + akEsc(item.photo) + '" class="w-full h-40 object-cover rounded-xl border border-zinc-200">' : '') +
+        '<p class="text-lg font-extrabold text-zinc-900">' + akEsc(item.name) + '</p>' +
+        '<p class="text-[11px] font-mono text-zinc-500">' + akEsc(item.barcode) + '</p>' +
+        '<div class="grid grid-cols-3 gap-2 pt-1">' +
+        '<div class="rounded-xl bg-zinc-50 p-2.5"><p class="text-[9px] font-bold uppercase text-zinc-400">Stok</p><p class="text-base font-extrabold">' + item.stock + '</p></div>' +
+        '<div class="rounded-xl bg-zinc-50 p-2.5"><p class="text-[9px] font-bold uppercase text-zinc-400">Beli</p><p class="text-[11px] font-extrabold">' + akMoney(item.buyPrice) + '</p></div>' +
+        '<div class="rounded-xl bg-zinc-50 p-2.5"><p class="text-[9px] font-bold uppercase text-zinc-400">Jual</p><p class="text-[11px] font-extrabold">' + akMoney(item.sellPrice) + '</p></div>' +
+        '</div>' +
+        (item.category ? '<p class="text-[11px] text-zinc-500">Kategori: ' + akEsc(item.category) + '</p>' : '') +
+        '</div>' +
+        (akIsOperator()
+            ? '<div class="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5">' +
+              '<h3 class="text-sm font-extrabold text-zinc-900">Ubah Stok</h3>' +
+              '<div class="flex gap-2">' +
+              '<input id="ak-stock-delta" inputmode="numeric" placeholder="contoh: 5 atau -2" class="flex-1 px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">' +
+              '<button onclick="akStockChange()" class="px-4 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan</button>' +
+              '</div>' +
+              '<p class="text-[10px] text-zinc-400">Scan ulang tidak mengubah stok — stok hanya berubah dari form ini.</p>' +
+              '<div class="flex gap-2 pt-1">' +
+              '<button onclick="akOpenItemForm(' + JSON.stringify(item).replace(/"/g, '&quot;') + ')" class="flex-1 py-2.5 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">Ubah Data</button>' +
+              '<button onclick="akDeleteItem(\'' + akEsc(item.id) + '\')" class="px-3 py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold tap-scale">Hapus</button>' +
+              '</div></div>'
+            : '') +
+        '<div class="bg-white border border-zinc-200 rounded-2xl p-4"><h3 class="text-sm font-extrabold text-zinc-900 mb-2">Riwayat Stok</h3>' +
+        '<div id="ak-item-stock-log" class="space-y-1.5"><p class="text-[11px] text-zinc-500">Memuat…</p></div></div>';
+    if (akIsOperator()) {
+        const r = await AK.client.request('GET', '/api/stock-log?itemId=' + encodeURIComponent(item.id));
+        const box = akEl('ak-item-stock-log');
+        if (box) {
+            const rows = (r.json && r.json.log) || [];
+            box.innerHTML = rows.length ? rows.map(row =>
+                '<div class="flex items-center justify-between text-[11px]">' +
+                '<span class="text-zinc-600">' + akAgo(row.at) + ' · ' + akEsc(row.reason) + ' · ' + akEsc(row.actor) + '</span>' +
+                '<span class="font-bold ' + (row.delta > 0 ? 'text-emerald-600' : 'text-rose-600') + '">' + (row.delta > 0 ? '+' : '') + row.delta + ' → ' + row.after + '</span>' +
+                '</div>').join('') : '<p class="text-[11px] text-zinc-500">Belum ada perubahan.</p>';
+        }
+    }
 }
 
-/* Simpan setelan server/kode ruang dari Pengaturan. */
+async function akStockChange() {
+    const input = akEl('ak-stock-delta');
+    const delta = Number((input.value || '').replace(/[^\d-]/g, ''));
+    if (!delta) { akNotify('Isi jumlah perubahan stok'); return; }
+    const item = AK.itemDetail;
+    if (!item) return;
+    const r = await AK.client.request('POST', '/api/items/' + encodeURIComponent(item.id) + '/stock', { delta, reason: 'penyesuaian manual' });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mengubah stok'); return; }
+    AK.itemDetail = r.json.item;
+    await akLoadItems();
+    await akLoadStock();
+    akNotify('Stok diperbarui: ' + r.json.item.stock);
+    akOpenItem(item.id);
+}
+
+async function akDeleteItem(id) {
+    if (!confirm('Hapus barang ini? Riwayat stok tetap tersimpan.')) return;
+    const r = await AK.client.request('DELETE', '/api/items/' + encodeURIComponent(id));
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal menghapus'); return; }
+    await akLoadItems();
+    akGo('market');
+    akNotify('Barang dihapus');
+}
+
+function akOpenBarcodeCard(barcode) {
+    const item = AK.items.find(i => i.barcode === barcode);
+    if (item) { akOpenItem(item.id); return; }
+    if (akIsOperator()) {
+        akOpenItemForm({ barcode });
+        return;
+    }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Barcode ' + akEsc(barcode) + '</h3>' +
+        '<p class="text-xs text-zinc-500">Barang ini belum terdaftar di Toko. Operator akan mengisinya.</p>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
+}
+
+/* --------------------------------------------------------------- chat */
+async function akFetchMessages(roomId) {
+    const r = await AK.client.request('GET', '/api/chat/rooms/' + encodeURIComponent(roomId) + '/messages?limit=80');
+    if (r.status !== 200 || roomId !== AK.activeRoom) return false;
+    AK.messages = r.json.messages || [];
+    const members = r.json.members || [];
+    const el = akEl('ak-chat-members');
+    if (el) {
+        el.innerHTML = members.map(m =>
+            (AK.online[m.id] ? '<span class="text-emerald-600 font-bold">● ' : '<span class="text-zinc-400">○ ') + akEsc(m.name) + '</span>').join(' · ');
+    }
+    akRenderMessages();
+    return true;
+}
+
+async function akOpenRoom(roomId) {
+    AK.activeRoom = roomId;
+    AK.messages = [];
+    akRenderMessages();
+    if (await akFetchMessages(roomId)) {
+        const room = AK.rooms.find(x => x.id === roomId);
+        if (room) room.unread = 0;
+        akUpdateChatBadge();
+        await AK.client.request('POST', '/api/chat/read', { roomId, upTo: Date.now() });
+    }
+}
+
+async function akSendChat() {
+    const input = akEl('ak-chat-input');
+    const text = (input.value || '').trim();
+    if (!text) return;
+    input.value = '';
+    await akKirimPesan({ body: text });
+}
+
+async function akSendBarcodeCard() {
+    const barcode = prompt('Kirim kartu barcode — masukkan nomor barcode:');
+    if (!barcode) return;
+    await akKirimPesan({ barcode: barcode.trim(), body: null });
+}
+
+async function akKirimPesan(payload) {
+    if (!AK.activeRoom) { akNotify('Pilih ruang chat dulu'); return; }
+    if (AK.client.state !== 'online') {
+        AK.client.queue('chat', { roomId: AK.activeRoom, body: payload.body || null, barcode: payload.barcode || null });
+        akNotify('Pesan masuk antrean — dikirim saat tersambung');
+        return;
+    }
+    const r = await AK.client.request('POST', '/api/chat/messages', {
+        roomId: AK.activeRoom, body: payload.body, barcode: payload.barcode || null
+    });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mengirim pesan'); return; }
+    if (!AK.messages.some(m => m.id === r.json.message.id)) AK.messages.push(r.json.message);
+    akRenderMessages();
+    akLoadRooms();
+}
+
+async function akNewDm() {
+    const others = AK.members.filter(m => !m.isMe);
+    if (!others.length) { akNotify('Belum ada anggota lain'); return; }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-2">Chat pribadi</h3>' +
+        others.map(m => '<button onclick="akStartDm(\'' + akEsc(m.id) + '\')" class="w-full text-left px-3 py-2.5 rounded-xl border border-zinc-200 mb-2 text-xs font-bold text-zinc-800 tap-scale">' +
+            akEsc(m.name) + ' · ' + akRoleLabel(m.role) + '</button>').join(''));
+}
+
+async function akStartDm(userId) {
+    const r = await AK.client.request('POST', '/api/chat/dm', { userId });
+    akSheetClose();
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal membuat chat'); return; }
+    await akLoadRooms();
+    akOpenRoom(r.json.room.id);
+}
+
+function akChatBarcode(barcode) {
+    akGo('chat');
+    akKirimPesan({ barcode, body: 'Cek barcode ini' });
+}
+
+function akMarkRead() {
+    if (!AK.user || !AK.activeRoom) return;
+    AK.client.request('POST', '/api/chat/read', { roomId: AK.activeRoom, upTo: Date.now() })
+        .then(() => akLoadRooms())
+        .catch(() => {});
+}
+
+/* ------------------------------------------------------------ anggota */
+async function akLoadMembersPage() {
+    await akLoadMembers();
+    await akLoadInvites();
+    await akLoadActivity();
+    akRenderMembersList();
+    akRenderTeam();
+}
+
+function akOpenAddMember() {
+    if (!akIsOperator()) { akNotify('Hanya Operator/Owner yang bisa menambah akun'); return; }
+    const roles = akIsOwner()
+        ? '<option value="SCANNER">Scanner</option><option value="OPERATOR">Operator</option>'
+        : '<option value="SCANNER">Scanner</option>';
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Tambah Akun</h3>' +
+        '<p class="text-xs text-zinc-500 mb-3">Password sementara diberikan ke anggota; mereka wajib menggantinya saat pertama masuk.</p>' +
+        '<form onsubmit="akCreateMember(event)" class="space-y-2.5">' +
+        '<input id="ak-m-name" placeholder="Nama lengkap" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">' +
+        '<input id="ak-m-username" placeholder="Username (huruf kecil, tanpa spasi)" autocapitalize="none" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">' +
+        '<input id="ak-m-password" placeholder="Password sementara (min. 8, huruf+angka)" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm">' +
+        '<select id="ak-m-role" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm bg-white">' + roles + '</select>' +
+        '<p id="ak-m-error" class="text-[11px] font-semibold text-rose-600 hidden"></p>' +
+        '<div class="grid grid-cols-2 gap-2"><button type="button" onclick="akSheetClose()" class="py-3 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">Batal</button>' +
+        '<button type="submit" class="py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Buat Akun</button></div></form>');
+}
+
+async function akCreateMember(event) {
+    if (event) event.preventDefault();
+    const payload = {
+        name: (akEl('ak-m-name').value || '').trim(),
+        username: (akEl('ak-m-username').value || '').trim().toLowerCase(),
+        password: akEl('ak-m-password').value || '',
+        role: akEl('ak-m-role').value
+    };
+    const err = akEl('ak-m-error');
+    err.classList.add('hidden');
+    const r = await AK.client.request('POST', '/api/members', payload);
+    if (r.status !== 200) {
+        err.textContent = (r.json && r.json.message) || 'Gagal membuat akun';
+        err.classList.remove('hidden');
+        return;
+    }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Akun dibuat</h3>' +
+        '<p class="text-xs text-zinc-500 mb-3">Berikan detail ini ke ' + akEsc(r.json.member.name) + ':</p>' +
+        '<div class="rounded-2xl bg-zinc-900 text-white p-4 space-y-2">' +
+        '<div><p class="text-[10px] uppercase font-bold text-zinc-400">Username</p><p class="font-extrabold font-mono">' + akEsc(r.json.member.username) + '</p></div>' +
+        '<div><p class="text-[10px] uppercase font-bold text-zinc-400">Password sementara</p><p class="font-extrabold font-mono">' + akEsc(r.json.tempPassword) + '</p></div>' +
+        '<div><p class="text-[10px] uppercase font-bold text-zinc-400">Role</p><p class="font-extrabold">' + akRoleLabel(r.json.member.role) + '</p></div>' +
+        '</div>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Selesai</button>');
+    await akLoadMembersPage();
+}
+
+function akMemberSheet(id) {
+    const m = AK.members.find(x => x.id === id);
+    if (!m) return;
+    const roleOptions = akIsOwner()
+        ? '<option value="SCANNER"' + (m.role === 'SCANNER' ? ' selected' : '') + '>Scanner</option>' +
+          '<option value="OPERATOR"' + (m.role === 'OPERATOR' ? ' selected' : '') + '>Operator</option>'
+        : '';
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">' + akEsc(m.name) + '</h3>' +
+        '<p class="text-[11px] text-zinc-500 mb-3 font-mono">@' + akEsc(m.username) + ' · ' + akRoleLabel(m.role) + '</p>' +
+        '<input id="ak-me-name" value="' + akEsc(m.name) + '" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm mb-2">' +
+        (roleOptions ? '<select id="ak-me-role" class="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm mb-2 bg-white">' + roleOptions + '</select>' : '') +
+        '<div class="grid grid-cols-2 gap-2 mt-2">' +
+        '<button onclick="akSimpanMember(\'' + akEsc(id) + '\')" class="py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Simpan</button>' +
+        '<button onclick="akResetPassword(\'' + akEsc(id) + '\')" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">Reset Password</button>' +
+        '<button onclick="akToggleMember(\'' + akEsc(id) + '\',\'' + (m.status === 'active' ? 'disabled' : 'active') + '\')" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">' +
+        (m.status === 'active' ? 'Nonaktifkan' : 'Aktifkan') + '</button>' +
+        '<button onclick="akDeleteMember(\'' + akEsc(id) + '\')" class="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold tap-scale">Hapus</button>' +
+        '</div>' +
+        '<p class="text-[10px] text-zinc-400 mt-2">Menghapus akun menyembunyikannya tetapi seluruh riwayat aktivitas tetap tersimpan.</p>');
+}
+
+async function akSimpanMember(id) {
+    const payload = {};
+    const nameEl = akEl('ak-me-name');
+    const roleEl = akEl('ak-me-role');
+    if (nameEl && nameEl.value.trim()) payload.name = nameEl.value.trim();
+    if (roleEl && roleEl.value) payload.role = roleEl.value;
+    const r = await AK.client.request('PATCH', '/api/members/' + encodeURIComponent(id), payload);
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal menyimpan'); return; }
+    akSheetClose();
+    await akLoadMembersPage();
+    akNotify('Anggota diperbarui');
+}
+
+async function akResetPassword(id) {
+    if (!confirm('Buat password sementara baru? Semua sesi anggota ini akan dicabut.')) return;
+    const r = await AK.client.request('POST', '/api/members/' + encodeURIComponent(id) + '/reset', {});
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal reset'); return; }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Password sementara</h3>' +
+        '<div class="rounded-2xl bg-zinc-900 text-white p-4"><p class="text-[10px] uppercase font-bold text-zinc-400">Password baru</p>' +
+        '<p class="text-xl font-extrabold font-mono">' + akEsc(r.json.tempPassword) + '</p></div>' +
+        '<p class="text-[11px] text-zinc-500 mt-2">Anggota wajib menggantinya saat login berikutnya.</p>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
+}
+
+async function akToggleMember(id, status) {
+    const r = await AK.client.request('PATCH', '/api/members/' + encodeURIComponent(id), { status });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mengubah status'); return; }
+    akSheetClose();
+    await akLoadMembersPage();
+    akNotify(status === 'active' ? 'Akun diaktifkan' : 'Akun dinonaktifkan');
+}
+
+async function akDeleteMember(id) {
+    if (!confirm('Hapus akun ini? Riwayat aktivitas tetap dipertahankan.')) return;
+    const r = await AK.client.request('DELETE', '/api/members/' + encodeURIComponent(id));
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal menghapus'); return; }
+    akSheetClose();
+    await akLoadMembersPage();
+    akNotify('Akun dihapus');
+}
+
+/* ----------------------------------------------------------- keamanan */
+async function akLoadDevices() {
+    const box = akEl('ak-devices-list');
+    if (!box) return;
+    const r = await AK.client.request('GET', '/api/devices');
+    const rows = (r.json && r.json.devices) || [];
+    box.innerHTML = rows.length ? rows.map(d =>
+        '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5">' +
+        '<div class="min-w-0"><p class="text-xs font-bold text-zinc-900 truncate">' + akEsc(d.name) + (d.current ? ' (ini)' : '') + '</p>' +
+        '<p class="text-[10px] text-zinc-500">' + akEsc(d.user || '') + ' · ' + akAgo(d.lastSeen) + (d.revoked ? ' · dicabut' : '') + '</p></div>' +
+        (d.revoked ? '' : '<button onclick="akRevokeDevice(\'' + akEsc(d.id) + '\')" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-[10px] font-bold tap-scale shrink-0">Cabut</button>') +
+        '</div>').join('') : '<p class="text-[11px] text-zinc-500">Belum ada perangkat.</p>';
+}
+
+async function akRevokeDevice(id) {
+    if (!confirm('Cabut akses perangkat ini? HP tersebut harus login ulang.')) return;
+    const r = await AK.client.request('POST', '/api/devices/' + encodeURIComponent(id) + '/revoke');
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mencabut'); return; }
+    await akLoadDevices();
+    akNotify('Perangkat dicabut');
+}
+
+async function akLoadSessions() {
+    const box = akEl('ak-sessions-list');
+    if (!box) return;
+    const r = await AK.client.request('GET', '/api/sessions');
+    const rows = (r.json && r.json.sessions) || [];
+    box.innerHTML = rows.length ? rows.map(s =>
+        '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5">' +
+        '<div class="min-w-0"><p class="text-xs font-bold text-zinc-900">' + akEsc(s.user || '') + (s.current ? ' (ini)' : '') + '</p>' +
+        '<p class="text-[10px] text-zinc-500">masuk ' + akAgo(s.createdAt) + ' · aktif ' + akAgo(s.lastSeen) + '</p></div>' +
+        (s.revoked || s.current ? '' : '<button onclick="akRevokeSession(\'' + akEsc(s.tokenHash) + '\')" class="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-600 text-[10px] font-bold tap-scale shrink-0">Cabut</button>') +
+        '</div>').join('') : '<p class="text-[11px] text-zinc-500">Belum ada sesi.</p>';
+}
+
+async function akRevokeSession(hash) {
+    const r = await AK.client.request('POST', '/api/sessions/' + encodeURIComponent(hash) + '/revoke');
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal mencabut sesi'); return; }
+    await akLoadSessions();
+    akNotify('Sesi dicabut');
+}
+
+async function akRotatePin() {
+    if (!akIsOwner()) { akNotify('Hanya Owner yang bisa membuat PIN baru'); return; }
+    if (!confirm('Buat PIN ruang baru? PIN lama langsung tidak berlaku untuk pairing.')) return;
+    const r = await AK.client.request('POST', '/api/workspace/pin');
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal membuat PIN'); return; }
+    akSimpanPinRuang(r.json.room, r.json.pin);
+    akShow('ak-pin-box', true);
+    if (akEl('ak-pin-value')) akEl('ak-pin-value').textContent = r.json.pin;
+    akNotify('PIN baru dibuat — catat sekarang');
+}
+
+async function akBackup() {
+    const r = await AK.client.request('GET', '/api/backup');
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal membuat cadangan'); return; }
+    const text = JSON.stringify(r.json.backup, null, 2);
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Cadangan Workspace</h3>' +
+        '<p class="text-xs text-zinc-500 mb-2">Salin teks di bawah dan simpan di tempat aman (catatan/berkas). Ukuran ' + Math.round(text.length / 1024) + ' KB.</p>' +
+        '<textarea id="ak-backup-text" readonly class="w-full h-40 rounded-xl border border-zinc-200 p-2 text-[10px] font-mono">' + akEsc(text) + '</textarea>' +
+        '<div class="grid grid-cols-2 gap-2 mt-2">' +
+        '<button onclick="akCopyBackup()" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">Salin</button>' +
+        '<button onclick="akSheetClose()" class="py-2.5 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button></div>');
+}
+
+function akCopyBackup() {
+    const el = akEl('ak-backup-text');
+    if (!el) return;
+    el.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    if (!ok && navigator.clipboard) navigator.clipboard.writeText(el.value).catch(() => {});
+    akNotify(ok ? 'Cadangan disalin' : 'Tekan lama teks lalu Salin');
+}
+
+function akRestorePrompt() {
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Pulihkan Cadangan</h3>' +
+        '<p class="text-xs text-zinc-500 mb-2">Tempel teks cadangan JSON. Data workspace saat ini akan diganti.</p>' +
+        '<textarea id="ak-restore-text" class="w-full h-40 rounded-xl border border-zinc-200 p-2 text-[10px] font-mono" placeholder="{ &quot;app&quot;: &quot;AmanahKu&quot; ... }"></textarea>' +
+        '<div class="grid grid-cols-2 gap-2 mt-2">' +
+        '<button onclick="akSheetClose()" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold tap-scale">Batal</button>' +
+        '<button onclick="akRestoreGo()" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold tap-scale">Pulihkan</button></div>');
+}
+
+async function akRestoreGo() {
+    const el = akEl('ak-restore-text');
+    let parsed;
+    try { parsed = JSON.parse(el.value); } catch (e) { akNotify('Teks cadangan bukan JSON yang sah'); return; }
+    if (!confirm('Ganti seluruh data workspace dengan cadangan ini?')) return;
+    const r = await AK.client.request('POST', '/api/restore', { backup: parsed });
+    if (r.status !== 200) { akNotify((r.json && r.json.message) || 'Gagal memulihkan'); return; }
+    akSheetClose();
+    await akLoadData();
+    akNotify('Cadangan dipulihkan (' + r.json.restored + ' baris)');
+}
+
+/* ---------------------------------------- kompatibilitas pengaturan lama */
 function akSimpanSyncSetting() {
-    const base = document.getElementById('set-sync-base');
-    const room = document.getElementById('set-sync-room');
-    if (base) store.market.syncBase = base.value.trim() || AK_SYNC.base;
-    if (room) store.market.room = (room.value.trim() || AK_SYNC.room).toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-    saveStore();
-    akStopSync();
-    akStartSync();
-    notify('Kode ruang & server disimpan');
+    const base = akEl('set-sync-base');
+    if (base && base.value.trim()) AK.client.setBaseUrl(base.value.trim());
+    if (AK.client.token) {
+        AK.client.disconnect();
+        AK.client.connect();
+    } else {
+        akBoot();
+    }
+    akNotify('Alamat server disimpan');
 }
 
 function akResetMarket() {
-    if (!confirm('Hapus semua data scan, kiriman kode, dan chat lokal?')) return;
-    store.market = marketDefaults();
-    store.market.user = akUser() ? store.market.user : null;
-    store.market.user = null;
-    saveStore();
+    if (!confirm('Hapus sesi & antrean lokal di HP ini? Data di server tidak terhapus.')) return;
+    AK.client.pending = [];
+    try { localStorage.removeItem('amanahku.team.queue.v1'); } catch (e) {}
+    AK.client.clearSession();
+    AK.user = null;
+    AK.workspace = null;
     akRenderAll();
-    notify('Data scan & chat dibersihkan');
+    akGo('login');
+}
+
+/** Impor produk dari versi lama (store.market.products) ke server. */
+async function akImporProdukLama() {
+    if (!akIsOperator()) { akNotify('Masuk sebagai Operator dulu'); return; }
+    let products = [];
+    try {
+        const raw = localStorage.getItem('syarif_workspace_v2');
+        const parsed = raw ? JSON.parse(raw) : null;
+        products = (parsed && parsed.market && Array.isArray(parsed.market.products)) ? parsed.market.products : [];
+    } catch (e) { products = []; }
+    if (!products.length) { akNotify('Tidak ada produk lama di HP ini'); return; }
+    let masuk = 0, lewat = 0;
+    for (const p of products) {
+        const kode = String(p.kode || '').trim();
+        if (!kode) continue;
+        const r = await AK.client.request('POST', '/api/items', {
+            barcode: kode, name: p.nama || ('Produk ' + kode), category: '', stock: 0,
+            buyPrice: 0, sellPrice: Number(p.harga || 0)
+        });
+        if (r.status === 200) masuk++; else lewat++;
+    }
+    await akLoadItems();
+    akRenderAll();
+    akNotify('Impor selesai: ' + masuk + ' produk masuk, ' + lewat + ' dilewati');
+}
+
+/* --------------------------------------------------- pemindaian berkala */
+function akPoll() {
+    if (!AK.user) { akBoot(); return; }
+    if (AK.client.state !== 'online') AK.client.connect();
+    AK.client.flushQueue();
+    akLoadData();
 }

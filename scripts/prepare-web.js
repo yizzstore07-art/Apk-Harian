@@ -16,7 +16,8 @@ let html = fs.readFileSync(path.join(root, 'www-src', 'index.html'), 'utf8');
 const checks = [
   ['tailwind.css', /<link rel="stylesheet" href="tailwind.css">/],
   ['triggerReminderAlert native', /isNativeAlarmEngine\(\) && !String\(key\)\.startsWith\('test-'\)\) return;/],
-  ['penanda modul toko', /\/\*__MARKET__\*\//],
+  ['penanda modul tim', /\/\*__MARKET__\*\//],
+  ['penanda tampilan tim', /<!--__TEAM_VIEWS__-->/],
   ['library pemindai barcode', /jsQR\.js/],
   ['decoder barcode 1D offline', /barcode1d\.js/],
 ];
@@ -38,15 +39,38 @@ if (/cdn\.tailwindcss\.com|fonts\.googleapis\.com/.test(html)) {
   throw new Error('Masih ada aset CDN di www-src/index.html (harus offline)');
 }
 
-// --- Sisipkan modul fitur toko (www-src/market.js) tepat di penanda /*__MARKET__*/.
-// Modul ini memakai variabel store/saveStore milik index.html, jadi harus berada
-// di dalam <script> yang sama (bukan <script src> terpisah).
-const marketJs = fs.readFileSync(path.join(root, 'www-src', 'market.js'), 'utf8')
-  .replace(/<\/script>/gi, '<\\/script>');
-if (!marketJs.includes('function akOpenScan')) {
-  throw new Error('www-src/market.js tidak memuat fitur scan produk');
+// --- Sisipkan tampilan Tim (login/toko/scan/inbox/chat/anggota/keamanan) ---
+const teamViews = fs.readFileSync(path.join(root, 'www-src', 'team-views.html'), 'utf8');
+for (const id of ['view-login', 'view-team', 'view-market', 'view-scan', 'view-inbox', 'view-item',
+                  'view-chat', 'view-members', 'view-security']) {
+  if (!teamViews.includes('id="' + id + '"')) {
+    throw new Error('www-src/team-views.html tidak memuat ' + id);
+  }
 }
-html = html.replace('/*__MARKET__*/', () => marketJs);  // fungsi: '$' di template literal tidak dianggap pola
+html = html.replace('<!--__TEAM_VIEWS__-->', () => teamViews);
+
+// --- Sisipkan modul Tim tepat di penanda /*__MARKET__*/, berurutan:
+//     kripto → inti server → klien → QR → host server APK → UI.
+// Semua berupa IIFE yang memasang global (AKCrypto, AKCore, AKClient, AKQR, AKServerHost),
+// jadi harus berada di dalam <script> yang sama dengan index.html.
+const bundleFiles = [
+  ['shared/ak-crypto.js', ['hashPassword', 'verifyPassword']],
+  ['shared/ak-core.js', ['createCore']],
+  ['www-src/ak-client.js', ['AKClient']],
+  ['www-src/qrgen.js', ['AKQR']],
+  ['www-src/ak-host.js', ['AKServerHost']],
+  ['www-src/market.js', ['function akScanSend', 'function akStartSync']]
+];
+let bundle = '';
+for (const [rel, musts] of bundleFiles) {
+  const code = fs.readFileSync(path.join(root, rel), 'utf8');
+  for (const m of musts) {
+    if (!code.includes(m)) throw new Error(rel + ' tidak memuat ' + m);
+  }
+  bundle += '\n/* ===== ' + rel + ' ===== */\n' + code + '\n';
+}
+bundle = bundle.replace(/<\/script>/gi, '<\\/script>');
+html = html.replace('/*__MARKET__*/', () => bundle);  // fungsi: '$' di template literal tidak dianggap pola
 
 fs.writeFileSync(path.join(www, 'index.html'), html);
 fs.copyFileSync(path.join(root, 'www-src', 'fonts', 'PlusJakartaSans.ttf'),

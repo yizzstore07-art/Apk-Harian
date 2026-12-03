@@ -33,6 +33,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Plugin server lokal (HTTP + WebSocket + SQLite) untuk HP Operator.
+        registerPlugin(AkLocalServerPlugin.class);
         super.onCreate(savedInstanceState);
         current = this;
         attachBridge();
@@ -54,12 +56,21 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
         if (webView != null) {
             webView.addJavascriptInterface(new AndroidBridge(this), "Android");
+            // Basis data SQLite untuk inti server (shared/ak-core.js) lewat AKNativeStore.
+            webView.addJavascriptInterface(new AkStoreBridge(this), "AKNativeStore");
         }
     }
 
     @Override
     public void onDestroy() {
         if (current == this) current = null;
+        // WebView (tempat inti server berjalan) ikut dihancurkan, jadi port LAN ditutup
+        // agar tidak menyisakan soket yang tidak bisa menjawab.
+        try {
+            AkLocalServerPlugin.shutdownAll();
+        } catch (Exception e) {
+            Log.e(TAG, "gagal menghentikan server lokal", e);
+        }
         super.onDestroy();
     }
 

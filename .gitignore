@@ -4,3 +4,7 @@ android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
+data/
+*.db
+*.db-wal
+*.db-shm

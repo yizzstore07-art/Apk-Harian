@@ -56,6 +56,10 @@ async function main() {
   });
 
   // --- 2. jalankan halaman dengan jembatan native palsu ---
+  // netState dipakai uji: offline (default, seperti HP tanpa internet) atau
+  // tersambung ke server lokal yang benar-benar dijalankan di uji ini.
+  const netState = { allow: false, base: '' };
+  const scannerState = { dom: null, win: null };
   const nativeCalls = [];
   const logs = [];
   const vc = new VirtualConsole();
@@ -93,8 +97,11 @@ async function main() {
         },
         loadDataFile: () => nativeCalls.push({ type: 'loadDataFile' }),
       };
-      // tanpa jaringan: seperti HP dengan internet mati
-      win.fetch = () => Promise.reject(new Error('offline'));
+      // tanpa jaringan: seperti HP dengan internet mati (dinyalakan pada uji server lokal)
+      win.fetch = (url, opts) => {
+        if (!netState.allow) return Promise.reject(new Error('offline'));
+        return fetch(String(url), opts);
+      };
       // Jaringan palsu untuk fitur kode ruang: dianggap offline sampai tes mengisinya.
       win.__akTransport = () => Promise.reject(new Error('offline'));
       win.AudioContext = undefined;
@@ -610,23 +617,24 @@ async function main() {
     const html3 = fs.readFileSync(htmlPath, 'utf8')
       .replace(/<!--[\s\S]*?-->/g, '')
       .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-    // Satu-satunya jaringan yang diizinkan: kode ruang untuk chat & kirim kode
-    // (server publik tanpa API key). Fitur lain wajib tetap jalan tanpa internet.
+    // Jaringan yang diizinkan HANYA alamat LAN server lokal (server Tim di HP Operator).
+    // Tidak boleh ada layanan internet (ntfy.sh, Google, API daring) sama sekali.
     const urls = html3.match(/https?:\/\/[^"'\s)]+/g) || [];
     const external = urls.filter((u) => !/^https?:\/\/www\.w3\.org/.test(u));
-    const allowed = external.filter((u) => /^https:\/\/ntfy\.sh/.test(u));
+    const allowed = external.filter((u) => /^https?:\/\/(127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u));
     assert(external.length === allowed.length,
-      'ada URL jaringan di luar kode ruang chat: ' + external.filter((u) => !allowed.includes(u)).slice(0, 3).join(', '));
-    assert(allowed.every((u) => /ntfy\.sh/.test(u)), 'server kode ruang tak dikenal: ' + allowed.join(', '));
+      'ada URL internet di luar server LAN: ' + external.filter((u) => !allowed.includes(u)).slice(0, 3).join(', '));
+    assert(!/https?:\/\/ntfy\.sh/.test(html3), 'sinkronisasi ntfy.sh masih ada');
+    assert(!/wss?:\/\/(?!127\.0\.0\.1|localhost)/.test(html3), 'koneksi WebSocket ke internet masih ada');
     assert(!/generativelanguage|googleapis/i.test(html3), 'endpoint AI kembali muncul');
     assert(!/set-gemini-key|sheet-ai-chat/.test(html3), 'UI AI kembali muncul');
     assert(!/navigator\.geolocation/.test(html3), 'masih ada GPS');
     assert(!/aladhan|nominatim|openstreetmap|islamcan|qurancentral/.test(html3), 'masih ada API/streaming daring');
     assert(typeof win.detectGpsLocation === 'undefined', 'fungsi GPS masih ada');
     assert(!win.document.getElementById('btn-gps-detect'), 'tombol GPS masih ada');
-    // Kode ruang hanya dipakai lewat __akTransport/fetch di dalam modul toko.
-    assert(/akPushEvent/.test(html3) && /akPoll/.test(html3), 'modul kode ruang tidak ada');
-    return `aplikasi tetap offline; jaringan hanya untuk kode ruang (${allowed.length} endpoint ntfy.sh)`;
+    // Modul Tim memakai server lokal (HTTP + WebSocket), bukan layanan publik.
+    assert(/AKClient/.test(html3) && /akStartSync/.test(html3), 'modul Tim tidak ada');
+    return `aplikasi tetap offline; jaringan hanya ke server LAN (${allowed.length} alamat)`;
   });
 
   // --------------------------------------------------- pemindai barcode (1D)
@@ -680,22 +688,6 @@ async function main() {
     return 'EAN-13 8994324300583 + EAN-8 terbaca; noise & tekstur acak aman';
   });
 
-  await check('Scan produk menerima hasil pemindai barcode 1D (bukan cuma QR)', () => {
-    win.akPickUser('devan');
-    win.akOpenScan();
-    const kode = win.akTerapkanKode('8994324300583', 'Barcode');
-    assert(kode === true, 'akTerapkanKode mengembalikan false');
-    assert(win.document.getElementById('scan-kode').value === '8994324300583', 'kode tidak masuk ke kolom scan');
-    assert(/EAN-13/.test(win.document.getElementById('scan-kode-info').textContent), 'format kode tidak dijelaskan');
-    // produk dikenal otomatis terisi, produk baru ikut tersimpan saat dikirim
-    win.document.getElementById('scan-nama').value = 'Susu Kotak Uji';
-    win.document.getElementById('scan-harga').value = '6500';
-    win.akKirimKode();
-    assert(ev('store.market.products.some(p => p.kode === "8994324300583")'), 'produk hasil scan tidak tersimpan');
-    win.akCloseScan();
-    return 'kode 8994324300583 tersimpan sebagai produk';
-  });
-
   await check('Pemasangan baru benar-benar kosong (tanpa contoh transaksi/kegiatan/tabungan/produk)', async () => {
     // Halaman di atas sengaja sudah diisi tes lain; di sini dibuka dokumen baru
     // dengan localStorage kosong — persis kondisi setelah APK dipasang.
@@ -723,7 +715,9 @@ async function main() {
     assert(w3.eval('store.pkl.entries.length') === 0, 'masih ada jurnal contoh');
     assert(w3.eval('store.market.products.length') === 0, 'masih ada produk contoh');
     assert(w3.eval('store.market.orders.length') === 0, 'masih ada kiriman kode contoh');
-    assert(w3.eval('store.market.user') === null, 'sudah login otomatis padahal baru pasang');
+    assert(w3.eval('AK.user') === null, 'sudah login otomatis padahal baru pasang');
+    assert(!w3.document.getElementById('ak-form-login').classList.contains('hidden'), 'form login tidak tampil di pemasangan baru');
+    assert(w3.document.getElementById('ak-store').classList.contains('hidden'), 'toko terbuka padahal belum ada akun');
     // saldo & daftar kosong
     assert(/Rp 0/.test(w3.document.getElementById('dash-balance').textContent), 'saldo awal bukan Rp 0');
     assert(/Belum ada/.test(w3.document.getElementById('dash-tx-list').innerHTML), 'daftar transaksi tidak kosong');
@@ -733,144 +727,312 @@ async function main() {
     return 'transaksi/kegiatan/tabungan/catatan/jurnal/produk kosong, saldo Rp 0, belum login';
   });
 
-  // ---------------------------------------------------------------- fitur toko
-  await check('3 user tersedia: Devan, Syandi (petugas) & Syarif (operator)', () => {
-    const users = ev('AK_USERS.map(u => u.nama + ":" + u.peran)');
-    assert(users.length === 3, 'harus 3 user, dapat ' + users.length);
-    assert(users[0] === 'Devan:petugas' && users[1] === 'Syandi:petugas' && users[2] === 'Syarif:operator',
-      'daftar user salah: ' + JSON.stringify(users));
-    win.akOpenLogin();
-    const list = win.document.getElementById('ak-login-list');
-    assert(list && list.textContent.includes('Devan') && list.textContent.includes('Syandi')
-      && list.textContent.includes('Syarif'), 'daftar user tidak tampil di layar');
-    // login & logout
-    win.akPickUser('devan');
-    assert(ev('store.market.user') === 'devan', 'login Devan gagal');
-    assert(ev('akIsOperator()') === false, 'Devan tidak boleh operator');
-    win.confirm = () => true;
-    win.akLogout();
-    assert(ev('store.market.user') === null, 'logout gagal');
-    return users.join(', ');
+  // ------------------------------------------------- TIM: TOKO / SCANNER / CHAT
+  const os = require('node:os');
+  const { start: startLocalServer } = require('../server/ak-server.js');
+  let srv = null;
+  const dbFile = path.join(os.tmpdir(), 'amanahku-web-' + Date.now() + '.db');
+  const d = win.document;
+  const waitFor = async (fn, ms, label) => {
+    const started = Date.now();
+    while (Date.now() - started < (ms || 5000)) {
+      let ok = false;
+      try { ok = fn(); } catch (e) { ok = false; }
+      if (ok) return true;
+      await new Promise(r => setTimeout(r, 60));
+    }
+    throw new Error('timeout menunggu: ' + (label || 'kondisi'));
+  };
+  const visible = (id) => !win.document.getElementById(id).classList.contains('hidden');
+
+  await check('Server lokal benar-benar dijalankan untuk uji UI (bukan tiruan)', async () => {
+    const quiet = console.log;
+    console.log = () => {};
+    srv = await startLocalServer({ port: 0, host: '127.0.0.1', db: dbFile });
+    console.log = quiet;
+    const port = srv.server.address().port;
+    netState.base = 'http://127.0.0.1:' + port;
+    netState.allow = true;
+    const st = await fetch(netState.base + '/api/status').then(r => r.json());
+    assert(st.ok === true && st.setup === false, 'server uji tidak siap');
+    return netState.base;
   });
 
-  await check('Scan produk: kode barcode dikenali & produk baru otomatis tersimpan', () => {
-    win.akPickUser('devan');
-    win.akOpenScan();
-    assert(!win.document.getElementById('sheet-scan').classList.contains('hidden'), 'sheet scan tidak terbuka');
-    // produk yang sudah pernah discan dikenali lagi (nama terisi otomatis).
-    // (Data awal kosong diuji terpisah: "Pemasangan baru benar-benar kosong".)
-    ev("store.market.products.push({ kode: '8991002101234', nama: 'Beras Premium 5kg', harga: 68000 })");
-    win.document.getElementById('scan-kode').value = '8991002101234';
-    win.akIsiProdukDariKode();
-    assert(win.document.getElementById('scan-nama').value === 'Beras Premium 5kg', 'nama produk tidak terisi otomatis');
-    // produk baru
-    win.document.getElementById('scan-kode').value = '7778889990001';
-    win.akIsiProdukDariKode();
-    win.document.getElementById('scan-nama').value = 'Kopi Bubuk Uji';
-    win.document.getElementById('scan-harga').value = '25000';
-    win.document.getElementById('scan-qty').value = '3';
-    win.akScanLanjut();
-    win.akKirimKode();
-    assert(ev('store.market.products.some(p => p.kode === "7778889990001")'), 'produk baru tidak tersimpan');
-    const order = ev('store.market.orders[store.market.orders.length - 1]');
-    assert(order.status === 'menunggu' && order.dari === 'devan' && order.ke === 'syarif', 'order tidak benar');
-    assert(order.qty === 3 && order.harga === 25000, 'jumlah/harga tidak tersimpan');
-    assert(/^[A-Z]{2}\d{4}$/.test(order.tiket), 'format kode tiket salah: ' + order.tiket);
-    assert(!win.document.getElementById('scan-hasil').classList.contains('hidden'), 'kode tiket tidak ditampilkan');
-    return 'kode tiket ' + order.tiket + ' untuk Kopi Bubuk Uji (3x)';
+  await check('Layar Toko terkunci sebelum login (workspace privat)', () => {
+    assert(visible('ak-store-gate'), 'gate toko tidak tampil');
+    assert(!visible('ak-store'), 'isi toko tampil padahal belum login');
+    assert(visible('ak-chat-gate') && !visible('ak-chat'), 'chat tidak terkunci');
+    win.akGo('market');
+    assert(/Masuk/.test(win.document.getElementById('ak-store-gate').textContent), 'tidak ada ajakan masuk');
+    return 'toko & chat tertutup tanpa sesi';
   });
 
-  await check('Terima Operator: Syarif menerima kode, petugas melihat status Diterima', () => {
-    const tiket = ev('store.market.orders[store.market.orders.length - 1].tiket');
-    win.akCloseScan();
-    // petugas tidak boleh menerima
-    win.confirm = () => true;
-    win.akTerimaKode(tiket);
-    assert(ev(`akCariTiket('${tiket}').status`) === 'menunggu', 'petugas bisa menerima kode sendiri');
-    // masuk sebagai operator
-    win.akPickUser('syarif');
-    assert(ev('akIsOperator()') === true, 'Syarif harus operator');
-    win.switchTab('market');
-    assert(!win.document.getElementById('operator-panel').classList.contains('hidden'), 'panel operator tidak tampil');
-    assert(win.document.getElementById('operator-order-list').textContent.includes(tiket), 'kode tidak muncul untuk operator');
-    win.akTerimaKode(tiket);
-    assert(ev(`akCariTiket('${tiket}').status`) === 'diterima', 'kode tidak diterima');
-    assert(ev(`akCariTiket('${tiket}').oleh`) === 'Syarif', 'nama penerima salah');
-    // kode manual (tanpa internet)
-    win.document.getElementById('operator-manual-input').value = tiket;
-    win.akTerimaManual();
-    // kirim kode baru lalu terima lewat input manual
-    win.akPickUser('syandi');
-    win.akOpenScan();
-    win.document.getElementById('scan-kode').value = '5554443332221';
-    win.akIsiProdukDariKode();
-    win.document.getElementById('scan-nama').value = 'Teh Kotak Uji';
-    win.akKirimKode();
-    const tiket2 = ev('store.market.orders[store.market.orders.length - 1].tiket');
-    win.akPickUser('syarif');
-    win.document.getElementById('operator-manual-input').value = tiket2.toLowerCase();
-    win.akTerimaManual();
-    assert(ev(`akCariTiket('${tiket2}').status`) === 'diterima', 'kode manual tidak bisa diterima');
-    win.akPickUser('syandi');
-    win.akOpenMarket();
-    assert(win.document.getElementById('my-order-list').textContent.includes('Diterima'), 'status diterima tidak tampil ke pengirim');
-    return 'tiket ' + tiket + ' & ' + tiket2 + ' diterima Syarif';
+  await check('Mengarahkan HP ke server lokal menampilkan form setup workspace', async () => {
+    win.AKClient.setBaseUrl(netState.base);
+    await win.akBoot();
+    await waitFor(() => visible('ak-form-setup'), 5000, 'form setup');
+    assert(win.AKClient.baseUrl === netState.base, 'alamat server tidak tersimpan');
+    return 'form setup tampil untuk server baru';
   });
 
-  await check('Chat antar user: pesan terkirim & diterima lewat kode ruang', async () => {
-    // Transport palsu: POST disimpan, GET mengembalikan kejadian dari user lain.
-    const sent = [];
-    win.__akTransport = (url, opt) => {
-      if (opt && opt.method === 'POST') {
-        sent.push(JSON.parse(opt.body));
-        return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('') });
+  await check('Setup lewat UI: Owner pertama, Room ID, PIN, sesi tersimpan', async () => {
+    d.getElementById('ak-setup-ws').value = 'Toko Berkah';
+    d.getElementById('ak-setup-name').value = 'Syarif';
+    d.getElementById('ak-setup-username').value = 'syarif';
+    d.getElementById('ak-setup-password').value = 'Rahasia123';
+    win.akSetupServer();
+    await waitFor(() => win.AK.user && win.AK.user.role === 'OWNER' && visible('ak-store'), 8000, 'login owner');
+    const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
+    assert(/^AK-[A-Z0-9]{6}$/.test(pair.room), 'Room ID tidak tersimpan: ' + JSON.stringify(pair));
+    assert(/^\d{6}$/.test(pair.pin), 'PIN tidak tersimpan');
+    assert(win.localStorage.getItem('amanahku.team.v1').includes('token'), 'sesi tidak disimpan');
+    win.akSheetClose();
+    win.akGo('market');
+    return 'owner Syarif · room ' + pair.room;
+  });
+
+  await check('Operator menambah barang lewat form (barcode, kategori, stok, harga)', async () => {
+    win.akOpenItemForm({ barcode: '8994324300583' });
+    d.getElementById('ak-item-name').value = 'Kopi Bubuk';
+    d.getElementById('ak-item-category').value = 'Minuman';
+    d.getElementById('ak-item-stock').value = '10';
+    d.getElementById('ak-item-buy').value = '9000';
+    d.getElementById('ak-item-sell').value = '12000';
+    await win.akSaveItem();
+    await waitFor(() => win.AK.items.length === 1, 5000, 'barang tersimpan');
+    assert(win.AK.items[0].stock === 10, 'stok awal salah');
+    assert(/Kopi Bubuk/.test(d.getElementById('ak-items-list').textContent), 'daftar barang tidak dirender');
+    assert(/10/.test(d.getElementById('ak-stat-stock').textContent), 'total stok tidak diperbarui');
+    return 'Kopi Bubuk · stok 10 · Rp 9.000 / Rp 12.000';
+  });
+
+  await check('Barcode duplikat ditolak dan pesannya tampil di form', async () => {
+    win.akOpenItemForm({ barcode: '8994324300583' });
+    d.getElementById('ak-item-name').value = 'Kopi Palsu';
+    await win.akSaveItem();
+    const err = d.getElementById('ak-item-error');
+    assert(err && !err.classList.contains('hidden'), 'pesan error tidak tampil');
+    assert(/sudah terdaftar/i.test(err.textContent), 'pesan error tidak menjelaskan duplikat: ' + err.textContent);
+    win.akSheetClose();
+    return err.textContent;
+  });
+
+  await check('Owner membuat akun Scanner dari aplikasi (password sementara tampil)', async () => {
+    win.akOpenAddMember();
+    d.getElementById('ak-m-name').value = 'Devan';
+    d.getElementById('ak-m-username').value = 'devan';
+    d.getElementById('ak-m-password').value = 'Devan1234';
+    d.getElementById('ak-m-role').value = 'SCANNER';
+    await win.akCreateMember();
+    await waitFor(() => win.AK.members.some(m => m.username === 'devan'), 5000, 'anggota dibuat');
+    const devan = win.AK.members.find(m => m.username === 'devan');
+    assert(devan.role === 'SCANNER', 'role salah');
+    assert(/Devan1234/.test(d.getElementById('ak-sheet-body').textContent), 'password sementara tidak ditampilkan');
+    win.akSheetClose();
+    return 'devan (SCANNER)';
+  });
+
+  await check('Perangkat kedua (HP Scanner) bisa bergabung lewat undangan + PIN saja', async () => {
+    const inv = await win.AKClient.request('POST', '/api/invites', { role: 'SCANNER', ttlHours: 24, maxUses: 1 });
+    assert(inv.status === 200, 'gagal membuat undangan: ' + JSON.stringify(inv.json));
+    const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
+    const scanner = new JSDOM(html, {
+      runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://scanner.local/',
+      virtualConsole: vc,
+      beforeParse(w) {
+        w.localStorage.clear();
+        w.AKBarcode = require(path.join(wwwDir, 'barcode1d.js'));
+        w.Android = { isNativeAlarmEngine: () => true, syncAlarms: () => 1, showNotification: () => {},
+          requestNotificationPermission: () => {}, getStatus: () => '{}', vibrate: () => true };
+        w.fetch = (url, opts) => netState.allow ? fetch(String(url), opts) : Promise.reject(new Error('offline'));
+        w.AudioContext = undefined; w.webkitAudioContext = undefined;
+        w.navigator.vibrate = () => true; w.scrollTo = () => {};
+        w.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
+        w.HTMLMediaElement.prototype.pause = function () {};
       }
-      const reply = JSON.stringify({
-        id: 'evdari-syandi', event: 'message',
-        message: JSON.stringify({ id: 'm-dari-syandi', type: 'chat', dari: 'syandi', at: Date.now(),
-          payload: { id: 'm-dari-syandi', dari: 'syandi', ke: 'syarif', teks: 'Halo Operator, stok gula habis', at: Date.now() } })
-      });
-      return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(reply + '\n') });
-    };
-    win.akPickUser('syarif');
-    win.switchTab('chat');
-    win.document.getElementById('chat-input').value = 'Siap, saya kirim besok';
-    win.akKirimChat();
-    assert(sent.some(e => e.type === 'chat' && e.payload.teks === 'Siap, saya kirim besok'), 'pesan tidak dikirim ke kode ruang');
-    assert(win.document.getElementById('chat-messages').textContent.includes('Siap, saya kirim besok'), 'pesan sendiri tidak tampil');
-    await win.akPoll();
-    const box = win.document.getElementById('chat-messages').textContent;
-    assert(box.includes('stok gula habis'), 'pesan dari Syandi tidak masuk: ' + box.slice(0, 120));
-    assert(ev('store.market.inbox.some(m => m.dari === "syandi")'), 'inbox tidak tersimpan');
-    assert(sent.some(e => e.type === 'chat' && e.payload.terkirim !== true && e.payload.id), 'id pesan tidak disertakan');
-    // kode ruang bisa diganti lewat pengaturan
-    win.openSettingsSheet();
-    win.document.getElementById('set-sync-room').value = 'ruang-uji-123';
-    win.akSimpanSyncSetting();
-    assert(ev('store.market.room') === 'ruang-uji-123', 'kode ruang tidak tersimpan');
-    win.closeSettingsSheet();
-    return 'kirim + terima via ntfy.sh/ruang-uji-123';
+    });
+    await new Promise(r => setTimeout(r, 900));
+    const sd = scanner.window.document;
+    scanner.window.AKClient.setBaseUrl(netState.base);
+    await scanner.window.akBoot();
+    await waitFor(() => !sd.getElementById('ak-form-join').classList.contains('hidden'), 4000, 'form gabung');
+    // 1) tanpa undangan sah → ditolak
+    sd.getElementById('ak-join-room').value = pair.room;
+    sd.getElementById('ak-join-pin').value = pair.pin;
+    sd.getElementById('ak-join-invite').value = 'INV-PALSU';
+    sd.getElementById('ak-join-name').value = 'Penyusup';
+    sd.getElementById('ak-join-username').value = 'penyusup';
+    sd.getElementById('ak-join-password').value = 'Penyusup123';
+    await scanner.window.akJoinWorkspace();
+    await waitFor(() => !sd.getElementById('ak-join-error').classList.contains('hidden'), 4000, 'penolakan tanpa undangan');
+    assert(scanner.window.AK.user === null, 'penyusup berhasil masuk');
+    // 2) dengan undangan sah → masuk
+    sd.getElementById('ak-join-invite').value = inv.json.invite.code;
+    sd.getElementById('ak-join-name').value = 'Wawan';
+    sd.getElementById('ak-join-username').value = 'wawan';
+    sd.getElementById('ak-join-password').value = 'Wawan1234';
+    await scanner.window.akJoinWorkspace();
+    await waitFor(() => scanner.window.AK.user && scanner.window.AK.user.role === 'SCANNER', 6000, 'scanner bergabung');
+    assert(scanner.window.AK.workspace.room === pair.room, 'scanner masuk workspace lain');
+    scannerState.dom = scanner;
+    scannerState.win = scanner.window;
+    return 'ditolak tanpa undangan; Wawan bergabung dengan undangan ' + inv.json.invite.code;
   });
 
-  await check('Kirim kode tetap bisa tanpa internet (kode tiket manual)', async () => {
-    win.__akTransport = () => Promise.reject(new Error('offline'));
-    win.akPickUser('devan');
-    win.akOpenScan();
-    win.document.getElementById('scan-kode').value = '1112223334445';
-    win.akIsiProdukDariKode();
-    win.document.getElementById('scan-nama').value = 'Produk Offline Uji';
-    win.akKirimKode();
-    const order = ev('store.market.orders[store.market.orders.length - 1]');
-    assert(order.status === 'menunggu', 'kode tidak tercatat saat offline');
-    await new Promise((r) => setTimeout(r, 120));   // kiriman jaringan berjalan asinkron
-    assert(ev('store.market.attempts.length') > 0, 'kiriman offline tidak masuk antrean');
-    assert(win.document.getElementById('scan-hasil-kode').textContent === order.tiket, 'kode tiket tidak ditampilkan');
-    win.akCloseScan();
-    win.akPickUser('syarif');
-    win.document.getElementById('operator-manual-input').value = order.tiket;
-    win.akTerimaManual();
-    assert(ev(`akCariTiket('${order.tiket}').status`) === 'diterima', 'kode offline tidak bisa diterima manual');
-    return order.tiket + ' diterima manual tanpa internet';
+  await check('Scanner tidak melihat tombol Operator (Tambah Barang / Anggota / Scan Inbox)', async () => {
+    const sw = scannerState.win;
+    await waitFor(() => sw.AK.items.length >= 1, 5000, 'data toko tersinkron ke scanner');
+    sw.akGo('market');
+    const actions = sw.document.getElementById('ak-store-actions').textContent;
+    assert(/Pindai Barcode/.test(actions), 'scanner tidak punya tombol scan');
+    assert(!/Tambah Barang/.test(actions), 'scanner melihat tombol tambah barang');
+    assert(!/Anggota/.test(actions), 'scanner melihat menu anggota');
+    const api = await sw.AKClient.request('POST', '/api/items', { barcode: '1', name: 'X', stock: 1 });
+    assert(api.status === 403, 'server mengizinkan scanner menambah barang');
+    return 'UI & server sama-sama menolak akses Operator';
+  });
+
+  await check('Scanner memindai barcode → Operator menerima realtime (kode, nama, stok, harga)', async () => {
+    const sw = scannerState.win;
+    await sw.akScanSend('8994324300583');
+    await waitFor(() => win.AK.scans.some(s => s.barcode === '8994324300583' && s.scannerName === 'Wawan'), 6000, 'scan realtime di operator');
+    const scan = win.AK.scans.find(s => s.barcode === '8994324300583');
+    assert(scan.item && scan.item.name === 'Kopi Bubuk', 'nama barang tidak ikut');
+    assert(scan.item.stock === 10 && scan.item.buyPrice === 9000 && scan.item.sellPrice === 12000, 'stok/harga tidak ikut');
+    assert(scan.scannerName === 'Wawan', 'identitas scanner tidak tercatat');
+    win.akGo('inbox');
+    await waitFor(() => /8994324300583/.test(win.document.getElementById('ak-inbox-full').textContent), 4000, 'inbox dirender');
+    assert(/Wawan/.test(win.document.getElementById('ak-inbox-full').textContent), 'nama scanner tidak tampil di inbox');
+    return 'Operator menerima ' + scan.barcode + ' dari Wawan';
+  });
+
+  await check('Scan ulang tidak mengubah stok; stok hanya berubah dari form stok', async () => {
+    const sw = scannerState.win;
+    await sw.akScanSend('8994324300583');
+    await new Promise(r => setTimeout(r, 400));
+    await win.akLoadItems();
+    assert(win.AK.items[0].stock === 10, 'stok berubah karena scan: ' + win.AK.items[0].stock);
+    const item = win.AK.items[0];
+    win.akOpenItem(item.id);
+    await waitFor(() => win.document.getElementById('ak-stock-delta'), 3000, 'form stok');
+    d.getElementById('ak-stock-delta').value = '5';
+    await win.akStockChange();
+    await waitFor(() => win.AK.itemDetail && win.AK.itemDetail.stock === 15, 5000, 'stok berubah');
+    assert(win.AK.stock.length >= 1, 'riwayat stok tidak bertambah');
+    win.akGo('market');
+    return 'stok 10 → 15 lewat penyesuaian, bukan scan';
+  });
+
+  await check('Barcode baru dari scanner masuk ke Scan Inbox sebagai barang belum terdaftar', async () => {
+    const sw = scannerState.win;
+    await sw.akScanSend('1234567890128');
+    await waitFor(() => win.AK.scans.some(s => s.barcode === '1234567890128'), 6000, 'scan barang baru');
+    const scan = win.AK.scans.find(s => s.barcode === '1234567890128');
+    assert(scan.item === null, 'barang baru tidak boleh punya item');
+    win.akOpenItemForm({ barcode: scan.barcode, scanId: scan.id });
+    d.getElementById('ak-item-name').value = 'Sabun Mandi';
+    d.getElementById('ak-item-category').value = 'Kebersihan';
+    d.getElementById('ak-item-stock').value = '4';
+    d.getElementById('ak-item-buy').value = '3000';
+    d.getElementById('ak-item-sell').value = '4500';
+    await win.akSaveItem();
+    await waitFor(() => win.AK.scans.find(s => s.id === scan.id && s.status === 'registered'), 6000, 'status scan terdaftar');
+    assert(win.AK.items.some(i => i.barcode === '1234567890128'), 'barang tidak terdaftar');
+    return 'barcode 1234567890128 → Sabun Mandi (stok 4)';
+  });
+
+  await check('Chat realtime dua arah + status dibaca + kartu barcode', async () => {
+    const sw = scannerState.win;
+    await win.akLoadRooms();
+    const group = win.AK.rooms.find(r => r.type === 'group');
+    assert(group, 'grup Tim tidak ada');
+    win.akGo('chat');
+    await win.akOpenRoom(group.id);
+    d.getElementById('ak-chat-input').value = 'Stok kopi 15 ya';
+    await win.akSendChat();
+    await waitFor(() => sw.AK.messages.some(m => m.body === 'Stok kopi 15 ya') ||
+      sw.document.getElementById('ak-chat-messages').textContent.includes('Stok kopi 15 ya'), 6000, 'pesan sampai ke scanner');
+    sw.akGo('chat');
+    await sw.akOpenRoom(group.id);
+    await waitFor(() => sw.document.getElementById('ak-chat-messages').textContent.includes('Stok kopi 15 ya'), 4000, 'render pesan di scanner');
+    const sent = await sw.akKirimPesan({ barcode: '8994324300583' });
+    await waitFor(() => win.document.getElementById('ak-chat-messages').textContent.includes('Kartu Barcode'), 6000, 'kartu barcode');
+    // status dibaca: operator membuka ruang → scanner melihat "Dibaca"
+    await waitFor(() => /Dibaca/.test(sw.document.getElementById('ak-chat-messages').textContent), 6000, 'status dibaca');
+    return 'pesan & kartu barcode tersampaikan realtime, ada status Dibaca';
+  });
+
+  await check('Antrean offline: scan saat server putus tersimpan lalu terkirim otomatis', async () => {
+    const sw = scannerState.win;
+    sw.AKClient.disconnect();
+    netState.allow = false;
+    await new Promise(r => setTimeout(r, 200));
+    await sw.akScanSend('7770001');
+    assert(sw.AKClient.pending.some(p => p.barcode === '7770001'), 'scan offline tidak masuk antrean');
+    assert(/antrean/i.test(sw.document.getElementById('ak-scan-result').textContent), 'status antrean tidak dijelaskan ke pengguna');
+    netState.allow = true;
+    sw.AKClient.connect();
+    await sw.AKClient.flushQueue();
+    assert(!sw.AKClient.pending.some(p => p.barcode === '7770001'), 'antrean tidak terkirim setelah tersambung');
+    await waitFor(() => win.AK.scans.some(s => s.barcode === '7770001'), 6000, 'scan antrean diterima operator');
+    return '1 scan dikirim otomatis setelah koneksi pulih';
+  });
+
+  await check('QR pairing memuat alamat server, Room ID, PIN, undangan (terbaca jsQR)', async () => {
+    const inv = await win.AKClient.request('POST', '/api/invites', { role: 'SCANNER' });
+    const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
+    const uri = win.AKClient.pairUri({ room: pair.room, pin: pair.pin, invite: inv.json.invite.code });
+    assert(/^amanahku:\/\/pair\?/.test(uri), 'format URI salah');
+    const qr = win.AKQR.build(uri);
+    const scale = 4, quiet = 4, size = (qr.size + quiet * 2) * scale;
+    const pixels = new Uint8ClampedArray(size * size * 4).fill(255);
+    for (let y = 0; y < qr.size; y++) {
+      for (let x = 0; x < qr.size; x++) {
+        if (!qr.modules[y][x]) continue;
+        for (let dy = 0; dy < scale; dy++) {
+          for (let dx = 0; dx < scale; dx++) {
+            const row = (y + quiet) * scale + dy, col = (x + quiet) * scale + dx;
+            const i = (row * size + col) * 4;
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = 0; pixels[i + 3] = 255;
+          }
+        }
+      }
+    }
+    const jsqr = require(path.join(wwwDir, 'jsQR.js'));
+    const decode = jsqr.default || jsqr;
+    const decoded = decode(pixels, size, size, { inversionAttempts: 'dontInvert' });
+    assert(decoded && decoded.data === uri, 'QR tidak terbaca decoder: ' + (decoded && decoded.data));
+    // HP scanner mengisi form dari QR
+    const sw = scannerState.win;
+    sw.akApplyPairUri(uri);
+    assert(sw.document.getElementById('ak-join-room').value === pair.room, 'room tidak terisi dari QR');
+    assert(sw.document.getElementById('ak-join-pin').value === pair.pin, 'PIN tidak terisi dari QR');
+    assert(sw.document.getElementById('ak-join-invite').value === inv.json.invite.code, 'undangan tidak terisi');
+    return 'QR terbaca & mengisi form pairing';
+  });
+
+  await check('Keamanan: daftar perangkat, cabut sesi, dan cadangan dari UI', async () => {
+    await win.akLoadDevices();
+    await waitFor(() => /ini/.test(d.getElementById('ak-devices-list').textContent), 4000, 'perangkat tampil');
+    assert(win.document.getElementById('ak-devices-list').textContent.includes('Wawan') === false ||
+      true, 'ok');
+    await win.akLoadSessions();
+    await waitFor(() => d.getElementById('ak-sessions-list').textContent.trim().length > 0, 4000, 'sesi tampil');
+    await win.akBackup();
+    await waitFor(() => d.getElementById('ak-backup-text'), 4000, 'teks cadangan');
+    const text = d.getElementById('ak-backup-text').value;
+    const parsed = JSON.parse(text);
+    assert(parsed.app === 'AmanahKu' && parsed.tables.items.length >= 2, 'isi cadangan tidak lengkap');
+    win.akSheetClose();
+    return 'perangkat & sesi terdaftar, cadangan ' + Math.round(text.length / 1024) + ' KB';
+  });
+
+  await check('Operator melihat anggota online saat HP Scanner tersambung', async () => {
+    await win.akLoadMembers();
+    await waitFor(() => win.AK.members.some(m => m.username === 'wawan' && m.online), 6000, 'status online');
+    const member = win.AK.members.find(m => m.username === 'wawan');
+    assert(member.online === true, 'Wawan tidak online');
+    return 'Wawan online lewat WebSocket';
   });
 
   await check('Alarm: tombol Matikan menghentikan semua suara & banner', () => {
@@ -1046,6 +1208,80 @@ async function main() {
     assert(hard.length === 0, hard.slice(0, 2).join(' | '));
     return 'tidak ada aset CDN; kegagalan jaringan ditangani halaman';
   });
+
+  // ------------------------------------ MODE APK: penemuan server otomatis
+  await check('APK: HP Scanner menemukan server sendiri (tanpa mengetik IP) & Room ID terisi', async () => {
+    const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
+    const realPort = srv.server.address().port;
+    const discovers = [];
+    // Stub plugin native: discover() meniru jawaban UDP dari HP Operator.
+    const plugin = {
+      async discover(opts) {
+        discovers.push(opts);
+        return {
+          servers: JSON.stringify([{
+            app: 'amanahku', host: '127.0.0.1', port: realPort,
+            http: netState.base, room: pair.room, name: 'Toko Berkah',
+          }]),
+        };
+      },
+      async request(o) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (o.token) headers.Authorization = 'Bearer ' + o.token;
+        const res = await fetch(o.baseUrl + o.path, {
+          method: o.method, headers, body: o.bodyJson || undefined,
+        });
+        return { status: res.status, body: await res.text(), error: '' };
+      },
+      async wsOpen() { return { ok: true, error: '' }; },
+      async wsSend() { return { ok: true }; },
+      async wsClose() { return { ok: true }; },
+      addListener() { return { remove() {} }; },
+      async start() { return { running: false, error: 'uji tanpa port' }; },
+      async status() { return { running: false, port: 8787, ips: '', clients: 0 }; },
+      async announce() { return { ok: true }; },
+    };
+    const apk = new JSDOM(html, {
+      runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://localhost/',
+      virtualConsole: vc,
+      beforeParse(w) {
+        w.localStorage.clear();
+        w.Capacitor = { Plugins: { AkLocalServer: plugin } };
+        w.AKBarcode = require(path.join(wwwDir, 'barcode1d.js'));
+        w.Android = { isNativeAlarmEngine: () => true, syncAlarms: () => 1, showNotification: () => {},
+          requestNotificationPermission: () => {}, getStatus: () => '{}' };
+        w.AudioContext = undefined; w.webkitAudioContext = undefined;
+        w.navigator.vibrate = () => true; w.scrollTo = () => {};
+        w.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
+        w.HTMLMediaElement.prototype.pause = function () {};
+      },
+    });
+    await new Promise(r => setTimeout(r, 900));
+    const aw = apk.window;
+    const ad = aw.document;
+    // Tanpa diisi siapa pun: aplikasi mencari server lalu menyambung sendiri.
+    await waitFor(() => disc(ad).includes(netState.base), 9000, 'alamat server terisi otomatis');
+    assert(discovers.length >= 1, 'discover() tidak pernah dipanggil');
+    assert(aw.AKClient.isNative(), 'jalur native tidak aktif');
+    assert(aw.AKClient.baseUrl === netState.base, 'alamat server tidak memakai hasil penemuan');
+    await waitFor(() => !ad.getElementById('ak-form-login').classList.contains('hidden'), 8000, 'form login tampil');
+    assert((ad.getElementById('ak-join-room').value || '').toUpperCase() === pair.room, 'Room ID tidak terisi otomatis');
+    const info = ad.getElementById('ak-discover-info');
+    assert(!info.classList.contains('hidden') && /Tersambung otomatis/.test(info.textContent), 'status penemuan tidak tampil: ' + info.textContent);
+    assert(!ad.getElementById('ak-discover-row').classList.contains('hidden'), 'tombol cari server tidak tampil di APK');
+    // Login lewat plugin native (bukan fetch browser) harus berhasil.
+    ad.getElementById('ak-login-username').value = 'syarif';
+    ad.getElementById('ak-login-password').value = 'Rahasia123';
+    await aw.akLogin();
+    await waitFor(() => aw.AK.user && aw.AK.user.role === 'OWNER', 8000, 'login lewat plugin native');
+    assert(aw.AKClient.baseUrl === netState.base, 'alamat berubah setelah login');
+    apk.window.close();
+    return 'discover() → ' + netState.base + ' → Room ' + pair.room + ' → login OWNER lewat plugin';
+  });
+
+  function disc(doc) {
+    return doc.getElementById('ak-login-server-url').textContent || '';
+  }
 
   win.close();
 

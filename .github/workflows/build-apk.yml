@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - uses: actions/setup-java@v4
         with:
@@ -52,6 +52,9 @@ jobs:
       - name: Uji integrasi web (HTML <-> jembatan native) di Node/jsdom
         run: node scripts/test-web.js
 
+      - name: Uji server lokal (HTTP + WebSocket + SQLite sungguhan)
+        run: node scripts/test-server.js
+
       - name: Sinkronkan web ke proyek Android
         run: npx cap sync android
 
@@ -67,8 +70,17 @@ jobs:
           grep -q "CAMERA" android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/assets/public/jsQR.js
           test -f android/app/src/main/assets/public/barcode1d.js
-          grep -q "akOpenScan" android/app/src/main/assets/public/index.html
-          grep -q "akKirimKode" android/app/src/main/assets/public/index.html
+          # Modul Tim: login aman, toko, scan, chat + host server di WebView
+          grep -q "AKServerHost" android/app/src/main/assets/public/index.html
+          grep -q "AKNativeStore" android/app/src/main/assets/public/index.html
+          grep -q 'id="view-login"' android/app/src/main/assets/public/index.html
+          grep -q 'id="view-inbox"' android/app/src/main/assets/public/index.html
+          grep -q "usesCleartextTraffic" android/app/src/main/AndroidManifest.xml
+          test -f android/app/src/main/java/com/syarif/workspace/AkServer.java
+          test -f android/app/src/main/java/com/syarif/workspace/AkDiscovery.java
+          grep -q "Cari Server Otomatis" android/app/src/main/assets/public/index.html
+          test -f android/app/src/main/java/com/syarif/workspace/AkLocalServerPlugin.java
+          grep -q "AkLocalServerPlugin" android/app/src/main/java/com/syarif/workspace/MainActivity.java
 
       - name: Unit test native (AlarmManager, notifikasi, suara, reboot, tunda/matikan)
         working-directory: android

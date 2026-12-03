@@ -34,6 +34,9 @@ PERMISSIONS = [
     "android.permission.CAMERA",  # scan barcode produk (opsional)
     # Lokasi tidak lagi dipakai (fitur GPS dihapus) — izin lokasi tidak diminta.
     "android.permission.INTERNET",
+    # Server lokal Tim (HTTP + WebSocket) di Wi-Fi/hotspot yang sama
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.ACCESS_WIFI_STATE",
 ]
 
 RECEIVERS = """
@@ -262,6 +265,10 @@ def merge_manifest() -> None:
     # 4. APK debug Gradle diberi tanda testOnly="true"; sebagian HP menolak
     #    "Test-only APK" saat dipasang manual. Matikan agar bisa dipasang biasa.
     x = re.sub(r'\s*android:testOnly="true"', "", x)
+    # 5. Server lokal memakai HTTP biasa di LAN (bukan HTTPS, tanpa sertifikat).
+    #    Android 9+ memblokir cleartext secara bawaan; izinkan khusus aplikasi ini.
+    if 'android:usesCleartextTraffic' not in x:
+        x = re.sub(r"<application\b", '<application android:usesCleartextTraffic="true"', x, count=1)
     if "<manifest" in x and 'android:testOnly="false"' not in x:
         x = re.sub(r"<manifest\b", '<manifest android:testOnly="false"', x, count=1)
     MANIFEST.write_text(x)
@@ -383,10 +390,42 @@ def patch_signing() -> None:
     x = re.sub(r"        release \{[^}]*\}", fix_release, x, count=1)
     x = re.sub(r"\n\s*debuggable true", "", x)
     # versionCode/versionName naik agar Android mau menimpa versi lama
-    x = re.sub(r"versionCode \d+", "versionCode 7", x, count=1)
-    x = re.sub(r'versionName "[^"]*"', 'versionName "1.6"', x, count=1)
+    x = re.sub(r"versionCode \d+", "versionCode 9", x, count=1)
+    x = re.sub(r'versionName "[^"]*"', 'versionName "1.7.1"', x, count=1)
     bg.write_text(x)
-    print("  app/build.gradle: signing tetap + release minify + versionCode 7 / versionName 1.6")
+    print("  app/build.gradle: signing tetap + release minify + versionCode 9 / versionName 1.7.1")
+
+
+LOCAL_SERVER_FILES = [
+    "AkServer.java", "AkLocalServerPlugin.java", "AkCoreHost.java", "AkFrames.java",
+    "AkNet.java", "AkDb.java", "AkStoreBridge.java", "AkLog.java", "AkDiscovery.java",
+]
+
+
+def verify_local_server() -> None:
+    """Pastikan komponen server lokal benar-benar ikut terpaket sebelum build."""
+    problems = []
+    for name in LOCAL_SERVER_FILES:
+        if not (PKG_DIR / name).exists():
+            problems.append("java hilang: " + name)
+    manifest = MANIFEST.read_text()
+    if "android.permission.INTERNET" not in manifest:
+        problems.append("izin INTERNET tidak ada")
+    if "android:usesCleartextTraffic=\"true\"" not in manifest:
+        problems.append("usesCleartextTraffic belum diaktifkan (HTTP LAN akan diblokir)")
+    assets_html = MAIN / "assets" / "public" / "index.html"
+    if assets_html.exists():
+        html = assets_html.read_text()
+        for marker in ("AKServerHost", "AKCore", "AKNativeStore"):
+            if marker not in html:
+                problems.append("assets/public/index.html tidak memuat " + marker)
+    main_java = (PKG_DIR / "MainActivity.java").read_text()
+    for marker in ("AkLocalServerPlugin", "AkStoreBridge"):
+        if marker not in main_java:
+            problems.append("MainActivity tidak mendaftarkan " + marker)
+    if problems:
+        raise SystemExit("Server lokal belum siap:\n  " + "\n  ".join(problems))
+    print("  server lokal terverifikasi (8 berkas Java, izin LAN, jembatan SQL)")
 
 
 def main() -> int:
@@ -403,6 +442,7 @@ def main() -> int:
     merge_manifest()
     patch_signing()
     patch_config()
+    verify_local_server()
     print("Selesai. Kode native siap dikompilasi.")
     return 0
 
