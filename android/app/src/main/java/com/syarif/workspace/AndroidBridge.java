@@ -428,6 +428,21 @@ public class AndroidBridge {
         return base;
     }
 
+    /** Membuka alamat (mis. http://192.168.1.5:8787) di browser bawaan HP. */
+    @JavascriptInterface
+    public boolean openUrl(String url) {
+        try {
+            String target = url == null ? "" : url.trim();
+            if (!(target.startsWith("http://") || target.startsWith("https://"))) return false;
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /**
      * Menyelaraskan bilah status & bilah navigasi Android dengan tema aplikasi.
      * Dipanggil dari HTML setiap tema berubah (Light/Dark/System), termasuk saat

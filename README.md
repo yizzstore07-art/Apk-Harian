@@ -25,6 +25,11 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | **Status bar Android** | `setStatusBarTheme()` native mengatur warna bilah status/navigasi + ikon; berubah seketika saat tema diganti atau Android masuk mode malam. |
 | **Uji** | `node scripts/test-web.js` → 61 lulus; `node scripts/test-server.js` → 55 lulus (termasuk browser nyata login + chat realtime). |
 
+Kalau muncul **“Situs tidak dapat dijangkau / ERR_ADDRESS_UNREACHABLE”**, berarti perangkat
+pembuka belum satu jaringan: pakai alamat berlabel **Wi-Fi** (lewat router) atau **Hotspot HP**
+(bila HP Operator jadi hotspot), matikan data seluler/VPN, dan pastikan Wi-Fi tamu tidak memakai
+*AP isolation*. Tombol **QR Alamat Web** di panel server membuka alamat itu langsung dari HP lain.
+
 Panduan & batasan (kamera browser di http LAN): [`docs/LAPORAN-v1.10.md`](docs/LAPORAN-v1.10.md).
 
 ## Versi 1.9 — Pembaruan sistem & tampilan

@@ -386,6 +386,40 @@ public final class AkServer {
         return out;
     }
 
+    /**
+     * Daftar alamat IPv4 + jenis antarmuka, agar pengguna tahu alamat mana yang harus
+     * dibuka dari PC/HP lain (Wi-Fi vs hotspot vs USB).
+     */
+    public static JSONArray addressList() {
+        JSONArray out = new JSONArray();
+        try {
+            for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                String name = nif.getName() == null ? "" : nif.getName();
+                String lower = name.toLowerCase(Locale.US);
+                String kind = "lain";
+                if (lower.startsWith("wlan")) kind = "wifi";
+                else if (lower.startsWith("ap") || lower.startsWith("swlan") || lower.startsWith("softap")
+                        || lower.startsWith("wifi") && lower.contains("p2p")) kind = "hotspot";
+                else if (lower.startsWith("rmnet") || lower.startsWith("ccmni") || lower.startsWith("pdp")) kind = "seluler";
+                else if (lower.startsWith("usb") || lower.startsWith("rndis")) kind = "usb";
+                for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
+                    int first = addr.getAddress()[0] & 0xFF;
+                    int second = addr.getAddress()[1] & 0xFF;
+                    if (first == 169 && second == 254) continue;         // link-local: tidak bisa dipakai
+                    JSONObject item = new JSONObject();
+                    item.put("ip", addr.getHostAddress());
+                    item.put("iface", name);
+                    item.put("kind", kind);
+                    out.put(item);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     private static String param(String target, String name) {
         int q = target.indexOf('?');
         if (q < 0) return "";

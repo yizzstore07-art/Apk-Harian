@@ -61,6 +61,8 @@ public class AkLocalServerPlugin extends Plugin {
             ips.append(ip);
         }
         ret.put("ips", ips.toString());
+        // Versi berlabel: [{ip, iface, kind}] — dipakai panel untuk memilih alamat yang benar.
+        ret.put("ipList", AkServer.addressList().toString());
         ret.put("logs", AkLog.recent());
         return ret;
     }

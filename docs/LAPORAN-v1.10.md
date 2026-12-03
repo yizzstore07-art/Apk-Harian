@@ -1,6 +1,6 @@
 # Laporan v1.10 — Multi-Device (Android, PC, Laptop) & Tema Header
 
-Tanggal: 3 Desember 2026 · Versi: **1.10.0 (versionCode 13)** · Basis: v1.9.0
+Tanggal: 3 Desember 2026 · Versi: **1.10.1 (versionCode 14)** · Basis: v1.9.0
 
 Ringkas: aplikasi sekarang **bisa dibuka langsung dari browser PC/laptop** (Chrome, Edge,
 Firefox, Safari) pada alamat IP HP Operator `http://IP-HP:8787`, memakai **database workspace
@@ -123,6 +123,28 @@ Yang **belum** bisa diuji di sandbox ini:
    bukan tangkapan layar perangkat.
 
 ---
+
+## 5b. Kalau muncul “Situs tidak dapat dijangkau / ERR_ADDRESS_UNREACHABLE”
+
+Ini **bukan** bug aplikasi dan bukan server mati — pesan itu berarti perangkat yang membuka
+browser tidak punya jalur ke alamat tersebut. Urutan pemeriksaan:
+
+1. **Cocokkan alamat dengan jaringan** (paling sering):
+   * HP Operator tersambung ke Wi-Fi router → alamat **Wi-Fi** (mis. `192.168.10.49:8787`).
+   * HP Operator menjadi **hotspot** → alamat **Hotspot HP** (mis. `192.168.49.1:8787`).
+   * PC/HP pembuka harus berada di jaringan yang **sama** dengan alamat yang dipakai.
+   Sejak v1.10.1 panel server menampilkan label **Wi-Fi / Hotspot HP** di setiap alamat, jadi
+   tidak perlu menebak.
+2. **Matikan data seluler** di perangkat pembuka (sebagian HP memaksa lalu lintas lewat seluler).
+3. **Matikan VPN** di HP/PC pembuka — VPN biasanya memblokir alamat LAN.
+4. Pastikan Wi-Fi router tidak memakai **isolasi klien / AP isolation** (umum di Wi-Fi tamu).
+5. Cek dari HP Operator sendiri: `http://127.0.0.1:8787`. Kalau ini terbuka berarti server
+   sehat dan masalahnya murni jaringan.
+6. Buka hotspot dari HP Operator (Pengaturan → Hotspot) lalu sambungkan perangkat pembuka ke
+   hotspot itu, dan pakai alamat berlabel **Hotspot HP**.
+
+Cara tercepat: **Pengaturan → Panel Server → QR Alamat Web** → pindai dari HP lain, atau
+salin alamat → tempel di Chrome/Edge.
 
 ## 6. Cara pakai
 

@@ -1445,7 +1445,19 @@ async function main() {
       running: false,
       async start() { return this.running ? this.status() : { running: false, port: 8787, ips: '', clients: 0, error: 'uji' }; },
       async stop() { this.running = false; return this.status(); },
-      async status() { return { running: this.running, port: 8787, ips: this.running ? '192.168.1.5' : '', clients: this.running ? 1 : 0 }; },
+      async status() {
+        return {
+          running: this.running, port: 8787,
+          ips: this.running ? '192.168.1.5,192.168.43.1' : '',
+          ipList: this.running
+            ? JSON.stringify([
+                { ip: '192.168.1.5', iface: 'wlan0', kind: 'wifi' },
+                { ip: '192.168.43.1', iface: 'ap0', kind: 'hotspot' }
+              ])
+            : '[]',
+          clients: this.running ? 1 : 0
+        };
+      },
       async announce() { return { ok: true }; },
     };
     const apk = new JSDOM(html, {
@@ -1455,8 +1467,11 @@ async function main() {
         w.localStorage.clear();
         w.Capacitor = { Plugins: { AkLocalServer: plugin } };
         w.AKBarcode = require(path.join(wwwDir, 'barcode1d.js'));
+        w.__opened = [];
         w.Android = { isNativeAlarmEngine: () => true, syncAlarms: () => 1, showNotification: () => {},
-          requestNotificationPermission: () => {}, getStatus: () => '{}' };
+          requestNotificationPermission: () => {}, getStatus: () => '{}',
+          copyText: (t) => { w.__copied = t; return true; },
+          openUrl: (u) => { w.__opened.push(u); return true; } };
         w.AudioContext = undefined; w.webkitAudioContext = undefined;
         w.navigator.vibrate = () => true; w.scrollTo = () => {};
         w.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
@@ -1490,9 +1505,25 @@ async function main() {
     assert(srvText('status') === 'RUNNING', 'status panel bukan RUNNING: ' + srvText('status'));
     assert(srvText('pill') === 'RUNNING', 'pill bukan RUNNING');
     assert(srvText('port') === '8787', 'port bukan 8787: ' + srvText('port'));
-    assert(srvText('ip') === '192.168.1.5:8787', 'IP lokal tidak tampil: ' + srvText('ip'));
+    assert(srvText('ip').indexOf('192.168.1.5:8787') >= 0, 'IP lokal tidak tampil: ' + srvText('ip'));
     assert(srvText('room') === pair.room, 'Room ID tidak tampil otomatis: ' + srvText('room'));
     assert(srvText('clients') === '1', 'jumlah HP tidak tampil');
+    const rows = Array.from(ad.querySelector('[data-srv="iplist"]').children);
+    assert(rows.length === 2, 'daftar alamat berlabel tidak lengkap: ' + rows.length);
+    assert(/Wi-Fi/.test(rows[0].textContent) && /192\.168\.1\.5/.test(rows[0].textContent), 'alamat Wi-Fi tidak berlabel: ' + rows[0].textContent);
+    assert(/Hotspot/.test(rows[1].textContent) && /192\.168\.43\.1/.test(rows[1].textContent), 'alamat hotspot tidak berlabel: ' + rows[1].textContent);
+
+    // QR alamat web: berisi URL LAN yang benar (bukan 127.0.0.1)
+    aw.akShowWebQr();
+    const qrText = ad.getElementById('ak-sheet-body').textContent;
+    assert(qrText.includes('http://192.168.1.5:8787'), 'QR alamat web tidak memuat alamat LAN: ' + qrText.slice(0, 120));
+    assert(/ERR_ADDRESS_UNREACHABLE/.test(qrText), 'panduan jaringan tidak ada di QR');
+    aw.akSheetClose();
+
+    // tombol buka di browser memanggil native openUrl (bukan tombol hiasan)
+    aw.akBukaAlamat('http://192.168.1.5:8787');
+    assert((aw.__opened || []).indexOf('http://192.168.1.5:8787') >= 0, 'openUrl native tidak terpanggil: ' + JSON.stringify(aw.__opened));
+
     assert(ad.querySelector('[data-srv="start"]').disabled, 'tombol START masih aktif saat RUNNING');
     assert(!ad.querySelector('[data-srv="stop"]').disabled, 'tombol STOP mati saat RUNNING');
 

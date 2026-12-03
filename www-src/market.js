@@ -1573,7 +1573,11 @@ function akServerPanelHtml() {
         '<div class="grid grid-cols-2 gap-2 text-[11px]">' +
             '<div class="rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Status</p><p data-srv="status" class="font-extrabold text-zinc-900">STOPPED</p></div>' +
             '<div class="rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Port</p><p data-srv="port" class="font-extrabold text-zinc-900">8787</p></div>' +
-            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">IP lokal (otomatis)</p><p data-srv="ip" class="font-mono font-bold text-zinc-900 break-all">—</p></div>' +
+            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5">' +
+                '<p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Alamat untuk PC / HP lain</p>' +
+                '<p data-srv="ip" class="font-mono font-bold text-zinc-900 break-all">—</p>' +
+                '<div data-srv="iplist" class="mt-1.5 space-y-1.5"></div>' +
+            '</div>' +
             '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Room ID (otomatis)</p><p data-srv="room" class="font-extrabold tracking-wider text-zinc-900">—</p></div>' +
             '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">HP terhubung</p><p data-srv="clients" class="font-extrabold text-zinc-900">0</p></div>' +
         '</div>' +
@@ -1583,6 +1587,8 @@ function akServerPanelHtml() {
         '</div>' +
         '<div class="grid grid-cols-2 gap-2">' +
             '<button type="button" onclick="akShowPairQr()" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">QR HP Scanner</button>' +
+            '<button type="button" onclick="akShowWebQr()" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">QR Alamat Web</button>' +
+            '<button type="button" onclick="akBukaAlamatWeb()" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Buka di HP Ini</button>' +
             '<button type="button" onclick="akCariServerOtomatis({silent:false})" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Cari Server</button>' +
         '</div>' +
         '<button type="button" onclick="akServerDiagnose()" class="w-full py-2 rounded-xl border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Periksa Server (tes koneksi)</button>' +
@@ -1610,6 +1616,96 @@ function akMountServerPanels() {
     }
 }
 
+/* Alamat LAN berlabel: Wi-Fi / hotspot / USB. Dipakai panel + QR + tombol buka browser. */
+const AK_IP_LABEL = { wifi: 'Wi-Fi', hotspot: 'Hotspot HP', usb: 'USB / Tethering', seluler: 'Data seluler', lain: 'Jaringan' };
+
+function akDaftarAlamat(st) {
+    const port = (st && st.port) || AK.localPort || 8787;
+    let list = [];
+    try { list = JSON.parse((st && st.ipList) || '[]'); } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    if (!list.length) {
+        const ips = String((st && st.ips) || '').split(',').map(x => x.trim()).filter(Boolean);
+        list = ips.map(ip => ({ ip, kind: 'lain', iface: '' }));
+    }
+    return list
+        .filter(x => x && x.ip && x.kind !== 'seluler')
+        .map(x => Object.assign({}, x, { url: 'http://' + x.ip + ':' + port, label: AK_IP_LABEL[x.kind] || AK_IP_LABEL.lain }));
+}
+
+/** Alamat yang paling mungkin dipakai perangkat lain: Wi-Fi dulu, lalu hotspot. */
+function akAlamatUtama(st) {
+    const list = akDaftarAlamat(st);
+    const wifi = list.find(x => x.kind === 'wifi');
+    const hotspot = list.find(x => x.kind === 'hotspot');
+    const pilih = wifi || hotspot || list[0] || null;
+    return pilih || { url: 'http://127.0.0.1:' + (((st && st.port) || AK.localPort || 8787)), label: 'HP ini', ip: '127.0.0.1' };
+}
+
+function akSalinTeks(text) {
+    const isi = String(text || '');
+    try {
+        if (window.Android && typeof window.Android.copyText === 'function') {
+            window.Android.copyText(isi);
+            akNotify('Alamat disalin');
+            return true;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(isi).then(() => akNotify('Alamat disalin')).catch(() => {});
+            return true;
+        }
+    } catch (e) {}
+    akNotify(isi);
+    return false;
+}
+
+/** Buka alamat di browser: APK memakai Intent native, browser memakai tab baru. */
+function akBukaAlamat(url) {
+    const target = String(url || '').trim();
+    if (!target) return false;
+    try {
+        if (window.Android && typeof window.Android.openUrl === 'function' && window.Android.openUrl(target)) return true;
+    } catch (e) {}
+    try {
+        const w = window.open(target, '_blank');
+        if (w) return true;
+    } catch (e) {}
+    akSalinTeks(target);
+    akNotify('Buka alamat ini di browser: ' + target);
+    return false;
+}
+
+function akBukaAlamatWeb() {
+    const alamat = akAlamatUtama(AK.serverStatus);
+    akBukaAlamat(alamat.url);
+}
+
+/** QR berisi alamat web — dipindai dari PC/HP lain untuk langsung membuka aplikasi. */
+function akShowWebQr() {
+    const alamat = akAlamatUtama(AK.serverStatus);
+    const list = akDaftarAlamat(AK.serverStatus);
+    let svg = '';
+    try { svg = window.AKQR.svg(alamat.url, { quiet: 2 }); }
+    catch (e) { svg = '<p class="text-xs text-rose-600">Gagal membuat QR: ' + akEsc(e.message) + '</p>'; }
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900 mb-1">Buka di PC / HP lain</h3>' +
+        '<p class="text-xs text-zinc-500 mb-3 leading-relaxed">Pindai QR ini dengan kamera HP lain, atau ketik alamatnya di Chrome/Edge. Perangkat harus tersambung ke <b>Wi-Fi/hotspot yang sama</b>.</p>' +
+        '<div class="mx-auto w-56 h-56 rounded-2xl bg-white border border-zinc-200 p-2">' + svg + '</div>' +
+        '<p class="mt-3 text-center text-sm font-extrabold font-mono text-zinc-900 break-all">' + akEsc(alamat.url) + '</p>' +
+        '<p class="text-center text-[10px] text-zinc-500">lewat ' + akEsc(alamat.label) + (alamat.ip ? ' · ' + akEsc(alamat.ip) : '') + '</p>' +
+        (list.length > 1
+            ? '<div class="mt-3 space-y-1.5">' + list.map(a =>
+                '<button onclick="akSalinTeks(\'' + akEsc(a.url) + '\')" class="w-full flex items-center justify-between gap-2 rounded-xl border border-zinc-200 px-3 py-2 text-left tap-scale">' +
+                '<span class="text-[11px] font-bold text-zinc-700">' + akEsc(a.label) + '</span>' +
+                '<span class="text-[11px] font-mono text-zinc-500">' + akEsc(a.url.replace('http://', '')) + '</span></button>').join('') + '</div>'
+            : '') +
+        '<div class="mt-3 grid grid-cols-2 gap-2">' +
+        '<button onclick="akSalinTeks(\'' + akEsc(alamat.url) + '\')" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Salin Alamat</button>' +
+        '<button onclick="akBukaAlamat(\'' + akEsc(alamat.url) + '\')" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">Buka di HP Ini</button>' +
+        '</div>' +
+        '<p class="mt-3 text-[10px] text-amber-700 leading-relaxed">Muncul <b>“Situs tidak dapat dijangkau / ERR_ADDRESS_UNREACHABLE”</b>? Berarti perangkat itu belum satu jaringan — sambungkan ke Wi-Fi/hotspot yang sama, atau buka hotspot dari HP ini lalu pakai alamat <b>Hotspot HP</b>.</p>' +
+        '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
+}
+
 function akRenderServerPanel(status) {
     const plugin = akServerPlugin();
     const st = status || AK.serverStatus || null;
@@ -1626,6 +1722,20 @@ function akRenderServerPanel(status) {
     akSrvEls('status').forEach(el => { el.className = 'font-extrabold ' + (running ? 'text-emerald-600' : 'text-zinc-900'); });
     akSrvSet('port', String(port));
     akSrvSet('ip', ips.length ? ips.map(ip => ip + ':' + port).join('   ·   ') : (running ? 'mencari IP…' : '—'));
+    // Daftar berlabel + tombol buka/salin per alamat (Wi-Fi vs hotspot).
+    const daftar = akDaftarAlamat(st);
+    akSrvEls('iplist').forEach(box => {
+        if (!running || !daftar.length) {
+            box.innerHTML = '<p class="text-[10px] text-zinc-500">' + (running ? 'Mencari alamat jaringan…' : 'Nyalakan server untuk melihat alamat.') + '</p>';
+            return;
+        }
+        box.innerHTML = daftar.map(a =>
+            '<div class="flex items-center gap-2">' +
+            '<span class="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[9px] font-extrabold uppercase border border-emerald-200">' + akEsc(a.label) + '</span>' +
+            '<span class="min-w-0 flex-1 font-mono text-[11px] font-bold text-zinc-800 truncate">' + akEsc(a.url.replace('http://', '')) + '</span>' +
+            '<button onclick="akSalinTeks(\'' + akEsc(a.url) + '\')" class="shrink-0 px-2 py-1 rounded-lg border border-zinc-200 text-[10px] font-bold text-zinc-700 tap-scale">Salin</button>' +
+            '</div>').join('');
+    });
     akSrvSet('room', (AK.workspace && AK.workspace.room) || akRoomTersimpan() || '—');
     akSrvSet('clients', String((st && st.clients) || 0));
     akSrvEls('start').forEach(el => {
@@ -1650,7 +1760,9 @@ function akRenderServerPanel(status) {
             + 'semua perangkat memakai satu database di sana.'
             + (asal ? ' Buka alamat yang sama di perangkat lain: ' + asal : '');
     } else if (running) {
-        hint = 'Server berjalan di port ' + port + '. HP Scanner: buka aplikasi di Wi-Fi/hotspot yang sama — alamat & Room ID terisi otomatis. Bila router memblokir siaran, pindai QR.';
+        const utama = akAlamatUtama(st);
+        hint = 'Server berjalan di port ' + port + '. Dari PC/HP lain buka ' + utama.url + ' (' + utama.label + ') — perangkat harus di Wi-Fi/hotspot yang sama, bukan data seluler.'
+            + ' Jika muncul “Situs tidak dapat dijangkau”, pilih alamat sesuai jaringan yang dipakai (Wi-Fi vs Hotspot HP).';
         if (st && st.error) hint += ' Catatan: ' + st.error;
     } else {
         hint = 'Tekan START SERVER untuk membuka port ' + port + ' di HP ini. Jika port terpakai, aplikasi mencoba 8790/8791/8792.';

@@ -385,6 +385,20 @@ logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" sel
 8. **Uji putus–sambung:** matikan Wi-Fi HP 3 → lakukan 2 scan (masuk antrean) → nyalakan
    Wi-Fi lagi → kedua scan masuk **tanpa duplikat**.
 
+## 9c. “Situs tidak dapat dijangkau” saat membuka dari PC/HP lain
+
+Pesan **ERR_ADDRESS_UNREACHABLE** berarti perangkat pembuka tidak satu jaringan dengan alamat
+yang diketik — server tetap hidup.
+
+1. Lihat panel server: sejak v1.10.1 setiap alamat diberi label **Wi-Fi** atau **Hotspot HP**.
+   Pakai alamat yang jaringannya sama dengan perangkat pembuka.
+   * Semua lewat router → alamat **Wi-Fi** (contoh `192.168.10.49:8787`).
+   * HP Operator jadi hotspot → alamat **Hotspot HP** (contoh `192.168.49.1:8787`).
+2. Matikan **data seluler** dan **VPN** di perangkat pembuka.
+3. Jangan pakai Wi-Fi tamu yang mengaktifkan *AP isolation* (perangkat tidak bisa saling lihat).
+4. Uji dari HP Operator: `http://127.0.0.1:8787` — kalau terbuka, server sehat.
+5. Cara cepat: **Panel Server → QR Alamat Web**, pindai dari HP lain (langsung membuka browser).
+
 ## 10. Pemecahan masalah
 
 | Gejala | Penyebab & solusi |
