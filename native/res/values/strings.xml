@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AmanahKu</string>
+    <string name="title_activity_main">AmanahKu</string>
+    <string name="package_name">com.syarif.workspace</string>
+    <string name="custom_url_scheme">com.syarif.workspace</string>
+
+    <string name="channel_kegiatan_name">Alarm Kegiatan</string>
+    <string name="channel_kegiatan_desc">Pengingat kegiatan harian (agenda)</string>
+    <string name="channel_adzan_name">Alarm Adzan</string>
+    <string name="channel_adzan_desc">Kumandang adzan lima waktu sholat</string>
+
+    <string name="notif_action_snooze">Tunda 5 menit</string>
+    <string name="notif_action_stop">Matikan</string>
+</resources>

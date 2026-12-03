@@ -1,0 +1,6 @@
+{
+  "appId": "com.syarif.workspace",
+  "appName": "AmanahKu",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}
