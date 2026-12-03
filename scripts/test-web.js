@@ -1749,6 +1749,76 @@ async function main() {
     return 'buka http://IP-HP:8787 → alamat API otomatis, tanpa mengetik IP';
   });
 
+  // ------------------------------------ BUNYI SCANNER (bip seperti mesin kasir)
+  await check('Scan berbunyi "bip" seperti mesin kasir, bisa dimatikan di Pengaturan', () => {
+    const dibuat = [];
+    function FakeCtx() {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.destination = {};
+      this.resume = () => Promise.resolve();
+      const self = this;
+      this.createOscillator = () => {
+        const osc = {
+          type: '', freq: 0, startAt: 0,
+          frequency: { setValueAtTime(v) { osc.freq = v; } },
+          connect() { return osc; },
+          start(t) { osc.startAt = t; },
+          stop() {}
+        };
+        dibuat.push(osc);
+        return osc;
+      };
+      this.createGain = () => ({
+        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() { return this; }
+      });
+    }
+    const asli = { ctx: win.AudioContext, webkit: win.webkitAudioContext, scan: win.__akScanAudio };
+    win.AudioContext = FakeCtx;
+    win.webkitAudioContext = undefined;
+    win.__akScanAudio = null;
+    win.eval('try{sharedAudioCtx=null}catch(e){}');
+
+    // 1. bunyi bawaan = bip tunggal ~2,7 kHz (khas scanner kasir)
+    win.akScanBeep('bip');
+    assert(dibuat.length === 1, 'tidak ada bunyi saat dipanggil');
+    assert(dibuat[0].freq === 2730, 'frekuensi bip bukan 2,7 kHz: ' + dibuat[0].freq);
+    assert(dibuat[0].type === 'square', 'gelombang bunyi bukan square');
+
+    // 2. barcode terbaca → otomatis berbunyi
+    const sebelum = dibuat.length;
+    win.akScanFormBuka('8994324300583');
+    assert(dibuat.length > sebelum, 'barcode terbaca tapi tidak berbunyi');
+    win.akSheetClose();
+
+    // 3. kirim berhasil = dua nada (konfirmasi), gagal = nada rendah
+    const n2 = dibuat.length;
+    win.akScanBeep('kirim');
+    assert(dibuat.length === n2 + 2, 'bunyi konfirmasi bukan dua nada: ' + (dibuat.length - n2));
+    const n3 = dibuat.length;
+    win.akScanBeep('gagal');
+    assert(dibuat.length === n3 + 2, 'bunyi gagal bukan dua nada');
+    assert(dibuat[dibuat.length - 1].freq < 600, 'nada gagal tidak rendah');
+
+    // 4. sakelar Pengaturan benar-benar mematikan bunyi
+    assert(win.document.getElementById('set-scan-beep'), 'sakelar bunyi scan tidak ada di Pengaturan');
+    win.eval('store.settings.scanBeep = false');
+    const n4 = dibuat.length;
+    win.akScanBeep('bip');
+    win.akScanFormBuka('8994324300584');
+    assert(dibuat.length === n4, 'bunyi masih berbunyi walau dimatikan');
+    win.akSheetClose();
+    win.eval('store.settings.scanBeep = true');
+    win.akScanBeep('bip');
+    assert(dibuat.length === n4 + 1, 'bunyi tidak kembali setelah dinyalakan');
+
+    win.AudioContext = asli.ctx;
+    win.webkitAudioContext = asli.webkit;
+    win.__akScanAudio = asli.scan;
+    return 'bip 2730 Hz saat barcode, 2 nada saat terkirim, nada rendah saat gagal, bisa dimatikan';
+  });
+
   win.close();
 
   // --- laporkan ---

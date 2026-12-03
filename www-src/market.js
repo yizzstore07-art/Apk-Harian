@@ -1036,6 +1036,79 @@ function akCariBarang(value) {
     }, 220);
 }
 
+/* ------------------------------------------------- bunyi scanner (bip) */
+/*
+ * Bunyi "bip" khas mesin kasir saat barcode terbaca. Dibuat dengan Web Audio
+ * (tanpa berkas audio, tetap offline). Konteks audio dibuka pada sentuhan
+ * pertama supaya Android/Chrome tidak memblokir suara.
+ */
+function akAudioScan() {
+    try {
+        let ctx = null;
+        try { if (typeof sharedAudioCtx !== 'undefined' && sharedAudioCtx) ctx = sharedAudioCtx; } catch (e) {}
+        if (!ctx && window.__akScanAudio) ctx = window.__akScanAudio;
+        if (!ctx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            ctx = new Ctx();
+            window.__akScanAudio = ctx;
+        }
+        if (ctx.state === 'suspended' && ctx.resume) {
+            try { ctx.resume(); } catch (e) {}
+        }
+        return ctx;
+    } catch (e) { return null; }
+}
+
+function akBeepAktif() {
+    try {
+        if (typeof store !== 'undefined' && store && store.settings && store.settings.scanBeep === false) return false;
+        if (typeof localStorage !== 'undefined' && localStorage.getItem('amanahku.beep.v1') === 'off') return false;
+    } catch (e) {}
+    return true;
+}
+
+function akScanBeep(jenis) {
+    if (!akBeepAktif()) return;
+    const ctx = akAudioScan();
+    // Getar singkat tetap jalan walau audio diblokir perangkat.
+    try {
+        if (navigator && navigator.vibrate) navigator.vibrate(jenis === 'gagal' ? [30, 60, 30] : 22);
+        else if (window.Android && window.Android.vibrate) window.Android.vibrate(jenis === 'gagal' ? 60 : 22);
+    } catch (e) {}
+    if (!ctx) return;
+    try {
+        // [frekuensi Hz, mulai detik, durasi detik]
+        const pola = jenis === 'gagal' ? [[520, 0, 0.14], [360, 0.15, 0.20]]
+            : jenis === 'antre' ? [[1100, 0, 0.09], [900, 0.10, 0.10]]
+            : jenis === 'kirim' ? [[1760, 0, 0.07], [2637, 0.08, 0.09]]
+            : [[2730, 0, 0.095]];                    // bip tunggal khas scanner kasir
+        const mulai = ctx.currentTime + 0.005;
+        for (const [freq, delay, durasi] of pola) {
+            const t0 = mulai + delay;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, t0);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.exponentialRampToValueAtTime(0.28, t0 + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durasi);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t0);
+            osc.stop(t0 + durasi + 0.03);
+        }
+    } catch (e) {}
+}
+
+// Siapkan mesin audio pada sentuhan pertama (kebijakan autoplay Android/Chrome).
+(function () {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    const siap = () => { try { akAudioScan(); } catch (e) {} };
+    document.addEventListener('pointerdown', siap, { passive: true });
+    document.addEventListener('keydown', siap, { passive: true });
+})();
+
 /* ------------------------------------------------------------ scan kirim */
 async function akScanSend(code, note, opts) {
     const barcode = String(code || '').trim();
@@ -1069,6 +1142,7 @@ async function akScanSend(code, note, opts) {
             stock: form ? form.stock : undefined,
             category: form ? form.category : undefined
         });
+        akScanBeep('antre');
         showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean (offline)',
             'Kode akan terkirim otomatis begitu HP kembali terhubung ke server Operator.');
         akRenderAll();
@@ -1084,9 +1158,11 @@ async function akScanSend(code, note, opts) {
             clientId: 's-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
         });
         if (r.status !== 200) {
+            akScanBeep('gagal');
             showResult('bg-rose-50 border-rose-200 text-rose-900', 'Gagal mengirim', akEsc((r.json && r.json.message) || 'Coba lagi.'));
             return;
         }
+        akScanBeep('kirim');
         const scan = r.json.scan;
         AK.scans.unshift(scan);
         if (scan.item) {
@@ -1102,6 +1178,7 @@ async function akScanSend(code, note, opts) {
         if (window.Android && window.Android.vibrate) { try { window.Android.vibrate(40); } catch (e) {} }
     } catch (e) {
         AK.client.queue('scan', { barcode, note: note || null });
+        akScanBeep('antre');
         showResult('bg-amber-50 border-amber-200 text-amber-900', 'Disimpan di antrean',
             'Server tidak terjangkau. Kode dikirim otomatis saat koneksi pulih.');
     }
@@ -1200,6 +1277,7 @@ async function akScanRejectPrompt(id) {
 function akScanFormBuka(barcode, opts) {
     const code = String(barcode || '').trim();
     if (!code) return;
+    akScanBeep('bip');            // bunyi khas mesin kasir saat barcode terbaca
     const ref = (AK.items || []).find(i => i.barcode === code) || null;
     AK.scanForm = { barcode: code, ref, note: (opts && opts.note) || '' };
     akSheetOpen(

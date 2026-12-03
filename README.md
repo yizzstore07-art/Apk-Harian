@@ -13,6 +13,17 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.10.2 — Bunyi “bip” saat scan
+
+* Setiap barcode terbaca di layar Scanner berbunyi **bip tunggal 2,7 kHz** (khas mesin kasir),
+  dibuat lewat Web Audio — tanpa berkas audio, tetap offline, tanpa CDN.
+* Saat kiriman berhasil terkirim: **dua nada konfirmasi**; saat gagal: **nada rendah**;
+  saat offline (masuk antrean): nada sedang. Getar singkat ikut aktif.
+* Bisa dimatikan di **Pengaturan → Bunyi saat Scan (bip)**; pilihan tersimpan
+  (`store.settings.scanBeep`) dan langsung berbunyi sebagai contoh saat dinyalakan.
+* Uji: `node scripts/test-web.js` → **62 lulus** (termasuk frekuensi bunyi, pemicu otomatis,
+  dan sakelar mati/hidup).
+
 ## Versi 1.10 — Multi-device (Android + PC + Laptop) & tema header
 
 | Perubahan | Detail |

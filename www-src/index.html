@@ -1546,6 +1546,15 @@
                     </div>
                 </div>
 
+                <!-- Bunyi bip scanner (seperti mesin kasir) -->
+                <div class="flex items-center justify-between py-2 border-b border-zinc-100">
+                    <div class="min-w-0 pr-3">
+                        <h4 class="text-sm font-bold text-zinc-900">Bunyi saat Scan (bip)</h4>
+                        <p class="text-xs text-zinc-500">Bunyi singkat seperti mesin kasir setiap barcode terbaca</p>
+                    </div>
+                    <input type="checkbox" id="set-scan-beep" onchange="updateSettings(); if(this.checked && typeof akScanBeep==='function') akScanBeep('bip');" class="w-5 h-5 accent-zinc-900 rounded cursor-pointer shrink-0">
+                </div>
+
                 <!-- Tombol Tes Suara Adzan vs Alarm Biasa -->
                 <div class="grid grid-cols-2 gap-2.5">
                     <button onclick="testAdzanSound()" class="py-3 px-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition tap-scale flex items-center justify-center gap-1.5">
@@ -2124,7 +2133,8 @@
                 prayerPreMinutes: 5,
                 activityAlarm: true,
                 soundEnabled: true,
-                alarmRepeat: "loop"
+                alarmRepeat: "loop",
+                scanBeep: true            // bunyi "bip" saat barcode terbaca
             },
             // Aplikasi baru dipasang = benar-benar kosong: tidak ada contoh transaksi,
             // kegiatan, atau tabungan. Semua diisi sendiri oleh pengguna.
@@ -2226,6 +2236,7 @@
                         activityAlarm: true,
                         soundEnabled: true,
                         alarmRepeat: "loop",
+                        scanBeep: true,
                         ...(parsed.settings || {})
                     };
                     // Data lama (cadangan versi terdahulu) tetap dipertahankan; yang tidak
@@ -3506,6 +3517,8 @@
             document.getElementById('set-activity-alarm').checked = store.settings.activityAlarm;
             document.getElementById('set-sound-enabled').checked = store.settings.soundEnabled;
             document.getElementById('set-alarm-repeat').value = store.settings.alarmRepeat || 'loop';
+            const beepEl = document.getElementById('set-scan-beep');
+            if (beepEl) beepEl.checked = store.settings.scanBeep !== false;
 
             if (typeof akMountServerPanels === 'function') akMountServerPanels();
             if (typeof akRefreshServerStatus === 'function') akRefreshServerStatus();
@@ -3541,6 +3554,8 @@
             store.settings.activityAlarm = document.getElementById('set-activity-alarm').checked;
             store.settings.soundEnabled = document.getElementById('set-sound-enabled').checked;
             store.settings.alarmRepeat = document.getElementById('set-alarm-repeat').value;
+            const beepEl2 = document.getElementById('set-scan-beep');
+            if (beepEl2) store.settings.scanBeep = beepEl2.checked;
 
             const dot = document.getElementById('alarm-active-dot');
             if (store.settings.prayerAlarm || store.settings.activityAlarm) {

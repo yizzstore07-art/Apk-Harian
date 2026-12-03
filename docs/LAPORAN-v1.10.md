@@ -1,6 +1,6 @@
 # Laporan v1.10 — Multi-Device (Android, PC, Laptop) & Tema Header
 
-Tanggal: 3 Desember 2026 · Versi: **1.10.1 (versionCode 14)** · Basis: v1.9.0
+Tanggal: 3 Desember 2026 · Versi: **1.10.2 (versionCode 15)** · Basis: v1.9.0
 
 Ringkas: aplikasi sekarang **bisa dibuka langsung dari browser PC/laptop** (Chrome, Edge,
 Firefox, Safari) pada alamat IP HP Operator `http://IP-HP:8787`, memakai **database workspace
@@ -186,6 +186,16 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * Build: workflow `47196292781` **success**, APK **7.812.440 byte**,
   SHA-256 `6b6c69ff214f89fbf1b1fd735c504e71ee9e9cb400c13265342079a49bbac9f7` (dicek ulang di
   branch `ci-artifact` dengan `sha256sum -c`).
+
+### v1.10.2 (versionCode 15) — bunyi scanner
+
+* Barcode terbaca → **bip 2,7 kHz** (square wave, ~95 ms) meniru mesin kasir; terkirim → dua
+  nada; gagal → nada rendah; antrean offline → nada sedang. Getar singkat ikut.
+* Web Audio tanpa berkas audio (offline), konteks dibuka pada sentuhan pertama agar tidak
+  diblokir autoplay Android/Chrome.
+* Sakelar **Pengaturan → Bunyi saat Scan (bip)**, tersimpan di `store.settings.scanBeep`,
+  berbunyi contoh saat dinyalakan.
+* Uji web naik ke **62** pemeriksaan (frekuensi, pemicu, pola nada, sakelar).
 
 ### C. Build APK
 
