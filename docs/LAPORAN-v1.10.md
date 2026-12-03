@@ -233,6 +233,12 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * Uji: `test-web.js` **63** (termasuk daftar perangkat & isi panduan), `test-server.js` **56**
   (termasuk `X-Forwarded-For` 192.168.1.77 tercatat, loopback ditandai `self`).
 * Versi **1.10.4 / versionCode 17**.
+* Build: workflow `47208264340` **success**, APK **7.815.412 byte**,
+  SHA-256 `6f7c8dac3cca6b3149bd3dbda7182aa181bbecc3e40c78feb44bc2b4ec651379`
+  (`sha256sum -c` OK di branch `ci-artifact`); isi APK memuat panel “Perangkat yang sampai
+  ke server”.
+* **Batasan jujur:** daftar perangkat di APK baru terverifikasi lewat kompilasi + uji Node
+  dan jsdom, belum dicoba di jaringan nyata (butuh PC + HP fisik).
 
 ### C. Build APK
 

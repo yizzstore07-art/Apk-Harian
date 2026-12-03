@@ -27,6 +27,8 @@ Kalau PC/laptop tidak bisa membuka `http://IP-HP:8787`, sekarang ada alat bantu 
 Teknis: server Node (`server/ak-server.js`) dan server APK (`AkServer.java`) mencatat IP
 pengunjung (maksimal 8, 10 menit terakhir, tanpa data pribadi) dan melaporkannya di
 `/api/status` (`devices`) / `status()` plugin. Uji: `test-web.js` **63**, `test-server.js` **56**.
+Build: workflow `47208264340` **success** → APK **7.815.412 byte**,
+SHA-256 `6f7c8dac3cca6b3149bd3dbda7182aa181bbecc3e40c78feb44bc2b4ec651379`.
 
 ## Versi 1.10.3 — bunyi scanner: cukup satu “bip”
 
