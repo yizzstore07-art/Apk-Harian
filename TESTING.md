@@ -15,10 +15,19 @@
 | 11 | Nama aplikasi **AmanahKu** & ikon modern | **Terverifikasi otomatis (aset & string)** | Uji web `Nama aplikasi AmanahKu & ikon launcher modern tersedia`: 20 PNG (5 density × legacy/round/foreground/monochrome) berukuran tepat, adaptive icon v26 + monochrome v33, latar gradasi, `app_name`/`title_activity_main`/`appName` = AmanahKu, serta SVG sumber tersimpan di `native/res/`. Tampilan ikon di layar utama: cek di HP (langkah I). |
 | 10 | APK bisa dipasang / diperbarui (bukan "Aplikasi tidak terpasang") | **Terverifikasi otomatis (manifest & sertifikat); pemasangan di HP belum** | Sebelum v1.2: tiap build ditandatangani `debug.keystore` baru (sertifikat `95:A1:17…` vs `AD:CA:D2…` pada APK sebelumnya) sehingga update ditolak Android. Sekarang `signingConfigs.syarif` memakai `keystore/release.p12` untuk **debug & release**, CI memeriksa `apksigner verify --print-certs` = `keystore/FINGERPRINT.txt` dan menolak build `testOnly`. Pemasangan sesungguhnya: langkah H. |
 | 17 | Aplikasi baru dipasang benar-benar kosong | **Terverifikasi otomatis** | Uji web `Pemasangan baru benar-benar kosong (tanpa contoh transaksi/kegiatan/tabungan/produk)`: dokumen dibuka dengan localStorage kosong (kondisi setelah APK dipasang) → transaksi, kegiatan, tabungan, catatan, jurnal PKL, produk, dan kiriman kode semuanya 0, saldo `Rp 0`, belum login, nama profil kosong ("Belum diisi"). |
-| 12 | 3 user: **Devan**, **Syandi** (petugas) & **Syarif** (Operator) | **Terverifikasi otomatis** | Uji web `3 user tersedia: Devan, Syandi (petugas) & Syarif (operator)` (daftar user tampil, login/logout, `akIsOperator()` hanya Syarif). |
-| 13 | Scan produk → kirim kode → Terima Operator | **Terverifikasi otomatis (logika UI & decoder barcode)** | Uji web `Scan produk: …` (barcode dikenal & produk baru tersimpan, kode tiket `AB1234`, qty/harga tersimpan, sheet hasil tampil) dan `Terima Operator: …` (petugas tidak bisa menerima, Operator menerima/menolak, input kode manual, status "Diterima" terlihat oleh pengirim). **Pemindai barcode 1D offline**: uji web `Pemindai barcode 1D offline: EAN-13 dari foto produk terbaca (8994324300583)` (barcode pada foto produk pengguna: EAN-13 + EAN-8 terbaca, tahan noise, gambar acak tidak menghasilkan kode palsu) dan `Scan produk menerima hasil pemindai barcode 1D`. Scan kamera fisik: langkah **J**. |
-| 14 | Chat antar 3 user | **Terverifikasi otomatis (transport palsu)** | Uji web `Chat antar user: …` (pesan terkirim lewat kode ruang, pesan masuk dari user lain muncul di layar & inbox, kode ruang bisa diganti). Uji HP nyata (2 HP/satu HP ganti akun): langkah **K**. |
-| 15 | Kirim kode tetap jalan tanpa internet | **Terverifikasi otomatis** | Uji web `Kirim kode tetap bisa tanpa internet (kode tiket manual)` (kiriman masuk antrean, kode tiket tetap tampil, Operator bisa menerima lewat input manual). |
+| 12 | Login username + password per pengguna (bukan pilih nama) | **Terverifikasi otomatis** | Uji server "Password & PIN tersimpan sebagai hash PBKDF2", "Login password salah ditolak, 3 kali gagal berikutnya dibatasi (429)"; uji UI "Setup lewat UI: Owner pertama…" dan "Layar Toko terkunci sebelum login". |
+| 13 | Operator membuat akun Scanner dari aplikasi (tambah/edit/reset/nonaktif/hapus) | **Terverifikasi otomatis** | Uji server "Owner membuat akun OPERATOR dan SCANNER", "Reset password: sesi lama dicabut…", "Nonaktifkan akun…", "Hapus akun Scanner: login ditolak, riwayat aktivitas tetap ada"; uji UI "Owner membuat akun Scanner dari aplikasi". |
+| 14 | Workspace privat lewat undangan; tanpa undangan ditolak | **Terverifikasi otomatis** | Uji server "PIN ruang salah menolak pairing", "Tanpa undangan valid tidak bisa masuk workspace", "Undangan sekali pakai tidak bisa dipakai ulang", "Undangan kedaluwarsa ditolak"; uji UI pada halaman HP Scanner ("Perangkat kedua… ditolak tanpa undangan; bergabung dengan undangan"). |
+| 15 | Scanner tidak bisa memakai fitur Operator | **Terverifikasi otomatis** | Uji server "Scanner tidak bisa membuat akun, mengubah barang, atau membuka aktivitas", "Scanner tidak bisa akses fitur Operator (inbox semua scan, undangan, perangkat anggota lain)"; uji UI "Scanner tidak melihat tombol Operator". |
+| 18 | Scan barcode → Operator menerima kode + nama scanner + stok + harga (realtime) | **Terverifikasi otomatis (2 halaman + server nyata)** | Uji UI "Scanner memindai barcode → Operator menerima realtime (kode, nama, stok, harga)" dan uji server "Dua scanner mengirim 20 barcode bersamaan → Operator menerima semuanya + nama scanner". |
+| 19 | Scan ulang tidak mengubah stok; stok hanya dari form | **Terverifikasi otomatis** | Uji server "Scan ulang TIDAK mengubah stok (tetap 12)"; uji UI "Scan ulang tidak mengubah stok; stok hanya berubah dari form stok". |
+| 20 | Barang baru dari scan → Operator mengisi data → status terdaftar | **Terverifikasi otomatis** | Uji server "Barcode belum terdaftar: scan tetap masuk…" + "Operator mengisi barang dari scan masuk"; uji UI "Barcode baru dari scanner masuk ke Scan Inbox…". |
+| 21 | Chat realtime + status dibaca + kartu barcode | **Terverifikasi otomatis** | Uji server "Chat grup realtime…", "Status dibaca (read receipt)…", "Kartu barcode di chat…", "Anggota di luar ruang chat ditolak (403)"; uji UI "Chat realtime dua arah + status dibaca + kartu barcode". |
+| 22 | Antrean saat koneksi putus + sambung ulang otomatis | **Terverifikasi otomatis** | Uji server "Antrean offline (batch) idempoten"; uji UI "Antrean offline: scan saat server putus tersimpan lalu terkirim otomatis". |
+| 23 | Isolasi antar-workspace | **Terverifikasi otomatis** | Uji server "Data workspace lain tidak terlihat (isolasi antar-workspace)". |
+| 24 | Cadangan & pemulihan | **Terverifikasi otomatis** | Uji server "Cadangan: ekspor lalu pulihkan mengembalikan data yang terhapus"; uji UI "Keamanan: daftar perangkat, cabut sesi, dan cadangan dari UI". |
+| 25 | QR pairing (Room ID + PIN + undangan) benar-benar bisa dipindai | **Terverifikasi otomatis** | Uji UI "QR pairing memuat alamat server, Room ID, PIN, undangan (terbaca jsQR)" — QR dibuat oleh `www-src/qrgen.js` lalu **didekode ulang** dengan decoder jsQR dan isinya dibandingkan. |
+| 26 | 3 HP lewat router Wi-Fi / hotspot, internet mati, 2 scanner bersamaan | **BELUM diuji di HP fisik** | Logika & jaringan sudah diuji otomatis (HTTP + WebSocket nyata di localhost, 2 klien bersamaan). Uji 3 HP sungguhan: lihat bagian "Modul Tim 1.7 — uji manual" di bawah. |
 | 16 | Alarm: notifikasi hilang & suara bunyi terus | **Terverifikasi otomatis (native + web)** | Unit test native `notifikasiAlarm_tidakBisaDihilangkanDanTombolMatikanSelaluAda` (ongoing, tidak auto-cancel, tombol Matikan ada, channel v2 HIGH), `tombolMatikanDariApp_…` (suara berhenti, notifikasi hilang), `panelMatikanAlarm_tampilDanTombolnyaBekerja`; uji web `Alarm: tombol Matikan …`, `Alarm: nada di JS tidak bisa menyala tanpa alarm aktif`, `Diagnosa izin notifikasi …`. Perilaku di HP: langkah **L**. |
 | 9 | Suara pengingat sholat memakai azan | **Terverifikasi otomatis (logika); bunyi di HP belum** | Uji web `Suara pengingat sholat memakai adzan (adzan.mp3 tertanam)` (5 alarm Subuh..Isya `soundType: 'adzan'`, pengingat persiapan tetap nada biasa, `res/raw/adzan.mp3` ikut dipaket di `www/`), uji native `alarmAdzan_memakaiChannelAdzanDanSuaraAdzan`. Bunyi azan dari speaker: langkah D. |
 
@@ -205,3 +214,94 @@ Isi 1 transaksi, 1 tabungan, 1 agenda, 1 jurnal PKL, 1 catatan, ganti foto profi
   di sandbox tidak ada `PrintManager`/layanan cetak).
 - Kualitas foto profil setelah dikompres di HP nyata, dan bunyi azan penuh dari speaker.
 - Pemasangan/pembaruan APK di HP nyata (diverifikasi di CI hanya sampai sertifikat & manifest APK).
+
+
+---
+
+# Modul Tim 1.7 — apa yang sudah diuji otomatis & apa yang harus dicoba di 3 HP
+
+## Otomatis (dijalankan di CI setiap push)
+
+| Perintah | Cakupan |
+|---|---|
+| `node scripts/test-server.js` | **47 pemeriksaan** pada server HTTP+WebSocket+SQLite sungguhan: setup Owner, hash password, pembatasan login, peran, undangan/pairing, barang & stok, scan, konkurensi 2 scanner, chat & read receipt, isolasi workspace, perangkat/sesi, cadangan, audit |
+| `node scripts/test-web.js` | **51 pemeriksaan** pada `www/index.html` di jsdom: seluruh fitur lama (alarm, PKL, catatan, dsb.) **ditambah 17 pemeriksaan modul Tim** yang menjalankan server Node nyata dan **dua halaman** (HP Operator + HP Scanner) yang saling mengirim scan/chat |
+| unit test native (`./gradlew testDebugUnitTest`) | logika alarm, notifikasi, suara, reboot, tunda/matikan (tidak berubah) |
+| build CI | `cap sync` → `apply-native.py` (memverifikasi 8 berkas Java server lokal, izin LAN, `usesCleartextTraffic`, jembatan SQL) → `assembleRelease` → verifikasi tanda tangan |
+
+## Uji manual yang WAJIB di HP fisik (belum bisa dilakukan dari lingkungan build)
+
+Siapkan 3 HP Android dan satu router Wi-Fi (atau hotspot salah satu HP).
+
+**A. Tiga HP lewat router**
+
+1. Pasang APK 1.7 di ketiga HP, sambungkan ke SSID yang sama.
+2. HP 1 (Owner/Syarif): buka **Toko → Buat Workspace Baru** → catat Room ID + PIN →
+   **Toko → nama Anda → Server Lokal → Nyalakan** → catat alamat LAN (`http://192.168.x.x:8787`).
+3. HP 2 & 3: **Toko → Ubah →** isi alamat LAN HP 1.
+4. HP 1: **Anggota → Tambah Akun Baru** (Devan, Syandi; role Scanner; password sementara).
+5. HP 2 & 3 login dengan akun masing-masing → dipaksa ganti password → masuk.
+   **Harapan:** Toko & Chat terbuka; tombol Operator tidak muncul.
+6. Jika HP 2/3 tidak menemukan server padahal Wi-Fi sama → matikan **AP/client isolation**
+   di router. Sudah dicatat di `docs/TIM-LOKAL.md` §10.
+
+**B. Tiga HP lewat hotspot HP Operator**
+
+1. Nyalakan **Hotspot Portabel** di HP 1, sambungkan HP 2 & 3.
+2. Nyalakan server (langkah A.2). Alamat LAN biasanya `192.168.43.1` (bervariasi).
+3. Matikan **data seluler** di ketiga HP (mode LOCAL).
+4. Ulangi langkah A.5–A.6. **Harapan:** semua fitur tetap berjalan tanpa internet.
+
+**C. Dua scanner mengirim bersamaan**
+
+1. HP 2 dan HP 3 buka **Toko → Pindai Barcode**.
+2. Pindai barcode berbeda hampir bersamaan, lalu barcode yang sama.
+3. **Harapan di HP 1:** dua kartu masuk di **Scan Inbox** (nama scanner, waktu); barcode yang
+   sudah terdaftar menampilkan nama/stok/harga; **stok tidak bertambah** karena scan.
+4. Isi barang baru dari kartu scan → status berubah *Terdaftar*; coba daftarkan barcode yang
+   sama dua kali → ditolak "sudah terdaftar".
+
+**D. Chat**
+
+1. HP 2 kirim pesan di grup **Tim** → muncul di HP 1 & 3 tanpa memuat ulang.
+2. HP 1 buka ruang → HP 2 melihat status **Dibaca**.
+3. HP 2 kirim kartu barcode (tombol barcode) → HP 1 mengetuk kartu → form barang terbuka
+   dengan barcode terisi.
+
+**E. Internet mati tetapi LAN aktif**
+
+1. Matikan data seluler + Wi-Fi internet (biarkan hotspot/router menyala, tanpa uplink).
+2. Scan & chat tetap berjalan; status di Toko tetap `terhubung`.
+
+**F. Putus–sambung**
+
+1. Matikan Wi-Fi HP 3 → indikator berubah `offline`; lakukan 2 scan (masuk antrean).
+2. Nyalakan Wi-Fi lagi → pesan "data tertunda terkirim" dan kedua scan muncul di HP 1
+   **tanpa duplikat**.
+
+**G. Penolakan tanpa undangan**
+
+1. Di HP lain (tanpa akun), coba **Gabung** dengan Room ID + PIN benar tetapi kode undangan
+   salah → ditolak dengan pesan jelas; akun tidak dibuat.
+
+**H. Keamanan**
+
+1. HP 1: **Pengaturan Keamanan → Perangkat** → cabut perangkat HP 3 → HP 3 harus login ulang.
+2. **Anggota → Kelola → Nonaktifkan** akun → HP tersebut tidak bisa login.
+3. **Reset Password** → password lama gagal, password sementara berhasil, wajib diganti.
+4. **PIN Ruang → Buat PIN Baru** → QR/pairing dengan PIN lama ditolak.
+
+**I. Cadangan**
+
+1. **Pengaturan Keamanan → Ekspor** → salin JSON. Hapus satu barang.
+2. **Pulihkan** → tempel JSON → barang kembali dengan stok yang sama.
+
+## Batasan yang diketahui (jangan dianggap bug tersembunyi)
+
+* Server hanya hidup selama aplikasi HP Operator masih berjalan (inti server ada di WebView).
+  Jika proses dimatikan sistem, HP Scanner menampilkan "server tidak ditemukan" sampai aplikasi
+  Operator dibuka lagi. WebSocket menyambung ulang otomatis.
+* LAN memakai HTTP biasa (tanpa TLS) — gunakan Wi-Fi/hotspot pribadi.
+* Uji ini dijalankan pada localhost (Node) dan jsdom; **perilaku Wi-Fi sungguhan, kamera
+  fisik, dan SQLite Android belum diuji dari lingkungan ini**. Itu sebabnya bagian A–I di atas
+  harus dijalankan sebelum menyatakan "siap dipakai di toko".

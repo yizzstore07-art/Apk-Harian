@@ -6,9 +6,43 @@ milik pemilik aplikasi. Ikon launcher: perisai emas + centang pada latar teal be
 varian bulat, dan themed/monochrome icon (Android 13+).
 
 Aplikasi hasil pembungkusan HTML asli (`www-src/index.html`) menjadi APK Android. Semua fitur
-keuangan, agenda, PKL, catatan, foto profil, dan alarm tetap **100% offline**; hanya **kirim kode & chat**
-antar 3 user yang memakai kode ruang (butuh internet, dan tetap bisa dipakai manual saat offline).
-Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
+keuangan, agenda, PKL, catatan, foto profil, dan alarm tetap **100% offline**.
+**Versi 1.7 mengganti total modul Toko/Chat lama** (3 user tanpa password + server publik `ntfy.sh`)
+dengan **login aman + workspace tim + server lokal di HP Operator** — tetap tanpa internet dan
+tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audit teknis:
+[`docs/AUDIT.md`](docs/AUDIT.md).
+
+
+## Versi 1.7 — Login aman, Team Workspace, server lokal
+
+| Kebutuhan | Implementasi |
+|---|---|
+| Login username + password | PBKDF2-HMAC-SHA256 40.000 iterasi + salt (`shared/ak-crypto.js`), sesi token per perangkat, batas 3 percobaan gagal |
+| Peran OWNER / OPERATOR / SCANNER | divalidasi **di server** (`requireRole`), bukan hanya di tampilan |
+| Workspace privat + undangan | Room ID + PIN (di-hash) + kode undangan sekali pakai; tanpa undangan ditolak |
+| Kelola akun dari aplikasi | Operator membuat akun Scanner (password sementara, reset, aktif/nonaktif, hapus dengan riwayat tetap tersimpan) |
+| Server lokal universal | socket **HTTP + WebSocket native Android** (`AkServer.java`) — jalan di Wi-Fi router, TP-Link, MikroTik, hotspot HP, pocket Wi-Fi; juga tersedia server Node.js (`server/ak-server.js`) untuk PC |
+| Toko & Scanner | kamera/manual → Scan Inbox realtime (kode, nama scanner, waktu, nama barang, stok, harga beli/jual), isi barang baru, cegah duplikat, riwayat stok |
+| Chat internal | grup + pribadi, realtime, terkirim/dibaca, timestamp, identitas, online, kartu barcode → form barang |
+| Basis data | SQLite (Node & Android) 13 tabel, isolasi `workspace_id`, transaksi stok, audit aktivitas, cadangan/restore |
+| UI | layar baru: Login, Team Workspace, Toko, Scanner, Scan Inbox, Detail Barang, Chat, Kelola Anggota, Pengaturan Keamanan, QR pairing |
+
+Arsitektur singkat: **HP Operator = server**. Aplikasi Android membuka port 8787 lewat kode
+native, lalu inti server JavaScript (`shared/ak-core.js`) mengolah permintaan dengan SQLite
+Android. HP Scanner memakai plugin native (HTTP + WebSocket) — **bukan** `fetch()` ke internet,
+sehingga tetap jalan saat internet mati tetapi Wi-Fi/hotspot aktif.
+
+## Mulai cepat (pengembang)
+
+```bash
+npm ci                                   # Node 22+ (dipakai node:sqlite)
+npm test                                 # siapkan www/ + 51 uji web + 47 uji server
+npm run server                           # server lokal + sajikan www/ di http://localhost:8787
+node server/ak-server.js --setup syarif:Rahasia123:Syarif   # buat Owner (sekali)
+cd android && ./gradlew assembleRelease  # APK (setelah npx cap sync android && python3 scripts/apply-native.py)
+```
+
+## Perubahan lain yang dilakukan:
 
 1. Aset CDN (Tailwind & Google Fonts) diganti aset lokal → UI benar saat offline.
 2. Jembatan native `window.Android` untuk alarm (AlarmManager + foreground service).
@@ -22,7 +56,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 5. **Data awal kosong:** aplikasi yang baru dipasang tidak berisi contoh apa pun — tidak ada
    transaksi, kegiatan, tabungan, catatan, jurnal PKL, atau produk contoh, nama profil kosong
    ("Belum diisi"), saldo Rp 0. Semua diisi sendiri oleh pemilik.
-6. **Versi 1.5 — toko & 3 user:**
+6. **Versi 1.5 — toko & 3 user (SUDAH DIGANTI di 1.7, lihat bagian di atas):**
    - Login 3 user: **Devan** & **Syandi** (petugas) dan **Syarif** (Operator).
    - **Scan produk**: kamera **atau foto galeri**. Pemindai memakai decoder sendiri
      (`www-src/barcode1d.js`) untuk **barcode batang EAN-13 / EAN-8 / UPC-A / Code-128 / Code-39**
@@ -31,9 +65,9 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
    - **Kirim kode ke Operator**: setiap kiriman mendapat **kode tiket** (mis. `AB1234`).
    - **Terima Operator**: panel khusus Operator untuk **Terima**/**Tolak**, plus **input kode manual**
      (dipakai bila HP sedang tanpa internet).
-   - **Chat** antar 3 user (teks) — memakai **kode ruang** di server publik tanpa akun/API key
-     (`ntfy.sh`, bisa diganti di Pengaturan). Pesan yang gagal terkirim masuk antrean dan dikirim
-     ulang otomatis saat ada sinyal. **Fitur lain tetap 100% offline.**
+   - ~~Chat antar 3 user lewat kode ruang `ntfy.sh`~~ → diganti chat internal workspace
+     (WebSocket lokal) di versi 1.7. Data produk lama tetap disimpan dan bisa diimpor
+     lewat **Toko → Impor Produk Lama**.
    - Perbaikan alarm: lihat bagian *Perbaikan alarm 1.5*.
 
 | Item | Nilai |
@@ -60,12 +94,22 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 
 ```
 www-src/index.html            HTML asli (satu-satunya sumber tampilan) + font lokal di www-src/fonts/
-www-src/market.js             fitur toko: 3 user, scan produk, kirim & terima kode, chat, sinkron kode ruang
+www-src/market.js             UI Tim/Toko/Scan/Chat (login aman, workspace, scan inbox, chat, anggota)
+www-src/team-views.html       markup semua layar Tim (login, team, toko, scan, inbox, barang, chat, anggota, keamanan)
+www-src/ak-client.js          klien: sesi, API, WebSocket (native/browser), antrean offline
+www-src/ak-host.js            inti server di dalam WebView APK (window.AKServerHost)
+www-src/qrgen.js              pembuat QR pairing (diverifikasi dengan decoder jsQR)
+shared/ak-core.js             inti server: auth, peran, barang/stok, scan, chat, audit, cadangan
+shared/ak-crypto.js           PBKDF2/SHA-256/HMAC/token tanpa dependensi
+server/ak-server.js           server Node.js (HTTP + WebSocket + SQLite node:sqlite) untuk PC/Termux
+scripts/test-server.js        47 uji server sungguhan (izin, isolasi, konkurensi, chat, cadangan)
+docs/TIM-LOKAL.md             panduan build, jalankan server, hubungkan 3 HP, keamanan, masalah
+docs/AUDIT.md                 audit teknis: temuan, bukti, perbaikan, yang masih terbuka
 www-src/barcode1d.js          decoder barcode 1D offline (EAN-13/8, UPC-A, Code-128, Code-39) — diuji saat build
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           40 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
-native/java/...               kode native Java (alarm, service, bridge, boot receiver, panel Matikan alarm)
+scripts/test-web.js           51 pemeriksaan integrasi HTML <-> native + modul Tim (Node + jsdom)
+native/java/...               kode native Java (alarm, bridge, panel Matikan + server LAN: AkServer/AkNet/AkFrames/AkDb)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/mipmap-*/…         ikon launcher AmanahKu (20 PNG) + adaptive v26/v33 + sumber SVG
 native/res/drawable/ic_launcher_background.xml  latar gradasi ikon
@@ -78,6 +122,8 @@ PERMISSIONS.md                petunjuk izin yang wajib diberikan setelah instal
 
 ## Cara membuat APK
 
+> Butuh **Node 22+** (`node:sqlite`) dan **JDK 17** + Android SDK 34.
+
 **Otomatis (tanpa PC):** buka tab **Actions → Build APK → Run workflow** (atau push ke `main`/`arena/**`).
 Setelah selesai, unduh artifact `AmanahKu-release-apk`, atau ambil dari branch `ci-artifact`
 (`AmanahKu-release.apk` + `SHA256SUMS.txt`).
@@ -87,7 +133,8 @@ Setelah selesai, unduh artifact `AmanahKu-release-apk`, atau ambil dari branch `
 ```bash
 npm ci
 node scripts/prepare-web.js      # www/ + tailwind.css lokal
-node scripts/test-web.js         # uji integrasi web
+node scripts/test-web.js         # 51 uji UI/HTML/jembatan native
+node scripts/test-server.js      # 47 uji server HTTP+WebSocket+SQLite
 npx cap sync android
 python3 scripts/apply-native.py  # izin, receiver, service, window.Android, unit test
 cd android && ./gradlew :app:testDebugUnitTest assembleDebug
