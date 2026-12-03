@@ -1,0 +1,26 @@
+com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0 errors=0 time=0.002s
+  [LULUS] ExampleUnitTest.addition_isCorrect
+com.syarif.workspace.AlarmFlowTest: tests=23 failures=0 errors=0 time=7.79s
+  [LULUS] AlarmFlowTest.aksiTunda5Menit_memasangAlarmBaruLimaMenitKemudian
+  [LULUS] AlarmFlowTest.statusIzin_danChannelDibuat
+  [LULUS] AlarmFlowTest.klikNotifikasi_membukaTabTerkait
+  [LULUS] AlarmFlowTest.bridge_salinTeks
+  [LULUS] AlarmFlowTest.aksiMatikan_menghentikanSuaraDanMenghapusNotifikasi
+  [LULUS] AlarmFlowTest.syncAlarms_jsonRusakTidakMerusakJadwal
+  [LULUS] AlarmFlowTest.syncAlarms_membatalkanSeluruhJadwalLama
+  [LULUS] AlarmFlowTest.bootReceiver_memasangUlangSetelahReboot
+  [LULUS] AlarmFlowTest.syncAlarms_melewatiJadwalYangSudahLewat
+  [LULUS] AlarmFlowTest.alarmAdzan_memakaiChannelAdzanDanSuaraAdzan
+  [LULUS] AlarmFlowTest.appDibuka_memasangUlangJadwalTersimpan
+  [LULUS] AlarmFlowTest.notifikasiAlarm_tidakBisaDihilangkanDanTombolMatikanSelaluAda
+  [LULUS] AlarmFlowTest.bootReceiver_menanganiTimeSetDanTimezoneChanged
+  [LULUS] AlarmFlowTest.aksiTunda_tidakHilangSaatHtmlSinkronisasiLagi
+  [LULUS] AlarmFlowTest.syncAlarms_memasangExactAlarmAllowWhileIdle
+  [LULUS] AlarmFlowTest.alarmBerbunyi_memutarSuaraDanMenampilkanNotifikasiDenganAksi
+  [LULUS] AlarmFlowTest.bridge_memilihBerkasCadanganTanpaCrash
+  [LULUS] AlarmFlowTest.bridge_menyimpanCadanganKeUnduhanDanNamaBerkasAman
+  [LULUS] AlarmFlowTest.tombolMatikanDariApp_menghentikanSuaraDanMenandaiTidakBerbunyi
+  [LULUS] AlarmFlowTest.statusMenyertakanKesehatanNotifikasi
+  [LULUS] AlarmFlowTest.panelMatikanAlarm_tampilDanTombolnyaBekerja
+  [LULUS] AlarmFlowTest.bridge_statusMenyertakanJumlahJadwal
+  [LULUS] AlarmFlowTest.bridge_mengeksporLaporanPdfLewatPrintManager
