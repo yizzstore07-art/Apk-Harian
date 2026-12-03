@@ -283,6 +283,12 @@ SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`
 * **Anti data basi:** polling tidak lagi menimpa daftar scan dengan jawaban yang diminta
   sebelum scan terakhir dikirim (`AK.lastScanWriteAt`), dan scan baru tidak terduplikasi.
 * Uji: web **65**, server **56**. Versi **1.11.2 / versionCode 20**.
+* Build: workflow `47221745878` **success**, APK **7.819.172 byte**,
+  SHA-256 `52aad357bc2e25ddb15f6d6e0f3ab6a2128aec58056bddb68c4b2275fc603881`
+  (`sha256sum -c` OK di branch `ci-artifact`).
+* **Belum terverifikasi di HP pengguna:** apakah POST /api/setup benar-benar gagal karena
+  jaringan atau karena sebab lain. Versi ini menampilkan kode HTTP + pesan server sehingga
+  penyebabnya bisa dibaca langsung dari layar.
 
 ### C. Build APK
 

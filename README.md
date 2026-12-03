@@ -24,6 +24,8 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | Kirim data (POST) gagal di sebagian HP | Klien native memakai keep-alive + timeout 15 dtk | `Connection: close`, timeout **30 dtk**, dan **satu kali coba ulang** otomatis |
 
 Uji: `test-web.js` → **65 lulus**, `test-server.js` → **56 lulus**.
+Build: workflow `47221745878` **success** → APK **7.819.172 byte**,
+SHA-256 `52aad357bc2e25ddb15f6d6e0f3ab6a2128aec58056bddb68c4b2275fc603881`.
 
 ## Versi 1.11.1 — data tidak lagi “menunggu dibuka ulang”
 
