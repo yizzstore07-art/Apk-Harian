@@ -1393,6 +1393,39 @@ async function main() {
     return 'panel ada di Pengaturan & Team; di browser dijelaskan bahwa port hanya bisa dibuka APK';
   });
 
+  await check('Diagnosa: panel server menunjukkan perangkat yang sampai + panduan "PC tidak bisa masuk"', () => {
+    const lama = Date.now() - 12000;
+    win.akRenderServerPanel({
+      running: true, port: 8787, ips: '192.168.1.5', clients: 1,
+      ipList: JSON.stringify([{ ip: '192.168.1.5', iface: 'wlan0', kind: 'wifi' }]),
+      devices: JSON.stringify([
+        { ip: '192.168.1.77', last: lama, hits: 2, self: false },
+        { ip: '127.0.0.1', last: Date.now(), hits: 5, self: true },
+      ]),
+    });
+    const box = d.querySelector('#ak-settings-server [data-srv="devices"]');
+    assert(box, 'kotak daftar perangkat tidak dirender');
+    assert(box.textContent.includes('192.168.1.77'), 'IP perangkat tidak tampil: ' + box.textContent);
+    assert(/dtk lalu|baru saja/.test(box.textContent), 'waktu kunjungan tidak tampil: ' + box.textContent);
+    assert(/HP ini/.test(box.textContent), 'perangkat ini tidak ditandai');
+
+    // tanpa perangkat lain → pesan yang menjelaskan artinya
+    win.akRenderServerPanel({ running: true, port: 8787, ips: '', clients: 0, ipList: '[]', devices: '[]' });
+    const kosong = d.querySelector('#ak-settings-server [data-srv="devices"]').textContent;
+    assert(/Belum ada perangkat lain/.test(kosong) && /jaringan/.test(kosong), 'pesan kosong tidak menjelaskan: ' + kosong);
+
+    // panduan praktis (bukan sekadar pesan error)
+    win.akSheetBantuanPc();
+    const teks = d.getElementById('ak-sheet-body').textContent;
+    for (const kata of ['Tethering USB', 'Hotspot seluler', '2,4 GHz', 'ipconfig', 'Perangkat yang sampai ke server']) {
+      assert(teks.includes(kata), 'panduan PC tidak menyebut ' + kata);
+    }
+    assert(/tunnel/i.test(teks), 'panduan tidak menjelaskan kenapa tunnel tidak dipakai');
+    win.akSheetClose();
+    win.akRenderServerPanel({ running: false, port: 8787, ips: '', clients: 0, ipList: '[]' });
+    return 'IP perangkat tercatat, pesan bila kosong, panduan USB tethering/hotspot PC/2,4 GHz/ipconfig';
+  });
+
   await check('Layar masuk menjelaskan siapa yang membuat akun (Owner/Operator/Scanner)', async () => {
     win.akGo('login');
     win.akShowLoginMode('login');
@@ -1455,7 +1488,13 @@ async function main() {
                 { ip: '192.168.43.1', iface: 'ap0', kind: 'hotspot' }
               ])
             : '[]',
-          clients: this.running ? 1 : 0
+          clients: this.running ? 1 : 0,
+          devices: this.running
+            ? JSON.stringify([
+                { ip: '192.168.1.77', last: Date.now(), hits: 3, self: false },
+                { ip: '127.0.0.1', last: Date.now(), hits: 9, self: true }
+              ])
+            : '[]'
         };
       },
       async announce() { return { ok: true }; },
@@ -1512,6 +1551,21 @@ async function main() {
     assert(rows.length === 2, 'daftar alamat berlabel tidak lengkap: ' + rows.length);
     assert(/Wi-Fi/.test(rows[0].textContent) && /192\.168\.1\.5/.test(rows[0].textContent), 'alamat Wi-Fi tidak berlabel: ' + rows[0].textContent);
     assert(/Hotspot/.test(rows[1].textContent) && /192\.168\.43\.1/.test(rows[1].textContent), 'alamat hotspot tidak berlabel: ' + rows[1].textContent);
+
+    // Diagnosa: IP perangkat yang benar-benar sampai ke server tampil di panel
+    const devBox = ad.querySelector('[data-srv="devices"]');
+    assert(devBox, 'daftar perangkat tidak ada di panel');
+    assert(devBox.textContent.includes('192.168.1.77'), 'IP PC tidak tampil: ' + devBox.textContent.slice(0, 120));
+    assert(/HP ini/.test(devBox.textContent), 'penanda HP ini tidak tampil');
+
+    // Bantuan "PC tidak bisa masuk": langkah praktis, bukan sekadar pesan error
+    aw.akSheetBantuanPc();
+    const bantuan = ad.getElementById('ak-sheet-body').textContent;
+    for (const kata of ['Tethering USB', 'Hotspot seluler', '2,4 GHz', 'ipconfig', 'Perangkat yang sampai ke server']) {
+      assert(bantuan.includes(kata), 'bantuan PC tidak menyebut ' + kata);
+    }
+    assert(/tunnel/i.test(bantuan), 'bantuan tidak menjelaskan soal tunnel');
+    aw.akSheetClose();
 
     // QR alamat web: berisi URL LAN yang benar (bukan 127.0.0.1)
     aw.akShowWebQr();

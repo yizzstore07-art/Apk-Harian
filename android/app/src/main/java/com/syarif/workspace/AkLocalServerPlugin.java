@@ -63,6 +63,8 @@ public class AkLocalServerPlugin extends Plugin {
         ret.put("ips", ips.toString());
         // Versi berlabel: [{ip, iface, kind}] — dipakai panel untuk memilih alamat yang benar.
         ret.put("ipList", AkServer.addressList().toString());
+        // Perangkat yang menghubungi server (JSON string, maksimal 8, 10 menit terakhir).
+        ret.put("devices", server == null ? "[]" : server.recentPeers().toString());
         ret.put("logs", AkLog.recent());
         return ret;
     }

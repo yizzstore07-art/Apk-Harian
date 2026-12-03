@@ -1654,6 +1654,10 @@ function akServerPanelHtml() {
             '</div>' +
             '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Room ID (otomatis)</p><p data-srv="room" class="font-extrabold tracking-wider text-zinc-900">—</p></div>' +
             '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5"><p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">HP terhubung</p><p data-srv="clients" class="font-extrabold text-zinc-900">0</p></div>' +
+            '<div class="col-span-2 rounded-xl bg-white border border-zinc-200 p-2.5">' +
+                '<p class="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Perangkat yang sampai ke server (10 menit)</p>' +
+                '<div data-srv="devices" class="mt-1 space-y-1"><p class="text-[10px] text-zinc-500">—</p></div>' +
+            '</div>' +
         '</div>' +
         '<div class="grid grid-cols-2 gap-2">' +
             '<button type="button" data-srv="start" onclick="akStartLocalServer(false)" class="py-3 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold tap-scale">START SERVER</button>' +
@@ -1665,7 +1669,10 @@ function akServerPanelHtml() {
             '<button type="button" onclick="akBukaAlamatWeb()" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Buka di HP Ini</button>' +
             '<button type="button" onclick="akCariServerOtomatis({silent:false})" class="py-2.5 rounded-xl border border-zinc-300 text-zinc-800 text-[11px] font-bold tap-scale">Cari Server</button>' +
         '</div>' +
-        '<button type="button" onclick="akServerDiagnose()" class="w-full py-2 rounded-xl border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Periksa Server (tes koneksi)</button>' +
+        '<div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" onclick="akServerDiagnose()" class="py-2 rounded-xl border border-zinc-200 text-[10px] font-bold text-zinc-600 tap-scale">Periksa Server</button>' +
+            '<button type="button" onclick="akSheetBantuanPc()" class="py-2 rounded-xl border border-amber-200 bg-amber-50 text-[10px] font-bold text-amber-800 tap-scale">PC Tidak Bisa Masuk?</button>' +
+        '</div>' +
         '<p data-srv="hint" class="text-[10px] text-zinc-500 leading-relaxed"></p>' +
     '</div>';
 }
@@ -1780,6 +1787,49 @@ function akShowWebQr() {
         '<button onclick="akSheetClose()" class="mt-3 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
 }
 
+/* Daftar perangkat yang menghubungi server: string JSON dari plugin, array dari Node. */
+function akDaftarPerangkat(st) {
+    let list = (st && st.devices) || [];
+    if (typeof list === 'string') {
+        try { list = JSON.parse(list || '[]'); } catch (e) { list = []; }
+    }
+    return Array.isArray(list) ? list : [];
+}
+
+function akWaktuLalu(ms) {
+    const d = Math.max(0, Date.now() - (Number(ms) || 0));
+    if (d < 5000) return 'baru saja';
+    if (d < 60000) return Math.round(d / 1000) + ' dtk lalu';
+    if (d < 3600000) return Math.round(d / 60000) + ' mnt lalu';
+    return Math.round(d / 3600000) + ' jam lalu';
+}
+
+/* Panduan praktis saat PC/laptop tidak bisa membuka alamat server. */
+function akSheetBantuanPc() {
+    const alamat = akAlamatUtama(AK.serverStatus);
+    const langkah = [
+        ['1. Kabel USB (paling ampuh, tanpa internet)', 'Colok kabel data HP ke PC → Pengaturan HP → <b>Hotspot &amp; Tethering</b> → nyalakan <b>Tethering USB</b>. Di panel ini akan muncul alamat berlabel <b>USB / Tethering</b>; buka alamat itu di Chrome/Edge PC.'],
+        ['2. Hotspot dari PC (kebalikan)', 'Di Windows: Pengaturan → Jaringan &amp; Internet → <b>Hotspot seluler</b> → nyalakan. Sambungkan Wi-Fi HP ke hotspot PC itu, lalu pakai alamat berlabel <b>Wi-Fi</b>.'],
+        ['3. Hotspot HP: pakai 2,4 GHz', 'Setelan hotspot HP: band <b>2,4 GHz</b>, keamanan <b>WPA2</b>, dan matikan <b>AP isolation / klien terisolasi</b>. PC yang terhubung 5 GHz-only atau WPA3 sering gagal dapat IP.'],
+        ['4. Cek di Windows', 'Buka <b>cmd</b> → <code>ipconfig</code>. Kartu Wi-Fi harus dapat IP <b>192.168.x.x</b> (bukan 169.254.x.x). Lalu <code>ping IP-HP</code>. Matikan VPN dan firewall profil publik.'],
+        ['5. Sudah sampai server?', 'Buka alamatnya di PC, lalu lihat daftar <b>Perangkat yang sampai ke server</b> di panel. Kalau IP PC muncul di situ, jaringan sudah benar — sisanya soal login. Kalau tetap kosong, PC belum menjangkau server.']
+    ];
+    akSheetOpen('<h3 class="text-base font-extrabold text-zinc-900">PC Tidak Bisa Masuk?</h3>' +
+        '<p class="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">Penyebab tersering: PC dan HP tidak benar-benar satu jaringan. Coba berurutan dari atas.</p>' +
+        '<div class="mt-3 space-y-2">' + langkah.map(l =>
+            '<div class="rounded-xl border border-zinc-200 p-2.5">' +
+            '<p class="text-[11px] font-extrabold text-zinc-900">' + l[0] + '</p>' +
+            '<p class="text-[10px] text-zinc-600 mt-0.5 leading-relaxed">' + l[1] + '</p></div>').join('') + '</div>' +
+        '<div class="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-2.5">' +
+        '<p class="text-[10px] text-amber-800 leading-relaxed"><b>Tunnel (ngrok/Cloudflare) tidak dipakai:</b> butuh internet di HP + layanan relay di luar, jadi melanggar syarat “tanpa internet/VPS” dan tidak bisa jalan di dalam APK ini.</p></div>' +
+        '<p class="mt-2 text-[10px] text-zinc-500">Alamat HP ini sekarang: <b class="font-mono">' + akEsc(alamat.url) + '</b> (' + akEsc(alamat.label) + ')</p>' +
+        '<div class="mt-3 grid grid-cols-2 gap-2">' +
+        '<button onclick="akSalinTeks(\'' + akEsc(alamat.url) + '\')" class="py-2.5 rounded-xl border border-zinc-200 text-xs font-bold text-zinc-800 tap-scale">Salin Alamat</button>' +
+        '<button onclick="akShowWebQr()" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold tap-scale">QR Alamat Web</button>' +
+        '</div>' +
+        '<button onclick="akSheetClose()" class="mt-2 w-full py-3 rounded-xl bg-zinc-900 text-white text-xs font-bold tap-scale">Tutup</button>');
+}
+
 function akRenderServerPanel(status) {
     const plugin = akServerPlugin();
     const st = status || AK.serverStatus || null;
@@ -1812,6 +1862,19 @@ function akRenderServerPanel(status) {
     });
     akSrvSet('room', (AK.workspace && AK.workspace.room) || akRoomTersimpan() || '—');
     akSrvSet('clients', String((st && st.clients) || 0));
+    const perangkat = akDaftarPerangkat(st);
+    akSrvEls('devices').forEach(box => {
+        if (!perangkat.length) {
+            box.innerHTML = '<p class="text-[10px] text-amber-700 leading-relaxed">Belum ada perangkat lain. Buka alamat di atas dari PC — bila daftar ini tetap kosong, PC belum sampai ke server (masalah jaringan, bukan login).</p>';
+            return;
+        }
+        box.innerHTML = perangkat.map(d =>
+            '<div class="flex items-center justify-between gap-2">' +
+            '<span class="font-mono font-bold text-[11px] text-zinc-800 truncate">' + akEsc(d.ip || '?') + '</span>' +
+            '<span class="shrink-0 text-[9px] font-bold ' + (d.self ? 'text-emerald-600' : 'text-zinc-500') + '">' +
+            (d.self ? 'HP ini' : akEsc(akWaktuLalu(d.last))) + '</span>' +
+            '</div>').join('');
+    });
     akSrvEls('start').forEach(el => {
         el.disabled = running || !plugin;
         el.classList.toggle('opacity-40', running || !plugin);

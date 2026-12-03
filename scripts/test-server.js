@@ -167,6 +167,27 @@ async function main() {
         ok(typeof JSON.parse(r.body.toString('utf8')).setup === 'boolean');
     });
 
+    await check('Diagnosa: server mencatat IP perangkat yang menghubungi (PC sampai atau tidak)', async () => {
+        // Permintaan dari "PC" di LAN: alamat asal dikirim lewat X-Forwarded-For.
+        await new Promise((resolve, reject) => {
+            const req = http.request(base + '/api/status', { headers: { 'X-Forwarded-For': '192.168.1.77' } }, res => {
+                res.resume();
+                res.on('end', resolve);
+            });
+            req.on('error', reject);
+            req.end();
+        });
+        const st = await api('GET', '/api/status');
+        eq(st.status, 200);
+        ok(Array.isArray(st.json.devices), 'devices bukan array: ' + JSON.stringify(st.json.devices));
+        const pc = st.json.devices.find(d => d.ip === '192.168.1.77');
+        ok(pc, 'IP PC tidak tercatat: ' + JSON.stringify(st.json.devices));
+        eq(pc.self, false, 'IP LAN ditandai sebagai HP sendiri');
+        ok(pc.hits >= 1 && pc.last > 0, 'hitungan/waktu perangkat tidak masuk');
+        const sendiri = st.json.devices.find(d => d.ip === '127.0.0.1');
+        ok(sendiri && sendiri.self === true, 'loopback tidak ditandai sebagai perangkat ini');
+    });
+
     await check('Endpoint terlindungi menolak permintaan tanpa token (401)', async () => {
         const r = await api('GET', '/api/items');
         eq(r.status, 401);

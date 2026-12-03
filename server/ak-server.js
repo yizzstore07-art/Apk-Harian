@@ -137,6 +137,31 @@ function start(options) {
         log(level, msg) { if (level === 'error') console.error('[core]', msg); }
     });
 
+    // Jejak perangkat yang menghubungi server (10 menit terakhir) — untuk diagnosa
+    // "PC saya sampai ke server atau tidak". Hanya diagnostik, bukan data penting.
+    const peers = new Map();
+    const PEER_TTL = 10 * 60 * 1000;
+    function notePeer(ip) {
+        const key = String(ip || '').trim().replace(/^::ffff:/, '');
+        if (!key) return;
+        const cur = peers.get(key);
+        if (cur) { cur.last = Date.now(); cur.hits++; }
+        else peers.set(key, { ip: key, last: Date.now(), hits: 1 });
+        if (peers.size > 32) {
+            let oldest = null;
+            peers.forEach(v => { if (!oldest || v.last < oldest.last) oldest = v; });
+            if (oldest && oldest.ip !== key) peers.delete(oldest.ip);
+        }
+    }
+    function peerList() {
+        const batas = Date.now() - PEER_TTL;
+        return Array.from(peers.values())
+            .filter(p => p.last >= batas)
+            .sort((a, b) => b.last - a.last)
+            .slice(0, 8)
+            .map(p => ({ ip: p.ip, last: p.last, hits: p.hits, self: p.ip === '127.0.0.1' || p.ip === '::1' }));
+    }
+
     const server = http.createServer(async (req, res) => {
         const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
         const cors = {
@@ -163,6 +188,7 @@ function start(options) {
             const auth = req.headers.authorization || '';
             const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : null;
             const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+            notePeer(ip);
             const out = core.handle({
                 method: req.method,
                 path: url.pathname,
@@ -171,6 +197,10 @@ function start(options) {
                 token,
                 ip
             });
+            // /api/status juga melaporkan perangkat yang pernah menghubungi (diagnosa).
+            if (url.pathname === '/api/status' && out.status === 200 && out.json) {
+                out.json.devices = peerList();
+            }
             sendJson(res, out.status, out.json, cors);
             return;
         }

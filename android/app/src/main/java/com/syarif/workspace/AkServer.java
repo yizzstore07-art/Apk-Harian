@@ -74,6 +74,63 @@ public final class AkServer {
         return connections.size();
     }
 
+    /** Jejak perangkat yang menghubungi server (10 menit terakhir) — untuk diagnosa. */
+    private final Map<String, long[]> peers = new ConcurrentHashMap<>();
+    private static final long PEER_TTL = 10 * 60 * 1000L;
+
+    private void notePeer(String ip) {
+        if (ip == null) return;
+        String key = ip.trim();
+        if (key.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        long[] cur = peers.get(key);
+        if (cur == null) {
+            peers.put(key, new long[]{now, 1L});
+        } else {
+            cur[0] = now;
+            cur[1] = cur[1] + 1L;
+        }
+        if (peers.size() > 32) {
+            String oldest = null;
+            long oldestAt = Long.MAX_VALUE;
+            for (Map.Entry<String, long[]> e : peers.entrySet()) {
+                if (!e.getKey().equals(key) && e.getValue()[0] < oldestAt) {
+                    oldestAt = e.getValue()[0];
+                    oldest = e.getKey();
+                }
+            }
+            if (oldest != null) peers.remove(oldest);
+        }
+    }
+
+    /** [{ip, last, hits, self}] diurutkan dari yang paling baru, maksimal 8. */
+    public JSONArray recentPeers() {
+        long now = System.currentTimeMillis();
+        List<String> lokal = localAddresses();
+        List<Map.Entry<String, long[]>> list = new ArrayList<>(peers.entrySet());
+        List<JSONObject> rows = new ArrayList<>();
+        for (Map.Entry<String, long[]> e : list) {
+            long last = e.getValue()[0];
+            if (now - last > PEER_TTL) continue;
+            JSONObject o = new JSONObject();
+            try {
+                String ip = e.getKey();
+                o.put("ip", ip);
+                o.put("last", last);
+                o.put("hits", e.getValue()[1]);
+                boolean self = ip.equals("127.0.0.1") || ip.equals("::1") || lokal.contains(ip);
+                o.put("self", self);
+            } catch (Exception ignored) {
+                continue;
+            }
+            rows.add(o);
+        }
+        rows.sort((a, b) -> Long.compare(b.optLong("last"), a.optLong("last")));
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < rows.size() && i < 8; i++) out.put(rows.get(i));
+        return out;
+    }
+
     public void setWebView(WebView webView) {
         this.webView = webView;
     }
@@ -179,6 +236,10 @@ public final class AkServer {
             }
             String method = parts[0].toUpperCase(Locale.US);
             String target = parts[1];
+            try {
+                if (socket.getInetAddress() != null) notePeer(socket.getInetAddress().getHostAddress());
+            } catch (Exception ignored) {
+            }
 
             Map<String, String> headers = new LinkedHashMap<>();
             int headerBytes = 0;
