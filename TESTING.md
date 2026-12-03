@@ -26,23 +26,23 @@
 emulator, maupun `/dev/kvm` (virtualisasi), dan tidak ada HP yang terhubung. Kompilasi Gradle
 dijalankan di runner GitHub Actions (Ubuntu + JDK 17 + Android SDK 34). Karena itu semua pengujian
 di atas adalah **eksekusi nyata** dari kode: 24 unit test native di JVM (Robolectric menyimulasikan
-`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`, `PrintManager`) dan 37 pemeriksaan
+`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`, `PrintManager`) dan 40 pemeriksaan
 integrasi HTML di Node/jsdom (termasuk decoder barcode 1D yang diuji dengan barcode
 `8994324300583` dari foto produk pengguna). Yang **tidak** bisa dibuktikan otomatis: suara keluar dari speaker,
 notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `47088484609`, commit `551f2bb` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/AmanahKu-debug.apk`, 9,1 MB, SHA-256 `2ec9405a98c3b39ea6ea00c046c73d8292f9ad04ba586b05b33fdb69f66d1807`):
+Workflow `Build APK` (GitHub Actions) run `47091831171`, commit `d3b95cf` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/AmanahKu-release.apk`, 7,1 MB, SHA-256 `7f5ae75a0b3ffaf5aa7c7ddd158679afb94c28995b7febbb2680ff68be1b6ec2`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 335 KB HTML (index.html + modul toko), 27 KB CSS
                                   + fonts + barcode1d.js (19 KB decoder EAN/Code-128/39 offline) + jsQR.js (256 KB, QR) + res/raw/adzan.mp3 & alarm.mp3
-node scripts/test-web.js        → Total 37 pemeriksaan web, 0 gagal
+node scripts/test-web.js        → Total 40 pemeriksaan web, 0 gagal
 :app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=23 failures=0 errors=0
                                   com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0
-./gradlew assembleDebug         → app-debug.apk (9,1 MB) + SHA-256
+./gradlew assembleRelease       → app-release.apk (7,1 MB, tidak debuggable) + SHA-256
 Isi APK diverifikasi: package com.syarif.workspace, targetSdk 34,
   izin: POST_NOTIFICATIONS / SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM / RECEIVE_BOOT_COMPLETED /
   FOREGROUND_SERVICE / FOREGROUND_SERVICE_MEDIA_PLAYBACK / WAKE_LOCK / VIBRATE /
@@ -82,7 +82,7 @@ Daftar 23 unit test native (`native/test/.../AlarmFlowTest.java`) — semua LULU
 [LULUS] panelMatikanAlarm_tampilDanTombolnyaBekerja
 ```
 
-Daftar 37 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
+Daftar 40 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
 data awal, navigasi 9 tab, **laporan PKL + ekspor PDF**, **catatan**, **foto profil**,
 **suara pengingat sholat memakai adzan**, **cadangan data**, **template laporan PKL fleksibel**,
 **nama & ikon launcher AmanahKu**, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
@@ -95,7 +95,7 @@ nada/getar/banner/tunda**, **penjaga nada alarm & stop native**, **diagnosa izin
 
 ## Langkah uji manual di HP (wajib dilengkapi pemilik app)
 
-Persiapan: pasang `apk/AmanahKu-debug.apk`, lalu **Pengaturan → Aktifkan** sampai baris status
+Persiapan: pasang `apk/AmanahKu-release.apk`, lalu **Pengaturan → Aktifkan** sampai baris status
 hijau (`Notifikasi: AKTIF · Alarm & pengingat: AKTIF · Baterai tanpa batas: AKTIF`).
 Samakan zona waktu HP (WIB). Untuk melihat bukti di log:
 
@@ -152,7 +152,7 @@ Isi 1 transaksi, 1 tabungan, 1 agenda, 1 jurnal PKL, 1 catatan, ganti foto profi
 
 **H. Pasang / perbarui APK**
 1. Kalau HP masih berisi APK lama (1.0/1.1): buka app lama → **Profil → Simpan File** (cadangan masuk **Unduhan**).
-2. Uninstall app lama, pasang `apk/AmanahKu-debug.apk` → harus muncul "Aplikasi terpasang".
+2. Uninstall app lama, pasang `apk/AmanahKu-release.apk` → harus muncul "Aplikasi terpasang".
 3. Buka app → **Profil → Muat File** → pilih `cadangan-syarif-<tanggal>.json` → semua data kembali.
 4. Uji pembaruan: pasang APK build berikutnya **tanpa uninstall** → harus terpasang sebagai pembaruan
    (tanda tangan sama). Cek dengan `adb shell dumpsys package com.syarif.workspace | grep versionName`

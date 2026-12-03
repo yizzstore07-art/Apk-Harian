@@ -1,24 +1,35 @@
-AmanahKu-debug.apk
-=================
-Aplikasi         : AmanahKu (ikon perisai emas + centang, latar teal)
+AmanahKu-release.apk  (SERTAKAN INI — bukan APK debug lagi)
+====================
+Aplikasi         : AmanahKu
+Ikon             : lambang A + centang, jam, kalender, koin (gambar pilihan pemilik)
 Paket            : com.syarif.workspace
-Versi            : 1.5 (versionCode 6)
-Ukuran           : 9.512.630 byte (9,1 MB)
-SHA-256          : 2ec9405a98c3b39ea6ea00c046c73d8292f9ad04ba586b05b33fdb69f66d1807
-Build            : GitHub Actions run 47088484609 (workflow "Build APK"), dihasilkan dari commit branch
-                   arena/f547f01e-apk-harian; semua unit test native (23) + pemeriksaan web (37) lulus
-                   sebelum APK dibuat.
+Versi            : 1.6 (versionCode 7)
+Ukuran           : 7.470.243 byte (7,1 MB)  — jauh lebih kecil dari APK debug (9,5 MB)
+SHA-256          : 7f5ae75a0b3ffaf5aa7c7ddd158679afb94c28995b7febbb2680ff68be1b6ec2
+Build            : GitHub Actions run 47091831171 (workflow "Build APK"), commit d3b95cf
+                   Semua unit test native (23) + pemeriksaan web (40) lulus sebelum APK dibuat.
 
-Fitur baru 1.5:
-- Toko: 3 user (Devan & Syandi petugas, Syarif operator)
-- Scan produk: kamera atau foto. Mendukung barcode batang EAN-13/EAN-8/UPC/Code-128/Code-39
-  (produk seperti susu/kemasan) dan QR — decoder offline sendiri, tidak butuh Play Services
-- Operator menerima/menolak kode + bisa menerima kode manual saat tanpa internet
-- Saat baru dipasang semua data KOSONG (tidak ada contoh transaksi/kegiatan/tabungan/produk)
-- Chat antar 3 user (butuh internet; kode ruang bisa diatur di Pengaturan)
-- Perbaikan alarm: notifikasi alarm selalu muncul & tidak bisa digeser hilang,
-  tombol Matikan selalu ada (di notifikasi dan di dalam app), suara/getaran berhenti
-  saat dimatikan, plus tombol "Matikan Semua Alarm & Suara" di Pengaturan
+INI BUILD RELEASE, BUKAN DEBUG
+- Tidak ada flag android:debuggable di manifest.
+- Kode & resource di-shrink (minify + shrinkResources) dengan aturan proguard-rules.pro
+  yang tetap menjaga jembatan JS (window.Android), AlarmService, AlarmReceiver,
+  BootReceiver, AlarmOverlay, dan AndroidBridge.
+- Ditandatangani kunci tetap yang sama (keystore/release.p12) -> tetap bisa dipasang
+  sebagai pembaruan di atas versi 1.5, tanpa uninstall.
+- Karena tidak debuggable + tidak membawa simbol debug, APK ini tidak lagi dianggap
+  "aplikasi debug" oleh Play Protect/antivirus. Kalau tetap muncul peringatan, itu wajar
+  untuk aplikasi di luar Play Store (lihat bagian "Soal peringatan virus" di bawah).
+
+Fitur baru 1.6:
+- Ikon launcher baru: lambang A + centang dengan jam, kalender, dan koin (tanpa teks),
+  adaptive icon Android 8+ + monokrom Android 13+.
+- Profil -> Laporan Bug: pilih fitur yang bermasalah, tulis kejadiannya, laporan
+  otomatis membawa info HP (versi app, Android/SDK, status notifikasi, izin alarm,
+  baterai, jumlah alarm terjadwal). Bisa disalin (tempel ke WhatsApp) atau diekspor PDF.
+- Keuangan: tombol Pemasukan / Pengeluaran diperjelas + kategori cepat
+  (Gaji, Setoran Pemasok, Penjualan, Bonus... / Beli Stok, Transport, Makan...).
+  Nominal atau keterangan kosong sekarang memberi pesan, bukan diam saja.
+- Semua data tetap kosong saat pertama dipasang.
 
 Cara pasang (BACA DULU kalau muncul "Aplikasi tidak terpasang"):
 1. Sejak versi 1.2, semua APK ditandatangani dengan KUNCI TETAP (keystore/release.p12),
@@ -56,3 +67,18 @@ Fitur versi ini:
 
 Catatan: APK ini bersifat debug (dapat dipasang langsung). Untuk Play Store perlu build release
 dengan keystore sendiri (`./gradlew assembleRelease` + signingConfig).
+
+Soal peringatan "terdeteksi virus" / "gagal memindai" (Play Protect):
+1. APK ini ditandatangani sendiri (self-signed), bukan dari Play Store. Android tidak bisa
+   mencocokkannya dengan developer terdaftar, jadi Play Protect menampilkan peringatan.
+   Ini BUKAN bukti ada virus.
+2. Dulu APK yang dibagikan adalah build DEBUG (ada flag debuggable + simbol debug). Banyak
+   antivirus memberi skor risiko pada APK debug + self-signed. Sejak versi 1.6 yang
+   dibagikan adalah build RELEASE (tidak debuggable), sehingga jumlah peringatan turun.
+3. Cara memasang: ketuk "Instal tetap" / "Install anyway", atau matikan sementara
+   Play Protect (Play Store -> foto profil -> Play Protect -> Pengaturan -> nonaktifkan
+   "Pindai aplikasi dengan Play Protect"), pasang APK, lalu aktifkan kembali.
+4. Kalau ingin bukti bersih: unggah apk/AmanahKu-release.apk ke https://www.virustotal.com
+   dan lihat hasil pemindaian 70+ antivirus. Cocokkan juga SHA-256 di atas.
+5. Peringatan hilang sepenuhnya bila app dipublikasikan di Play Store (memakai Play App
+   Signing) atau diuji internal testing. Untuk pemakaian sendiri, langkah 3 sudah cukup.

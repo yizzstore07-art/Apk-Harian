@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build app-debug.apk (Capacitor 6)
+    name: Build AmanahKu release APK (Capacitor 6)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
