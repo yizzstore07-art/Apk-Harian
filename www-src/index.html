@@ -1144,15 +1144,21 @@
                     <label class="cursor-pointer">
                         <input type="radio" name="fin-type" value="in" class="peer hidden" checked>
                         <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-emerald-600 peer-checked:shadow-2xs transition">
-                            Pemasok / Masuk
+                            ↑ Pemasukan
                         </div>
                     </label>
                     <label class="cursor-pointer">
                         <input type="radio" name="fin-type" value="out" class="peer hidden">
                         <div class="text-center py-2 rounded-lg text-xs font-bold text-zinc-500 peer-checked:bg-white peer-checked:text-rose-600 peer-checked:shadow-2xs transition">
-                            Pengeluaran
+                            ↓ Pengeluaran
                         </div>
                     </label>
+                </div>
+
+                <!-- Kategori: cepat, tidak wajib diisi manual -->
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1.5">Kategori</label>
+                    <div id="fin-categories" class="flex flex-wrap gap-2"></div>
                 </div>
 
                 <div>
@@ -1161,8 +1167,8 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-zinc-600 mb-1">Keterangan / Nama Pemasok</label>
-                    <input type="text" id="fin-title" required placeholder="Contoh: Setoran Pemasok / Beli Stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
+                    <label class="block text-xs font-semibold text-zinc-600 mb-1" id="fin-title-label">Keterangan</label>
+                    <input type="text" id="fin-title" required placeholder="Contoh: Gaji, setoran pemasok, beli stok" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-sm text-zinc-900 focus:outline-none focus:border-zinc-900">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -2882,21 +2888,73 @@
                     document.getElementById('fin-title').value = tx.title;
                     document.getElementById('fin-date').value = tx.date;
                     document.getElementById('fin-note').value = tx.note || '';
+                    finCategory = tx.category || '';
                 }
             } else {
                 document.getElementById('sheet-finance-title').textContent = "Catat Transaksi";
                 document.getElementById('fin-id').value = '';
                 document.querySelector('input[name="fin-type"][value="in"]').checked = true;
+                finCategory = '';
                 document.getElementById('fin-amount').value = '';
                 document.getElementById('fin-title').value = '';
                 document.getElementById('fin-date').value = getLocalDateStr();
                 document.getElementById('fin-note').value = '';
             }
+            bindFinTypeToggle();
+            renderFinCategories(document.querySelector('input[name="fin-type"]:checked').value);
             sheet.classList.remove('hidden');
         }
 
         function closeFinanceSheet() {
             document.getElementById('sheet-finance').classList.add('hidden');
+        }
+
+        // Kategori cepat: pemasukan & pengeluaran (offline, tanpa server)
+        const FIN_CATEGORIES = {
+            in: ['Gaji', 'Setoran Pemasok', 'Penjualan', 'Bonus', 'Hadiah', 'Lainnya'],
+            out: ['Beli Stok', 'Transport', 'Makan', 'Pulsa/Data', 'Listrik/Air', 'Lainnya']
+        };
+        let finCategory = '';
+
+        // pasang sekali: ganti jenis transaksi -> kategori ikut menyesuaikan
+        function bindFinTypeToggle() {
+            document.querySelectorAll('input[name="fin-type"]').forEach(function (el) {
+                if (el.dataset.bound) return;
+                el.dataset.bound = '1';
+                el.addEventListener('change', function () { renderFinCategories(el.value); });
+            });
+        }
+
+        function currentFinType() {
+            const el = document.querySelector('input[name="fin-type"]:checked');
+            return el ? el.value : 'in';
+        }
+
+        function renderFinCategories(type) {
+            const box = document.getElementById('fin-categories');
+            if (!box) return;
+            const list = FIN_CATEGORIES[type || currentFinType()] || FIN_CATEGORIES.in;
+            if (!list.includes(finCategory)) finCategory = '';
+            box.innerHTML = list.map(c => `
+                <button type="button" onclick="pickFinCategory('${c}')"
+                    class="px-3 py-1.5 rounded-full text-[11px] font-bold border transition tap-scale ${finCategory === c
+                        ? 'bg-zinc-900 border-zinc-900 text-white'
+                        : 'bg-white border-zinc-200 text-zinc-600'}">${c}</button>`).join('');
+            const label = document.getElementById('fin-title-label');
+            if (label) label.textContent = (type === 'out') ? 'Keterangan Pengeluaran' : 'Keterangan Pemasukan';
+            const title = document.getElementById('fin-title');
+            if (title) {
+                title.placeholder = (type === 'out')
+                    ? 'Contoh: beli stok, transport, makan'
+                    : 'Contoh: gaji, setoran pemasok, penjualan';
+            }
+        }
+
+        function pickFinCategory(name) {
+            finCategory = (finCategory === name) ? '' : name;
+            renderFinCategories();
+            const title = document.getElementById('fin-title');
+            if (title && !title.value.trim() && finCategory && finCategory !== 'Lainnya') title.value = finCategory;
         }
 
         function submitFinanceForm(e) {
@@ -2908,16 +2966,19 @@
             const date = document.getElementById('fin-date').value;
             const note = document.getElementById('fin-note').value.trim();
 
-            if (amount <= 0 || !title) return;
+            if (amount <= 0 || !title) {
+                notify('Nominal dan keterangan wajib diisi');
+                return;
+            }
 
             if (id) {
                 const idx = store.transactions.findIndex(t => t.id == id);
                 if (idx !== -1) {
-                    store.transactions[idx] = { ...store.transactions[idx], type, amount, title, date, note };
+                    store.transactions[idx] = { ...store.transactions[idx], type, amount, title, date, note, category: finCategory };
                     notify("Transaksi diperbarui");
                 }
             } else {
-                store.transactions.push({ id: Date.now(), type, amount, title, date, note });
+                store.transactions.push({ id: Date.now(), type, amount, title, date, note, category: finCategory });
                 notify("Transaksi dicatat");
             }
 

@@ -916,6 +916,67 @@ async function main() {
     return 'menjelaskan notifikasi, channel, jam alarm, dan baterai';
   });
 
+  await check('Pemasukan: catat uang masuk + kategori, saldo naik (uang keluar tetap terpisah)', () => {
+    // mulai dari keadaan bersih (tes sebelumnya menyisakan transaksi contoh)
+    ev('store.transactions = []; saveStore(); renderFinance();');
+
+    // buka form dari dashboard
+    win.switchTab('dashboard');
+    win.openFinanceSheet();
+    assert(!win.document.getElementById('sheet-finance').classList.contains('hidden'), 'form transaksi tidak terbuka');
+
+    // kategori pemasukan tampil & bisa dipilih
+    const kat = win.document.getElementById('fin-categories').textContent;
+    assert(/Gaji/.test(kat) && /Penjualan/.test(kat), 'kategori pemasukan tidak dirender: ' + kat.slice(0, 60));
+    win.pickFinCategory('Gaji');
+    assert(ev('finCategory') === 'Gaji', 'kategori tidak terpilih');
+    assert(win.document.getElementById('fin-title').value === 'Gaji', 'keterangan tidak terisi otomatis');
+
+    // ganti ke pengeluaran: kategori berganti
+    win.document.querySelector('input[name="fin-type"][value="out"]').checked = true;
+    win.renderFinCategories('out');
+    const katOut = win.document.getElementById('fin-categories').textContent;
+    assert(/Beli Stok/.test(katOut) && !/Gaji/.test(katOut), 'kategori pengeluaran salah: ' + katOut.slice(0, 60));
+    assert(ev('finCategory') === '', 'kategori tidak direset saat jenis berganti');
+
+    // catat pemasukan Rp 150.000
+    win.document.querySelector('input[name="fin-type"][value="in"]').checked = true;
+    win.renderFinCategories('in');
+    win.pickFinCategory('Gaji');
+    win.document.getElementById('fin-amount').value = '150.000';
+    win.submitFinanceForm({ preventDefault() {} });
+
+    const tx = ev('store.transactions');
+    assert(tx.length === 1, 'pemasukan tidak tersimpan (isi: ' + JSON.stringify(tx).slice(0, 300) + ')');
+    assert(tx[0].type === 'in' && tx[0].amount === 150000, 'jenis/nominal salah: ' + JSON.stringify(tx[0]));
+    assert(tx[0].category === 'Gaji', 'kategori tidak ikut tersimpan');
+    assert(win.document.getElementById('sheet-finance').classList.contains('hidden'), 'form tidak tertutup');
+    assert(ev('document.getElementById("dash-income").textContent').replace(/[^0-9]/g, '') === '150000', 'total pemasukan dashboard salah');
+    assert(ev('document.getElementById("dash-expense").textContent').replace(/[^0-9]/g, '') === '0', 'pengeluaran tidak boleh terisi');
+
+    // pengeluaran tetap terpisah
+    win.openFinanceSheet();
+    win.document.querySelector('input[name="fin-type"][value="out"]').checked = true;
+    win.renderFinCategories('out');
+    win.pickFinCategory('Beli Stok');
+    win.document.getElementById('fin-amount').value = '50.000';
+    win.document.getElementById('fin-title').value = 'Beli stok';
+    win.submitFinanceForm({ preventDefault() {} });
+    assert(ev('store.transactions.length') === 2, 'pengeluaran tidak tersimpan');
+    assert(ev('document.getElementById("dash-expense").textContent').replace(/[^0-9]/g, '') === '50000', 'total pengeluaran salah');
+
+    // validasi: nominal kosong tidak menambah transaksi
+    win.openFinanceSheet();
+    win.document.getElementById('fin-amount').value = '';
+    win.document.getElementById('fin-title').value = 'kosong';
+    win.submitFinanceForm({ preventDefault() {} });
+    assert(ev('store.transactions.length') === 2, 'transaksi kosong ikut tersimpan');
+
+    // bersihkan supaya tes berikutnya tetap melihat data kosong
+    ev('store.transactions = []; saveStore(); renderFinance();');
+    return 'pemasukan & pengeluaran tersimpan dengan kategori';
+  });
+
   await check('Laporan bug: simpan, salin, dan ekspor PDF dengan info HP otomatis', () => {
     win.switchTab('profil');
     assert(ev('typeof submitBugReport') === 'function', 'form laporan bug tidak ada');
