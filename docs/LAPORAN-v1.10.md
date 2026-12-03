@@ -240,6 +240,27 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 * **Batasan jujur:** daftar perangkat di APK baru terverifikasi lewat kompilasi + uji Node
   dan jsdom, belum dicoba di jaringan nyata (butuh PC + HP fisik).
 
+### v1.11.0 (versionCode 18) — realtime & kegunaan harian
+
+Keluhan pengguna (diringkas) dan perbaikannya:
+
+| Keluhan | Akar masalah / perbaikan |
+|---|---|
+| Scan Inbox admin kosong walau Scanner sudah kirim | Update hanya bergantung push WebSocket. Ditambah **polling 4 detik** (`akPollTick`) untuk scans/chat/inventaris saat layar aktif & pengguna tidak sedang mengetik/membuka sheet. |
+| Chat tidak realtime, harus refresh | Sama seperti di atas + **pengawas socket**: bila 35 detik tanpa kabar padahal status online, sambung ulang (`_forceReconnect`); `resume()` dipanggil saat app kembali ke depan. |
+| “Harus keluar APK dulu” | Hilang karena data ikut berubah tanpa restart. |
+| Sheet Kelola Anggota tidak bisa ditutup | `akSheetOpen()` sekarang selalu menyisipkan tombol **×** dan latar gelap bisa diketuk untuk menutup. |
+| Kamera Scanner tidak menyala otomatis | `switchTab('scan')` (jalur menu bawah/sidebar) juga memicu `akScanCamera(true)`; izin tetap diminta sekali lalu dicoba ulang. |
+| Login berulang tiap buka APK | `akBootInti()` tidak lagi menghapus sesi saat `/api/me` gagal karena jaringan/5xx; sesi hanya dibuang pada 401/403. Sesi 30 hari tetap tersimpan per HP. |
+| Alarm berbunyi tanpa tombol matikan | `AlarmService` memanggil `MainActivity.onAlarmRinging()` → panel native “Matikan/Snooze” muncul walau notifikasi diblokir; JS juga punya bar `#ak-alarm-bar`. Izin notifikasi diminta sekali saat login pertama. |
+| Bip scanner terlalu pelan | Gain 0,28 → 0,85, dua komponen nada (2,7 kHz 130 ms + 4,1 kHz 50 ms). |
+
+Uji: `test-web.js` **64** (tambah uji tombol tutup sheet, polling scan, panel alarm), `test-server.js` **56**.
+Versi **1.11.0 / versionCode 18**.
+
+**Belum teruji di HP fisik:** perilaku polling saat layar mati, izin notifikasi per merek,
+dan kamera WebView di perangkat nyata.
+
 ### C. Build APK
 
 ```bash

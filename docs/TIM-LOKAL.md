@@ -422,6 +422,7 @@ yang diketik — server tetap hidup.
 
 | Gejala | Penyebab & solusi |
 |---|---|
+| Scan Inbox operator kosong / chat tidak berubah | Sejak 1.11.0 data disegarkan otomatis tiap 4 detik; tidak perlu menutup aplikasi. Bila tetap kosong, pastikan HP Scanner benar-benar mengirim (lihat status di layar Scanner) dan kedua HP satu jaringan |
 | "Server tidak ditemukan" di HP Scanner | Alamat salah (pakai IP Operator, bukan `127.0.0.1`), HP beda Wi-Fi, atau **AP isolation** aktif di router |
 | Panel server menulis "hanya aktif di APK" | APK yang terpasang belum memuat plugin native (`AkLocalServer`) — pasang APK 1.7.2+ dari branch `ci-artifact` |
 | Tombol START SERVER tidak bereaksi | Tekan **Periksa Server (tes koneksi)** — hasilnya ditampilkan (port, room, jumlah online). Bila gagal, kirim pesan galatnya |
@@ -452,4 +453,4 @@ yang diketik — server tetap hidup.
 | `native/java/.../AkLocalServerPlugin.java` | plugin Capacitor: start/stop/status + klien HTTP/WS |
 | `native/java/.../AkDb.java` + `AkStoreBridge.java` | SQLite Android untuk inti server |
 | `scripts/test-server.js` | 56 uji server nyata (HTTP, WebSocket, isolasi, antrean, cadangan) |
-| `scripts/test-web.js` | 63 uji UI nyata di jsdom + server lokal sungguhan |
+| `scripts/test-web.js` | 64 uji UI nyata di jsdom + server lokal sungguhan |

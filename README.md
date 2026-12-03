@@ -13,6 +13,24 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.11.0 — data tidak lagi “menunggu dibuka ulang”
+
+Keluhan nyata di lapangan (Scan Inbox kosong, chat harus refresh, sheet tidak bisa ditutup,
+kamera scanner tidak menyala, alarm tanpa tombol matikan) diperbaiki:
+
+| Masalah | Perbaikan |
+|---|---|
+| **Scan Inbox operator kosong** walau Scanner sudah kirim | Data disegarkan sendiri tiap **4 detik** (Scan Inbox, chat, inventaris) — tidak bergantung pada push WebSocket yang sering mati di WebView Android. |
+| **Chat tidak realtime** | Polling 4 detik + pengawas WebSocket: bila 35 detik tanpa kabar, socket disambung ulang otomatis; app kembali ke depan → langsung disegarkan. |
+| **Harus keluar-masuk APK** | Tidak perlu lagi: daftar scan/chat/inventaris ikut berubah sendiri. |
+| **Sheet “Kelola Anggota” tidak bisa ditutup** | Semua sheet kini punya tombol **×** dan bisa ditutup dengan mengetuk latar gelap. |
+| **Kamera Scanner tidak menyala sendiri** | Kamera otomatis dinyalakan saat masuk Scanner (dari menu mana pun), izin diminta sekali, lalu langsung dicoba lagi. |
+| **Halaman login muncul terus** | Sesi per HP disimpan permanen; sesi **tidak lagi dihapus** hanya karena jaringan putus. Login ulang hanya bila sesi benar-benar dicabut/kedaluwarsa (30 hari). |
+| **Alarm berbunyi tanpa tombol matikan** | Panel **“Alarm berbunyi — Matikan”** selalu muncul di dalam aplikasi saat adzan/alarm berbunyi, walau notifikasi sistem diblokir; izin notifikasi diminta sekali saat pertama pakai. |
+| **Bip scanner terlalu pelan** | Gain dinaikkan (0,28 → 0,85) + klik 4 kHz, durasi 130 ms — lebih mirip bunyi kasir. |
+
+Uji: `node scripts/test-web.js` → **64 lulus**, `node scripts/test-server.js` → **56 lulus**.
+
 ## Versi 1.10.4 — diagnosa “PC tidak bisa masuk”
 
 Kalau PC/laptop tidak bisa membuka `http://IP-HP:8787`, sekarang ada alat bantu di
