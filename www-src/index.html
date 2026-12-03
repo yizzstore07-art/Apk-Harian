@@ -188,6 +188,15 @@
 </head>
 <body class="selection:bg-zinc-900 selection:text-white">
 
+    <!-- Splash: logo AmanahKu by Riff UTUH (object-contain, rasio asli, tanpa crop) -->
+    <div id="ak-splash" class="fixed inset-0 z-[100] bg-[#04170D] flex flex-col items-center justify-center gap-6 transition-opacity duration-500 opacity-100">
+        <div class="w-64 max-w-[72vw] aspect-square flex items-center justify-center">
+            <img src="assets/logo-amanahku-512.png" alt="AmanahKu by Riff"
+                 class="w-full h-full object-contain select-none" draggable="false">
+        </div>
+        <p class="text-[11px] font-semibold tracking-[0.3em] uppercase text-emerald-300/70">AmanahKu</p>
+    </div>
+
     <!-- Style dokumen laporan yang dikirim ke pencetak / PrintManager (dokumen cetak mandiri).
          Diletakkan di body agar tidak ikut memengaruhi tampilan aplikasi. -->
     <style id="pkl-print-style" media="print">
@@ -771,6 +780,15 @@
             <input type="file" id="profile-photo-input" accept="image/*" class="hidden" onchange="handleProfilePhoto(event)">
 
             <!-- Form Edit Profil -->
+            <div class="bg-white border border-zinc-200/90 rounded-2xl p-4 flex items-center gap-3">
+                <img src="assets/logo-amanahku-256.png" alt="AmanahKu by Riff"
+                     class="w-12 h-12 object-contain select-none shrink-0" draggable="false">
+                <div class="min-w-0">
+                    <p class="text-sm font-extrabold text-zinc-900">AmanahKu <span class="text-zinc-400 font-semibold">by Riff</span></p>
+                    <p class="text-[11px] text-zinc-500">Aplikasi pribadi &amp; tim · 100% offline</p>
+                </div>
+            </div>
+
             <div class="bg-white border border-zinc-200/90 rounded-2xl p-5 space-y-4">
                 <h3 class="text-sm font-bold text-zinc-900">Edit Profil Pribadi</h3>
                 <form onsubmit="saveProfileForm(event)" class="space-y-4">
@@ -1183,6 +1201,20 @@
                     <button onclick="requestBatteryExemption()" class="py-2.5 px-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-800 hover:bg-zinc-50 transition tap-scale">
                         Baterai Tanpa Batas
                     </button>
+                </div>
+
+                <!-- Tentang Aplikasi: identitas resmi AmanahKu by Riff -->
+                <div id="ak-about" class="p-4 rounded-2xl bg-[#04170D] text-white">
+                    <div class="flex items-center gap-3">
+                        <img src="assets/logo-amanahku-256.png" alt="AmanahKu by Riff"
+                             class="h-16 w-16 object-contain select-none shrink-0" draggable="false">
+                        <div class="min-w-0">
+                            <p class="text-sm font-extrabold">AmanahKu</p>
+                            <p class="text-[11px] text-emerald-300">by Riff</p>
+                            <p class="text-[10px] text-emerald-100/70 mt-1">Versi 1.8 · keuangan, agenda, PKL, toko &amp; tim</p>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-emerald-100/60 mt-3 leading-relaxed">Semua data tersimpan di perangkat Anda. Server Tim berjalan di HP Operator pada Wi-Fi/hotspot yang sama — tanpa internet.</p>
                 </div>
             </div>
         </div>
@@ -3049,6 +3081,16 @@
                 }
             } catch (e) {}
         }
+
+        // Splash logo: hilang setelah halaman siap (tidak menahan interaksi bila lambat).
+        function akSplashHide() {
+            const el = document.getElementById('ak-splash');
+            if (!el) return;
+            el.style.opacity = '0';
+            setTimeout(() => { el.style.display = 'none'; }, 600);
+        }
+        window.addEventListener('load', () => setTimeout(akSplashHide, 250));
+        setTimeout(akSplashHide, 2500);
 
         document.addEventListener('pointerdown', unlockAudioEngine, { passive: true });
         document.addEventListener('keydown', unlockAudioEngine, { passive: true });

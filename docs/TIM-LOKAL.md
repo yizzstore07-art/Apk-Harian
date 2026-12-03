@@ -224,6 +224,31 @@ hanya lapisan kedua. Sudah dibuktikan di `scripts/test-server.js`
 
 ---
 
+## 6b. Scanner barcode produk (semua merek)
+
+* Format yang terbaca: **EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF** (plus QR
+  undangan di layar Masuk — dua mode terpisah).
+* **Semua barcode diterima.** Tidak ada validasi "harus barcode AmanahKu"; UPC-A/EAN-13
+  dinormalkan ke 13 digit supaya satu produk tidak tersimpan dua kali.
+* Barcode **belum terdaftar** → tetap dikirim ke Scan Inbox Operator dengan status
+  **BARANG BARU** (Operator mengisi nama, kategori, stok, harga).
+* Barcode **sudah terdaftar** → layar Scanner menampilkan nama, stok, harga beli & jual.
+* Kiriman realtime lewat WebSocket; saat offline masuk antrean dan dikirim otomatis.
+* Anti-dobel: kode yang sama diabaikan 2,5 detik; **Kirim Ulang Barcode Ini** di kartu hasil
+  (atau pindai ulang manual) tetap diizinkan.
+
+## 6c. Logo & branding resmi
+
+Gambar logo dari pemilik disimpan apa adanya di `native/res/branding/amanahku-logo-source.png`
+dan diolah `python3 scripts/branding.py` menjadi:
+* ikon launcher 5 density (sudut membulat), ikon bulat, **adaptive foreground** 2,25x
+  (logo utuh 56% kanvas — aman untuk mask bulat/squircle), dan monokrom Android 13;
+* aset UI `www-src/assets/logo-amanahku-512.png` + `-256.png`;
+* warna latar ikon & splash `#04170D` (senada kartu logo).
+
+Semua pemakaian di UI memakai `object-contain` dengan tinggi tetap dan lebar `auto`, jadi
+logo tidak pernah dipotong, tidak diregangkan, dan teks "AmanahKu"/"by Riff" selalu utuh.
+
 ## 7. Alur kerja Toko sehari-hari
 
 **Scanner (Devan/Syandi)**

@@ -135,7 +135,13 @@ function akGo(view) {
         if (el) el.classList.remove('hidden');
     }
     AK.cam.mode && view !== 'scan' && akScanCamera(false);
-    if (view === 'scan') setTimeout(() => { if (!AK.cam.stream) akScanCamera(true); }, 350);
+    // Scanner produk dan scanner QR pairing adalah dua mode terpisah.
+    if (view === 'scan') {
+        AK.cam.mode = 'product';
+        setTimeout(() => { if (!AK.cam.stream) akScanCamera(true); }, 350);
+    } else if (view !== 'login' && AK.cam.mode === 'pair') {
+        AK.cam.mode = 'product';
+    }
     if (view === 'market') akRenderAll();
     if (view === 'chat') { akRenderChat(); akMarkRead(); }
     if (view === 'team') akRenderTeam();
@@ -688,7 +694,7 @@ function akScanCard(scan, compact) {
               '<p class="text-[10px] text-zinc-500 mt-0.5">Stok ' + item.stock + ' · Beli ' + akMoney(item.buyPrice) + ' · Jual ' + akMoney(item.sellPrice) + '</p>' +
               '</div>'
             : '<div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5">' +
-              '<p class="text-[11px] font-bold text-amber-800">Barang belum terdaftar</p>' +
+              '<p class="text-[11px] font-extrabold text-amber-800">BARANG BARU · belum terdaftar</p>' +
               '<p class="text-[10px] text-amber-700">Isi nama, kategori, stok, dan harga untuk mendaftarkannya.</p>' +
               '</div>') +
         (scan.note ? '<p class="text-[10px] text-zinc-500 italic">“' + akEsc(scan.note) + '”</p>' : '') +
@@ -763,7 +769,7 @@ function akRenderMyScans() {
             const color = s.status === 'new' ? 'text-amber-600' : (s.status === 'registered' ? 'text-indigo-600' : 'text-emerald-600');
             return '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5">' +
                 '<div class="min-w-0"><p class="text-xs font-bold font-mono text-zinc-900">' + akEsc(s.barcode) + '</p>' +
-                '<p class="text-[10px] text-zinc-500">' + (s.item ? akEsc(s.item.name) : 'belum terdaftar') + ' · ' + akClock(s.at) + '</p></div>' +
+                '<p class="text-[10px] text-zinc-500">' + (s.item ? akEsc(s.item.name) + ' · stok ' + s.item.stock : 'BARANG BARU · belum terdaftar') + ' · ' + akClock(s.at) + '</p></div>' +
                 '<span class="text-[10px] font-bold shrink-0 ' + color + '">' + label + '</span></div>';
         }).join('')
         : '<p class="text-[11px] text-zinc-500">Belum ada kiriman.</p>';
@@ -983,11 +989,12 @@ function akCariBarang(value) {
 }
 
 /* ------------------------------------------------------------ scan kirim */
-async function akScanSend(code, note) {
+async function akScanSend(code, note, opts) {
     const barcode = String(code || '').trim();
     if (!barcode) return;
+    const force = !!(opts && opts.force);                                // pindai ulang manual
     const now = Date.now();
-    if (AK.cam.last === barcode && now - AK.cam.lastAt < 2500) return;   // cegah kiriman ganda
+    if (!force && AK.cam.last === barcode && now - AK.cam.lastAt < 2500) return;   // cegah kiriman ganda
     AK.cam.last = barcode;
     AK.cam.lastAt = now;
     AK.seenBarcode[barcode] = now;
@@ -996,9 +1003,13 @@ async function akScanSend(code, note) {
     const showResult = (state, title, detail) => {
         if (!box) return;
         box.className = 'rounded-2xl p-4 border ' + state;
-        box.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider">' + akEsc(title) + '</p>' +
+        box.innerHTML = '<div class="flex items-start justify-between gap-2">' +
+            '<p class="text-[10px] font-bold uppercase tracking-wider">' + akEsc(title) + '</p>' +
+            '<span class="px-2 py-0.5 rounded-full bg-white/70 border border-current text-[9px] font-bold shrink-0">' + akEsc(akBarcodeFormat(barcode)) + '</span>' +
+            '</div>' +
             '<p class="text-xl font-extrabold font-mono tracking-wide mt-1">' + akEsc(barcode) + '</p>' +
-            '<p class="text-[11px] mt-1 leading-relaxed">' + detail + '</p>';
+            '<p class="text-[11px] mt-1 leading-relaxed">' + detail + '</p>' +
+            '<button onclick="akScanSend(\'' + akEsc(barcode) + '\', null, { force: true })" class="mt-2 w-full py-2 rounded-xl border border-current/40 text-[11px] font-bold tap-scale">Kirim Ulang Barcode Ini</button>';
         box.classList.remove('hidden');
     };
 
@@ -1021,12 +1032,12 @@ async function akScanSend(code, note) {
         const scan = r.json.scan;
         AK.scans.unshift(scan);
         if (scan.item) {
-            showResult('bg-emerald-50 border-emerald-200 text-emerald-900', 'Terkirim ke Operator',
+            showResult('bg-emerald-50 border-emerald-200 text-emerald-900', 'Barang terdaftar — terkirim',
                 'Barang: <b>' + akEsc(scan.item.name) + '</b> · stok ' + scan.item.stock +
                 ' · beli ' + akMoney(scan.item.buyPrice) + ' · jual ' + akMoney(scan.item.sellPrice));
         } else {
-            showResult('bg-indigo-50 border-indigo-200 text-indigo-900', 'Terkirim — barang baru',
-                'Barcode belum terdaftar. Operator akan mengisi nama, kategori, stok, dan harganya.');
+            showResult('bg-indigo-50 border-indigo-200 text-indigo-900', 'BARANG BARU — terkirim',
+                'Barcode belum terdaftar di Toko. Sudah masuk <b>Scan Inbox Operator</b> dengan status <b>BARANG BARU</b>; operator akan mengisi nama, kategori, stok, dan harganya.');
         }
         akRenderMyScans();
         akRenderAll();
@@ -1118,6 +1129,19 @@ window.akCameraPermission = function (granted) {
         akScanCamera(true);
     }
 };
+
+/** Label format barcode untuk ditampilkan (tidak menolak apa pun). */
+function akBarcodeFormat(code) {
+    const c = String(code || '').trim();
+    if (!c) return 'Kosong';
+    if (/^\d{13}$/.test(c)) return 'EAN-13';
+    if (/^\d{12}$/.test(c)) return 'UPC-A';
+    if (/^\d{8}$/.test(c)) return 'EAN-8 / UPC-E';
+    if (/^\d{14}$/.test(c)) return 'ITF-14 / GTIN';
+    if (/^\d+$/.test(c)) return 'Angka (' + c.length + ' digit)';
+    if (/^[A-Za-z0-9\-\.\$\/\+% ]+$/.test(c)) return 'Code 128 / Code 39';
+    return 'QR / teks';
+}
 
 function akScanCamera(on, mode) {
     if (mode) AK.cam.mode = mode;
@@ -1232,9 +1256,16 @@ function akScanFromPhoto(event) {
 function akOnFrameCode(code) {
     if (!code) return;
     const now = Date.now();
+    // Cegah kiriman ganda karena kamera membaca kode yang sama berkali-kali.
     if (AK.cam.last === code && now - AK.cam.lastAt < 2500) return;
     if (AK.cam.mode === 'pair') {
-        akApplyPairUri(code);
+        // Mode QR pairing: hanya menerima QR AmanahKu. Barcode produk TIDAK ditolak,
+        // hanya diarahkan ke mode produk (tombol di layar).
+        if (/^amanahku:\/\/pair/i.test(String(code))) {
+            akApplyPairUri(code);
+        } else {
+            akTawarkanSebagaiBarang(code);
+        }
         return;
     }
     AK.cam.last = code;
@@ -1242,6 +1273,29 @@ function akOnFrameCode(code) {
     const input = akEl('ak-scan-manual');
     if (input) input.value = code;
     akScanSend(code);
+}
+
+/** Barcode produk terbaca di layar QR pairing: tawarkan pindai sebagai barang. */
+function akTawarkanSebagaiBarang(code) {
+    const box = akEl('ak-pair-hint');
+    const safe = akEsc(code);
+    if (box) {
+        box.className = 'rounded-2xl p-4 border bg-indigo-50 border-indigo-200 text-indigo-900';
+        box.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider">Barcode produk terbaca</p>' +
+            '<p class="text-lg font-extrabold font-mono mt-1">' + safe + '</p>' +
+            '<p class="text-[11px] mt-1">Ini barcode barang (' + akBarcodeFormat(code) + '), bukan QR pairing. Ingin memindainya sebagai barang?</p>' +
+            '<button onclick="akPindaiSebagaiBarang(\'' + akEsc(code) + '\')" class="mt-2 w-full py-2.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold tap-scale">Pindai sebagai Barang</button>';
+        box.classList.remove('hidden');
+    }
+}
+
+function akPindaiSebagaiBarang(code) {
+    AK.cam.mode = 'product';
+    AK.cam.last = '';
+    const box = akEl('ak-pair-hint');
+    if (box) box.classList.add('hidden');
+    akGo('scan');
+    akScanSend(String(code || ''), null, { force: true });
 }
 
 /* ------------------------------------------------ server lokal di HP ini */
@@ -1593,7 +1647,8 @@ async function akShowPairQr(inviteCode) {
 function akApplyPairUri(uri) {
     const text = String(uri || '');
     if (text.indexOf('amanahku://pair') !== 0) {
-        akNotify('QR bukan QR pairing AmanahKu');
+        akTawarkanSebagaiBarang(text);
+        akNotify('Itu bukan QR pairing — bisa dipindai sebagai barang');
         return;
     }
     const query = text.split('?')[1] || '';
@@ -1617,6 +1672,13 @@ function akApplyPairUri(uri) {
 function akScanPairingQr() {
     akGo('login');
     AK.cam.mode = 'pair';
+    const hint = akEl('ak-pair-hint');
+    if (hint) {
+        hint.className = 'rounded-2xl p-4 border bg-zinc-50 border-zinc-200 text-zinc-700';
+        hint.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Mode QR Pairing</p>' +
+            '<p class="text-[11px] mt-1">Arahkan ke QR dari HP Operator. Barcode barang tidak akan diterima di layar ini — pindai barang di layar <b>Scanner</b>.</p>';
+        hint.classList.remove('hidden');
+    }
     akScanCamera(true, 'pair');
     akNotify('Arahkan kamera ke QR pairing di HP Operator');
 }

@@ -26,6 +26,8 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | Chat internal | grup + pribadi, realtime, terkirim/dibaca, timestamp, identitas, online, kartu barcode → form barang |
 | Basis data | SQLite (Node & Android) 13 tabel, isolasi `workspace_id`, transaksi stok, audit aktivitas, cadangan/restore |
 | UI | layar baru: Login, Team Workspace, Toko, Scanner, Scan Inbox, Detail Barang, Chat, Kelola Anggota, Pengaturan Keamanan, QR pairing |
+| **Logo resmi AmanahKu by Riff** | satu aset sumber (`native/res/branding/amanahku-logo-source.png`) → ikon adaptive 5 density + monokrom, splash, halaman Masuk, Tentang Aplikasi, dan identitas di Profil; semua memakai `object-contain` (logo utuh, rasio asli) |
+| **Scanner barcode universal** | EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, ITF — barcode merek apa pun diterima; belum terdaftar = **BARANG BARU** ke Scan Inbox; tidak ada lagi penolakan "bukan barcode AmanahKu" |
 | **Panel server nyata** | START/STOP sungguhan, status RUNNING/STOPPED, port 8787, IP lokal otomatis, Room ID otomatis, jumlah HP terhubung, QR pairing ber-IP LAN, tombol tes koneksi — ada di Pengaturan dan Toko |
 | **Serba otomatis** | server Owner menyala sendiri (port kosong dicari sendiri), HP Scanner **menemukan server lewat siaran UDP 8788** + alamat & Room ID terisi sendiri, sambung ulang otomatis 1–30 dtk, antrean offline terkirim ulang otomatis |
 

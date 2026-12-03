@@ -91,6 +91,19 @@ fs.copyFileSync(jsqrSrc, path.join(www, 'jsQR.js'));
 // bawaan HP sering tidak tersedia, sedangkan jsQR hanya untuk QR.
 fs.copyFileSync(path.join(root, 'www-src', 'barcode1d.js'), path.join(www, 'barcode1d.js'));
 
+// Logo resmi AmanahKu by Riff (satu sumber: native/res/branding/amanahku-logo-source.png,
+// diolah oleh scripts/branding.py). object-contain di UI → tidak pernah dipotong.
+const assetsSrc = path.join(root, 'www-src', 'assets');
+const assetsDst = path.join(www, 'assets');
+fs.mkdirSync(assetsDst, { recursive: true });
+for (const name of fs.readdirSync(assetsSrc)) {
+  if (!/\.(png|jpg|jpeg|webp|svg)$/i.test(name)) continue;
+  fs.copyFileSync(path.join(assetsSrc, name), path.join(assetsDst, name));
+}
+if (!fs.existsSync(path.join(assetsDst, 'logo-amanahku-512.png'))) {
+  throw new Error('aset logo hilang — jalankan python3 scripts/branding.py');
+}
+
 fs.mkdirSync(path.join(www, 'res', 'raw'), { recursive: true });
 for (const sound of ['adzan.mp3', 'alarm.mp3']) {
   const src = path.join(root, 'native', 'res', 'raw', sound);

@@ -688,6 +688,82 @@ async function main() {
     return 'EAN-13 8994324300583 + EAN-8 terbaca; noise & tekstur acak aman';
   });
 
+  await check('Format barcode produk: EAN-13, EAN-8, UPC-A/E, Code-128, Code-39, ITF terbaca', () => {
+    const decoder = require(path.join(wwwDir, 'barcode1d.js'));
+    const { L, G, R, PARITY, CODE128 } = decoder._internal.tables;
+    const encodeEan13 = (code) => {
+      const parity = PARITY[Number(code[0])];
+      let bits = '101';
+      for (let i = 0; i < 6; i++) bits += (parity[i] === 'L' ? L : G)[Number(code[1 + i])];
+      bits += '01010';
+      for (let i = 0; i < 6; i++) bits += R[Number(code[7 + i])];
+      return bits + '101';
+    };
+    // UPC-A 12 digit ≡ EAN-13 dengan nol di depan
+    const upcA = '036000291452';
+    assert(decoder.decodeLine(encodeEan13('0' + upcA)) === '0' + upcA, 'UPC-A gagal');
+
+    // UPC-E: 6 digit + paritas (nomor sistem & digit cek), 51 modul
+    const PAR0 = ['EEEOOO', 'EEOEOO', 'EEOOEO', 'EEOOOE', 'EOEEOO', 'EOOEEO', 'EOOOEE', 'EOEOEO', 'EOEOOE', 'EOOEOE'];
+    const encodeUpcE = (six, ns) => {
+      const x = six.split('').map(Number);
+      const last = x[5];
+      let base;
+      if (last <= 2) base = [ns, x[0], x[1], x[5], 0, 0, 0, 0, x[2], x[3], x[4]];
+      else if (last === 3) base = [ns, x[0], x[1], x[2], 0, 0, 0, 0, 0, x[3], x[4]];
+      else if (last === 4) base = [ns, x[0], x[1], x[2], x[3], 0, 0, 0, 0, 0, x[4]];
+      else base = [ns, x[0], x[1], x[2], x[3], x[4], 0, 0, 0, 0, x[5]];
+      let sum = 0;
+      for (let i = 0; i < 11; i++) sum += base[10 - i] * (i % 2 === 0 ? 3 : 1);
+      const chk = (10 - (sum % 10)) % 10;
+      const parity = (ns === 0 ? PAR0 : decoder._internal.expandUpcE ? PAR0 : PAR0)[0] && PAR0;
+      const table = ['EEEOOO','EEOEOO','EEOOEO','EEOOOE','EOEEOO','EOOEEO','EOOOEE','EOEOEO','EOEOOE','EOOEOE'];
+      const table1 = ['OOOEEE','OOEOEE','OOEEOE','OOEEEO','OEOOEE','OEEOOE','OEEEOO','OEOEOE','OEOEEO','OEEOEO'];
+      const par = (ns === 0 ? table : table1)[chk];
+      let bits = '101';
+      for (let i = 0; i < 6; i++) bits += (par[i] === 'E' ? G : L)[x[i]];
+      return { bits: bits + '010101', expected: '0' + base.join('') + chk };
+    };
+    const e1 = encodeUpcE('042100', 0);
+    assert(decoder.decodeLine(e1.bits) === e1.expected, 'UPC-E gagal: ' + decoder.decodeLine(e1.bits));
+
+    // ITF (Interleaved 2 of 5)
+    const ITF = [[1,1,2,2,1],[2,1,1,1,2],[1,2,1,1,2],[2,2,1,1,1],[1,1,2,1,2],[2,1,2,1,1],[1,2,2,1,1],[1,1,1,2,2],[2,1,1,2,1],[1,2,1,2,1]];
+    const encodeItf = (digits) => {
+      const runs = [];
+      const push = (v, w) => runs.push({ v, w });
+      push(1, 1); push(0, 1); push(1, 1); push(0, 1);
+      for (let i = 0; i < digits.length; i += 2) {
+        const a = ITF[Number(digits[i])], b = ITF[Number(digits[i + 1])];
+        for (let k = 0; k < 5; k++) { push(1, a[k]); push(0, b[k]); }
+      }
+      push(1, 3); push(0, 1); push(1, 1);
+      let bits = '', cur = 1;
+      for (const r of runs) { bits += (cur ? '1' : '0').repeat(r.w); cur = 1 - cur; }
+      return bits;
+    };
+    assert(decoder.decodeLine(encodeItf('12345670')) === '12345670', 'ITF 8 digit gagal');
+    const itf14 = '89943243005831';
+    assert(decoder.decodeLine(encodeItf(itf14)) === itf14, 'ITF-14 gagal');
+
+    // Code 128 (B) — contoh "AMANAHKU"
+    const text = 'AMANAHKU';
+    const vals = [104];
+    for (const ch of text) vals.push(ch.charCodeAt(0) - 32);
+    let sum = 104;
+    for (let i = 1; i < vals.length; i++) sum += vals[i] * i;
+    vals.push(sum % 103, 106);
+    // tabel CODE128 berisi lebar elemen (bukan modul), jadi perlu diekspansi
+    let code128bits = '';
+    let bar = true;
+    for (const v of vals) {
+      for (const w of CODE128[v]) { code128bits += (bar ? '1' : '0').repeat(Number(w)); bar = !bar; }
+    }
+    assert(decoder.decodeLine(code128bits) === text, 'Code 128 gagal: ' + decoder.decodeLine(code128bits));
+
+    return 'EAN-13/UPC-A, EAN-8, UPC-E→' + e1.expected + ', ITF-14, Code-128 "' + text + '"';
+  });
+
   await check('Pemasangan baru benar-benar kosong (tanpa contoh transaksi/kegiatan/tabungan/produk)', async () => {
     // Halaman di atas sengaja sudah diisi tes lain; di sini dibuka dokumen baru
     // dengan localStorage kosong — persis kondisi setelah APK dipasang.
@@ -1178,19 +1254,54 @@ async function main() {
     return 'simpan + salin + ekspor PDF ' + pdf.fileName;
   });
 
-  await check('Ikon launcher baru: lambang A + jam + kalender (tanpa teks "by Riff")', () => {
+  await check('Ikon & branding: logo resmi AmanahKu by Riff (utuh, adaptive, splash, login)', () => {
     const resDir = path.join(root, 'native', 'res');
-    // ikon sumber resolusi tinggi tersimpan
-    assert(fs.existsSync(path.join(resDir, 'icon-amanahku-full.png')), 'ikon sumber 512px hilang');
-    // latar adaptive sekarang hijau (sesuai ikon baru), bukan teal lama
+    // 1) sumber resmi + skrip pembuat aset
+    assert(fs.existsSync(path.join(resDir, 'branding', 'amanahku-logo-source.png')), 'logo sumber hilang');
+    assert(fs.existsSync(path.join(root, 'scripts', 'branding.py')), 'scripts/branding.py hilang');
+    // 2) latar adaptive & warna splash senada kartu logo (hijau sangat gelap)
     const bg = fs.readFileSync(path.join(resDir, 'drawable', 'ic_launcher_background.xml'), 'utf8');
-    assert(/\#23D14F|\#0E9C46|\#026E30/.test(bg), 'latar ikon belum memakai palet hijau ikon baru');
+    assert(/<gradient/.test(bg), 'latar adaptive bukan gradasi');
+    assert(/\#04170D|\#082B17|\#02100A/.test(bg), 'latar adaptive bukan palet logo');
     const colors = fs.readFileSync(path.join(resDir, 'values', 'colors.xml'), 'utf8');
-    assert(/0E9C46/.test(colors), 'warna ikon (values/colors.xml) belum hijau');
-    // foreground kantor penuh (tanpa area transparan besar di tepi kiri-kanan)
-    const fg = fs.readFileSync(path.join(resDir, 'mipmap-xxhdpi', 'ic_launcher_foreground.png'));
-    assert(fg.length > 20000, 'foreground mencurigakan kecil');
-    return 'ikon 20 PNG + adaptive v26/v33 + monokrom, latar hijau';
+    assert(/ak_splash_bg/.test(colors), 'warna splash tidak ada di colors.xml');
+    assert(/04170D/.test(colors), 'warna ikon/splash bukan hijau gelap logo');
+
+    // 3) ikon: 5 density, adaptive & monokrom berukuran 2,25x, kanvas kotak
+    const densities = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
+    for (const [d, size] of Object.entries(densities)) {
+      const fg = path.join(resDir, 'mipmap-' + d, 'ic_launcher_foreground.png');
+      const buf = fs.readFileSync(fg);
+      assert(buf.readUInt32BE(16) === Math.round(size * 2.25), 'kanvas foreground salah di ' + d);
+      assert(buf.readUInt32BE(20) === Math.round(size * 2.25), 'kanvas foreground tidak kotak di ' + d);
+    }
+
+    // 4) aset web untuk splash/login/tentang/profil tersalin ke www/
+    for (const name of ['logo-amanahku-512.png', 'logo-amanahku-256.png']) {
+      const f = path.join(wwwDir, 'assets', name);
+      assert(fs.existsSync(f), 'aset logo tidak tersalin: ' + name);
+      const buf = fs.readFileSync(f);
+      assert(buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG', 'logo bukan PNG: ' + name);
+      const w = buf.readUInt32BE(16);
+      const h = buf.readUInt32BE(20);
+      assert(w === h, 'logo tidak persegi (rasio berubah): ' + name);
+    }
+
+    // 5) dipakai di splash, login, tentang, profil — selalu object-contain, bukan cover
+    const uses = html.match(/assets\/logo-amanahku-\d+\.png/g) || [];
+    assert(new Set(uses).size >= 2, 'logo dipakai kurang dari 2 ukuran');
+    assert((html.match(/assets\/logo-amanahku-\d+\.png/g) || []).length >= 4, 'logo belum dipakai di 4 tempat');
+    const imgTags = html.match(/<img[^>]*logo-amanahku[^>]*>/g) || [];
+    assert(imgTags.length >= 4, 'tag <img> logo kurang: ' + imgTags.length);
+    for (const tag of imgTags) {
+      assert(/object-contain/.test(tag), 'logo tidak memakai object-contain: ' + tag.slice(0, 90));
+      assert(!/object-cover/.test(tag), 'logo memakai object-cover (bisa terpotong)');
+      assert(/alt="AmanahKu by Riff"/.test(tag), 'logo tanpa alt resmi');
+    }
+    assert(/id="ak-splash"/.test(html), 'splash logo tidak ada');
+    assert(/id="ak-about"/.test(html), 'kartu Tentang Aplikasi tidak ada');
+    assert(/akSplashHide/.test(html), 'splash tidak pernah disembunyikan');
+    return 'logo sumber + 20 PNG ikon + adaptive 2,25x + splash/login/tentang/profil (object-contain)';
   });
 
   await check('Jadwal sholat tetap tampil dari data lokal (kota & astronomi)', () => {
@@ -1207,6 +1318,45 @@ async function main() {
     const hard = logs.filter((l) => /jsdomError/.test(l));
     assert(hard.length === 0, hard.slice(0, 2).join(' | '));
     return 'tidak ada aset CDN; kegagalan jaringan ditangani halaman';
+  });
+
+  await check('Scanner produk: barcode merek apa pun diterima (bukan "bukan barcode AmanahKu")', async () => {
+    const sw = scannerState.win;
+    const sd = sw.document;
+    const kode = '9990001112223';        // barcode produk biasa, belum terdaftar
+    sw.AK.cam.mode = 'pair';             // seolah baru memindai QR pairing
+    sw.akOnFrameCode(kode);
+    const hint = sd.getElementById('ak-pair-hint');
+    assert(!hint.classList.contains('hidden'), 'tawaran pindai sebagai barang tidak muncul');
+    assert(/barcode barang/i.test(hint.textContent), 'petunjuk mode salah: ' + hint.textContent.slice(0, 80));
+    assert(!/bukan barcode/i.test(hint.textContent), 'masih ada penolakan gaya lama');
+    // lanjutkan sebagai barang (manual, satu ketukan)
+    sw.akPindaiSebagaiBarang(kode);
+    assert(sw.AK.cam.mode === 'product', 'mode tidak berpindah ke produk');
+    await waitFor(() => win.AK.scans.some(x => x.barcode === kode), 6000, 'barcode masuk ke Operator');
+    const scan = win.AK.scans.find(x => x.barcode === kode);
+    assert(!scan.item, 'barcode belum terdaftar tapi dianggap terdaftar');
+    const hasil = sd.getElementById('ak-scan-result').textContent;
+    assert(/BARANG BARU/.test(hasil), 'status BARANG BARU tidak tampil: ' + hasil.slice(0, 100));
+    assert(/Kirim Ulang/.test(hasil), 'tombol kirim ulang tidak ada');
+    // Scan Inbox Operator menandai BARANG BARU
+    win.akGo('inbox');
+    await waitFor(() => /BARANG BARU/.test(d.getElementById('ak-inbox-full').textContent), 5000, 'inbox menandai BARANG BARU');
+    // pindai ulang manual diizinkan, duplikat tak sengaja dicegah
+    const before = win.AK.scans.filter(x => x.barcode === kode).length;
+    sw.AK.cam.last = ''; sw.AK.cam.lastAt = 0;
+    sw.AK.cam.last = kode; sw.AK.cam.lastAt = Date.now();
+    await sw.akScanSend(kode);                       // tanpa force → ditahan (anti dobel)
+    const afterTanpa = win.AK.scans.filter(x => x.barcode === kode).length;
+    assert(afterTanpa === before, 'scan ganda tak sengaja lolos');
+    await sw.akScanSend(kode, null, { force: true }); // manual → boleh
+    await waitFor(() => win.AK.scans.filter(x => x.barcode === kode).length > before, 5000, 'kirim ulang manual');
+    win.akGo('market');
+    // label format
+    assert(sw.akBarcodeFormat('8994324300583') === 'EAN-13', 'label EAN-13 salah');
+    assert(sw.akBarcodeFormat('89943243005831') === 'ITF-14 / GTIN', 'label ITF-14 salah');
+    assert(/Code 128/.test(sw.akBarcodeFormat('AMANAHKU01')), 'label Code 128 salah');
+    return 'barcode merek umum diterima → BARANG BARU di inbox; dobel ditahan, kirim ulang manual boleh';
   });
 
   // ------------------------------------ MODE APK: penemuan server otomatis
