@@ -174,7 +174,18 @@ node server/ak-server.js            # 0.0.0.0:8787, otomatis menyajikan www/
 | APK rilis | `AmanahKu-release.apk` — **7.810.382 byte** |
 | SHA-256 | `06d9e9f06bd87805f11444cda9ce1a89e0f247abff02821dbe657ad4f6d5c42c` |
 | Verifikasi | `sha256sum -c SHA256SUMS.txt` → **OK** |
-| Isi APK | `assets/public/index.html` memuat `ak-sidebar` (38×), `ak-table` (15×), `setStatusBarTheme`; aset web ikut terpaket |
+| Isi APK | `assets/public/index.html` memuat `ak-sidebar`, `ak-table`, `setStatusBarTheme`, `QR Alamat Web`, panduan `ERR_ADDRESS_UNREACHABLE` |
+
+### v1.10.1 (versionCode 14) — perbaikan panduan alamat
+
+* Panel server menampilkan **setiap alamat dengan label** (Wi-Fi / Hotspot HP / USB) + tombol
+  **Salin** per alamat.
+* Tombol **QR Alamat Web** → QR berisi `http://IP:8787`, dipindai dari HP lain langsung membuka
+  browser; ada panduan bila muncul *ERR_ADDRESS_UNREACHABLE*.
+* Tombol **Buka di HP Ini** memakai Intent native (`window.Android.openUrl`) — bukan tombol palsu.
+* Build: workflow `47196292781` **success**, APK **7.812.440 byte**,
+  SHA-256 `6b6c69ff214f89fbf1b1fd735c504e71ee9e9cb400c13265342079a49bbac9f7` (dicek ulang di
+  branch `ci-artifact` dengan `sha256sum -c`).
 
 ### C. Build APK
 
