@@ -73,7 +73,10 @@ def copy_native() -> None:
     for f in sorted(src_java.glob("*.java")):
         shutil.copy2(f, PKG_DIR / f.name)
         print("  java:", f.name)
-    for sub in ("res/raw", "res/values", "res/drawable", "res/xml", "res/mipmap-anydpi-v26", "res/mipmap-anydpi-v33"):
+    for sub in ("res/raw", "res/values", "res/drawable", "res/xml",
+                "res/mipmap-mdpi", "res/mipmap-hdpi", "res/mipmap-xhdpi",
+                "res/mipmap-xxhdpi", "res/mipmap-xxxhdpi",
+                "res/mipmap-anydpi-v26", "res/mipmap-anydpi-v33"):
         src = NATIVE / sub
         if not src.is_dir():
             continue
@@ -89,6 +92,43 @@ def copy_native() -> None:
                 continue
             shutil.copy2(f, dst / f.name)
             print("  res:", f"{sub}/{f.name}")
+
+
+ICON_SIZES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+
+
+def verify_icons() -> None:
+    """Pastikan ikon launcher yang akan dipaket benar-benar ikon AmanahKu (bukan template).
+
+    Capacitor membuat ikon bawaan saat `cap add android`; kalau kode native tidak
+    menimpanya, APK akan memakai ikon template. Pemeriksaan ini menolak build bila
+    ukuran kanvas tidak sesuai atau berkas ikon tidak ada.
+    """
+    import struct
+
+    problems = []
+    for d, base in ICON_SIZES.items():
+        targets = {
+            "ic_launcher.png": base,
+            "ic_launcher_round.png": base,
+            "ic_launcher_foreground.png": round(base * 2.25),
+            "ic_launcher_monochrome.png": round(base * 2.25),
+        }
+        for name, expected in targets.items():
+            f = MAIN / "res" / ("mipmap-" + d) / name
+            if not f.exists():
+                problems.append(f"hilang: mipmap-{d}/{name}")
+                continue
+            head = f.read_bytes()[:33]
+            if not head.startswith(b"\x89PNG"):
+                problems.append(f"bukan PNG: mipmap-{d}/{name}")
+                continue
+            w = struct.unpack(">I", head[16:20])[0]
+            if w != expected:
+                problems.append(f"ukuran salah: mipmap-{d}/{name} = {w}px (harus {expected}px)")
+    if problems:
+        raise SystemExit("Ikon launcher tidak valid:\n  " + "\n  ".join(problems))
+    print("  ikon launcher terverifikasi (20 PNG, ukuran sesuai density)")
 
 
 def copy_proguard() -> None:
@@ -356,6 +396,7 @@ def main() -> int:
     print("Menyalin kode native...")
     copy_native()
     copy_proguard()
+    verify_icons()
     copy_unit_tests()
     patch_gradle()
     merge_strings()

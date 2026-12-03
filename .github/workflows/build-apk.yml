@@ -108,6 +108,31 @@ jobs:
           ./gradlew --no-daemon --console=plain assembleRelease 2>&1 | tee build.log
           ./gradlew --no-daemon --console=plain assembleDebug >> build.log 2>&1 || true
 
+      - name: Pastikan ikon launcher AmanahKu yang terpaket (bukan ikon template)
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          res = Path('android/app/src/main/res')
+          sizes = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
+          bad = []
+          for d, base in sizes.items():
+              for name, exp in (('ic_launcher.png', base), ('ic_launcher_round.png', base),
+                                ('ic_launcher_foreground.png', round(base*2.25)),
+                                ('ic_launcher_monochrome.png', round(base*2.25))):
+                  f = res / ('mipmap-' + d) / name
+                  if not f.exists():
+                      bad.append(f'hilang {f}'); continue
+                  head = f.read_bytes()[:33]
+                  if not head.startswith(b'\x89PNG'):
+                      bad.append(f'bukan PNG {f}'); continue
+                  w = struct.unpack('>I', head[16:20])[0]
+                  if w != exp:
+                      bad.append(f'{f} = {w}px (harus {exp}px)')
+          print('ikon ok' if not bad else '; '.join(bad))
+          raise SystemExit(1 if bad else 0)
+          PY
+
       - name: Verifikasi tanda tangan APK tetap & APK rilis (bukan debug)
         working-directory: android
         run: |
