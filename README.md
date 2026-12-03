@@ -19,7 +19,10 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 4. Laporan PKL (jurnal harian + identitas + rekap) dengan **ekspor PDF** satu tombol,
    **foto profil** (dikompres lalu disimpan offline), dan **catatan** (cari, tag, sematkan).
    Suara pengingat sholat memakai **azan asli** (`res/raw/adzan.mp3`).
-5. **Versi 1.5 — toko & 3 user:**
+5. **Data awal kosong:** aplikasi yang baru dipasang tidak berisi contoh apa pun — tidak ada
+   transaksi, kegiatan, tabungan, catatan, jurnal PKL, atau produk contoh, nama profil kosong
+   ("Belum diisi"), saldo Rp 0. Semua diisi sendiri oleh pemilik.
+6. **Versi 1.5 — toko & 3 user:**
    - Login 3 user: **Devan** & **Syandi** (petugas) dan **Syarif** (Operator).
    - **Scan produk**: kamera **atau foto galeri**. Pemindai memakai decoder sendiri
      (`www-src/barcode1d.js`) untuk **barcode batang EAN-13 / EAN-8 / UPC-A / Code-128 / Code-39**
@@ -41,7 +44,7 @@ Desain dan alur kerja HTML tetap sama. Perubahan yang dilakukan:
 | compileSdk / targetSdk / minSdk | 34 / 34 / 22 |
 | APK debug | `apk/AmanahKu-debug.apk` (9,1 MB) · versionCode 6 / versionName 1.5 |
 | Tanda tangan | kunci tetap `keystore/release.p12` (SHA-256 sertifikat `8d6c5c6d…79a774`), dipakai untuk build debug & release |
-| SHA-256 APK | `ad3a928fae80706e206c5b7cac4c3412222c8a6a71945b50e6e5d2d8ef8755f7` |
+| SHA-256 APK | `2ec9405a98c3b39ea6ea00c046c73d8292f9ad04ba586b05b33fdb69f66d1807` |
 | Build CI | GitHub Actions → artifact `SyarifWorkspace-debug-apk`, salinan juga di branch `ci-artifact` |
 
 ## Perbaikan alarm 1.5 (notifikasi tidak muncul & suara berbunyi terus)
@@ -61,7 +64,7 @@ www-src/market.js             fitur toko: 3 user, scan produk, kirim & terima ko
 www-src/barcode1d.js          decoder barcode 1D offline (EAN-13/8, UPC-A, Code-128, Code-39) — diuji saat build
 scripts/prepare-web.js        menyiapkan www/ : Tailwind dikompilasi lokal, font lokal, jembatan native
 scripts/apply-native.py       menyalin kode native + izin/receiver/service ke proyek android/
-scripts/test-web.js           36 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
+scripts/test-web.js           37 pemeriksaan integrasi HTML <-> native + offline (Node + jsdom)
 native/java/...               kode native Java (alarm, service, bridge, boot receiver, panel Matikan alarm)
 native/res/raw/adzan.mp3      suara adzan (2,5 MB)
 native/res/mipmap-*/…         ikon launcher AmanahKu (20 PNG) + adaptive v26/v33 + sumber SVG

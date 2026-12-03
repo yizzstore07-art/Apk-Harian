@@ -3,10 +3,10 @@ AmanahKu-debug.apk
 Aplikasi         : AmanahKu (ikon perisai emas + centang, latar teal)
 Paket            : com.syarif.workspace
 Versi            : 1.5 (versionCode 6)
-Ukuran           : 9.512.875 byte (9,1 MB)
-SHA-256          : ad3a928fae80706e206c5b7cac4c3412222c8a6a71945b50e6e5d2d8ef8755f7
-Build            : GitHub Actions run 47062809332 (workflow "Build APK"), dihasilkan dari commit branch
-                   arena/f547f01e-apk-harian; semua unit test native (23) + pemeriksaan web (36) lulus
+Ukuran           : 9.512.630 byte (9,1 MB)
+SHA-256          : 2ec9405a98c3b39ea6ea00c046c73d8292f9ad04ba586b05b33fdb69f66d1807
+Build            : GitHub Actions run 47088484609 (workflow "Build APK"), dihasilkan dari commit branch
+                   arena/f547f01e-apk-harian; semua unit test native (23) + pemeriksaan web (37) lulus
                    sebelum APK dibuat.
 
 Fitur baru 1.5:
@@ -14,6 +14,7 @@ Fitur baru 1.5:
 - Scan produk: kamera atau foto. Mendukung barcode batang EAN-13/EAN-8/UPC/Code-128/Code-39
   (produk seperti susu/kemasan) dan QR — decoder offline sendiri, tidak butuh Play Services
 - Operator menerima/menolak kode + bisa menerima kode manual saat tanpa internet
+- Saat baru dipasang semua data KOSONG (tidak ada contoh transaksi/kegiatan/tabungan/produk)
 - Chat antar 3 user (butuh internet; kode ruang bisa diatur di Pengaturan)
 - Perbaikan alarm: notifikasi alarm selalu muncul & tidak bisa digeser hilang,
   tombol Matikan selalu ada (di notifikasi dan di dalam app), suara/getaran berhenti

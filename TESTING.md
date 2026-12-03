@@ -14,6 +14,7 @@
 | 8 | Foto profil & catatan | **Terverifikasi otomatis** | Uji web `Foto profil: …` (foto tampil di top bar & kartu profil, hapus mengembalikan inisial, foto tersimpan di store) dan `Catatan: …` (tambah, cari, sematkan, ubah, hapus). |
 | 11 | Nama aplikasi **AmanahKu** & ikon modern | **Terverifikasi otomatis (aset & string)** | Uji web `Nama aplikasi AmanahKu & ikon launcher modern tersedia`: 20 PNG (5 density × legacy/round/foreground/monochrome) berukuran tepat, adaptive icon v26 + monochrome v33, latar gradasi, `app_name`/`title_activity_main`/`appName` = AmanahKu, serta SVG sumber tersimpan di `native/res/`. Tampilan ikon di layar utama: cek di HP (langkah I). |
 | 10 | APK bisa dipasang / diperbarui (bukan "Aplikasi tidak terpasang") | **Terverifikasi otomatis (manifest & sertifikat); pemasangan di HP belum** | Sebelum v1.2: tiap build ditandatangani `debug.keystore` baru (sertifikat `95:A1:17…` vs `AD:CA:D2…` pada APK sebelumnya) sehingga update ditolak Android. Sekarang `signingConfigs.syarif` memakai `keystore/release.p12` untuk **debug & release**, CI memeriksa `apksigner verify --print-certs` = `keystore/FINGERPRINT.txt` dan menolak build `testOnly`. Pemasangan sesungguhnya: langkah H. |
+| 17 | Aplikasi baru dipasang benar-benar kosong | **Terverifikasi otomatis** | Uji web `Pemasangan baru benar-benar kosong (tanpa contoh transaksi/kegiatan/tabungan/produk)`: dokumen dibuka dengan localStorage kosong (kondisi setelah APK dipasang) → transaksi, kegiatan, tabungan, catatan, jurnal PKL, produk, dan kiriman kode semuanya 0, saldo `Rp 0`, belum login, nama profil kosong ("Belum diisi"). |
 | 12 | 3 user: **Devan**, **Syandi** (petugas) & **Syarif** (Operator) | **Terverifikasi otomatis** | Uji web `3 user tersedia: Devan, Syandi (petugas) & Syarif (operator)` (daftar user tampil, login/logout, `akIsOperator()` hanya Syarif). |
 | 13 | Scan produk → kirim kode → Terima Operator | **Terverifikasi otomatis (logika UI & decoder barcode)** | Uji web `Scan produk: …` (barcode dikenal & produk baru tersimpan, kode tiket `AB1234`, qty/harga tersimpan, sheet hasil tampil) dan `Terima Operator: …` (petugas tidak bisa menerima, Operator menerima/menolak, input kode manual, status "Diterima" terlihat oleh pengirim). **Pemindai barcode 1D offline**: uji web `Pemindai barcode 1D offline: EAN-13 dari foto produk terbaca (8994324300583)` (barcode pada foto produk pengguna: EAN-13 + EAN-8 terbaca, tahan noise, gambar acak tidak menghasilkan kode palsu) dan `Scan produk menerima hasil pemindai barcode 1D`. Scan kamera fisik: langkah **J**. |
 | 14 | Chat antar 3 user | **Terverifikasi otomatis (transport palsu)** | Uji web `Chat antar user: …` (pesan terkirim lewat kode ruang, pesan masuk dari user lain muncul di layar & inbox, kode ruang bisa diganti). Uji HP nyata (2 HP/satu HP ganti akun): langkah **K**. |
@@ -25,20 +26,20 @@
 emulator, maupun `/dev/kvm` (virtualisasi), dan tidak ada HP yang terhubung. Kompilasi Gradle
 dijalankan di runner GitHub Actions (Ubuntu + JDK 17 + Android SDK 34). Karena itu semua pengujian
 di atas adalah **eksekusi nyata** dari kode: 24 unit test native di JVM (Robolectric menyimulasikan
-`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`, `PrintManager`) dan 36 pemeriksaan
+`AlarmManager`, `NotificationManager`, `BroadcastReceiver`, `MediaPlayer`, `PrintManager`) dan 37 pemeriksaan
 integrasi HTML di Node/jsdom (termasuk decoder barcode 1D yang diuji dengan barcode
 `8994324300583` dari foto produk pengguna). Yang **tidak** bisa dibuktikan otomatis: suara keluar dari speaker,
 notifikasi tampil di layar kunci HP tertentu, dan reboot perangkat fisik.
 
 ## Hasil eksekusi terakhir
 
-Workflow `Build APK` (GitHub Actions) run `47062809332`, commit `1b42adb` branch `arena/f547f01e-apk-harian`
-(APK final di `apk/AmanahKu-debug.apk`, 9,1 MB, SHA-256 `ad3a928fae80706e206c5b7cac4c3412222c8a6a71945b50e6e5d2d8ef8755f7`):
+Workflow `Build APK` (GitHub Actions) run `47088484609`, commit `551f2bb` branch `arena/f547f01e-apk-harian`
+(APK final di `apk/AmanahKu-debug.apk`, 9,1 MB, SHA-256 `2ec9405a98c3b39ea6ea00c046c73d8292f9ad04ba586b05b33fdb69f66d1807`):
 
 ```
 node scripts/prepare-web.js     → www/ siap: 335 KB HTML (index.html + modul toko), 27 KB CSS
                                   + fonts + barcode1d.js (19 KB decoder EAN/Code-128/39 offline) + jsQR.js (256 KB, QR) + res/raw/adzan.mp3 & alarm.mp3
-node scripts/test-web.js        → Total 36 pemeriksaan web, 0 gagal
+node scripts/test-web.js        → Total 37 pemeriksaan web, 0 gagal
 :app:testDebugUnitTest          → com.syarif.workspace.AlarmFlowTest: tests=23 failures=0 errors=0
                                   com.getcapacitor.myapp.ExampleUnitTest: tests=1 failures=0
 ./gradlew assembleDebug         → app-debug.apk (9,1 MB) + SHA-256
@@ -81,7 +82,7 @@ Daftar 23 unit test native (`native/test/.../AlarmFlowTest.java`) — semua LULU
 [LULUS] panelMatikanAlarm_tampilDanTombolnyaBekerja
 ```
 
-Daftar 36 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
+Daftar 37 pemeriksaan web (`scripts/test-web.js`): aset offline (3), halaman tanpa error JS,
 data awal, navigasi 9 tab, **laporan PKL + ekspor PDF**, **catatan**, **foto profil**,
 **suara pengingat sholat memakai adzan**, **cadangan data**, **template laporan PKL fleksibel**,
 **nama & ikon launcher AmanahKu**, alarm nyata dilewati saat native aktif, key `test-` tetap jalan,
