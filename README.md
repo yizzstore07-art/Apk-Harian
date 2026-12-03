@@ -33,6 +33,10 @@ native, lalu inti server JavaScript (`shared/ak-core.js`) mengolah permintaan de
 Android. HP Scanner memakai plugin native (HTTP + WebSocket) — **bukan** `fetch()` ke internet,
 sehingga tetap jalan saat internet mati tetapi Wi-Fi/hotspot aktif.
 
+**Tidak ada akun bawaan.** Akun pertama adalah **OWNER (admin)** yang Anda buat sekali lewat
+**Toko → Buat Workspace**; akun **Operator** dibuat Owner di **Anggota → Tambah Akun Baru**.
+Rincian: `docs/TIM-LOKAL.md` §5a.
+
 ## Mulai cepat (pengembang)
 
 ```bash

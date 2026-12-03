@@ -270,6 +270,8 @@ function akShowLoginMode(mode) {
     akShow('ak-form-setup', mode === 'setup');
     akShow('ak-form-login', mode !== 'setup');
     akShow('ak-form-join', mode !== 'setup');
+    // Penjelasan siapa yang membuat akun (Owner/Operator/Scanner) — tampil sebelum login.
+    akShow('ak-onboard', mode !== 'setup');
     if (mode === 'offline') {
         const err = akEl('ak-login-error');
         if (err) {

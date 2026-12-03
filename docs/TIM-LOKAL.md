@@ -164,6 +164,27 @@ tersambung ke situ. Alamat server tetap `http://<ip-operator>:8787`.
 
 ---
 
+## 5a. Akun admin/Owner & Operator — dari mana?
+
+**Tidak ada akun bawaan** (tidak ada `admin/admin`). Ini disengaja: versi lama memakai
+3 nama tanpa password sehingga siapa pun bisa menjadi Operator. Akun dibuat berurutan:
+
+| Peran | Siapa yang membuat | Di mana |
+|---|---|---|
+| **OWNER (admin)** | Anda sendiri, **sekali** di HP yang menjadi server | Toko → **Buat Workspace** (isian: nama toko, nama Anda, username, password min. 8 huruf+angka) |
+| **OPERATOR** | Owner | **Anggota → Tambah Akun Baru** → pilih peran **Operator** → password sementara ditampilkan → berikan ke orangnya; ia wajib menggantinya saat login pertama |
+| **SCANNER** | Owner atau Operator | **Anggota → Tambah Akun Baru** (peran Scanner), atau buat **undangan** lalu bagikan **QR** |
+
+Kalau memakai server PC: `node server/ak-server.js --setup syarif:Rahasia123:Syarif`
+(`username:password:Nama`) membuat workspace + akun OWNER pertama.
+
+**Lupa password Owner?** Belum ada reset mandiri. Pilihan: (1) kalau server di PC, ganti
+`pass_hash` di `data/amanahku.db` dengan hasil `AKCrypto.hashPassword('passwordbaru')`;
+(2) kalau di HP dan tidak ada anggota lain yang masih bisa masuk, hapus data aplikasi
+(**Setelan → Aplikasi → AmanahKu → Hapus data**) lalu buat workspace baru — catatan:
+data keuangan lokal di HP itu ikut terhapus, jadi lakukan cadangan lebih dulu bila masih
+bisa masuk.
+
 ## 5b. Apa saja yang otomatis (tanpa disetel)
 
 | Hal | Otomatis? | Cara kerjanya |

@@ -1210,6 +1210,23 @@ async function main() {
   });
 
   // ------------------------------------ MODE APK: penemuan server otomatis
+  await check('Layar masuk menjelaskan siapa yang membuat akun (Owner/Operator/Scanner)', async () => {
+    win.akGo('login');
+    win.akShowLoginMode('login');
+    const box = d.getElementById('ak-onboard');
+    assert(!box.classList.contains('hidden'), 'penjelasan akun tidak tampil');
+    const t = box.textContent;
+    for (const who of ['Owner', 'Operator', 'Scanner', 'Buat Workspace', 'Anggota']) {
+      assert(t.includes(who), 'penjelasan tidak menyebut ' + who);
+    }
+    // tombol "Buat Workspace" membuka form Owner
+    win.akShowLoginMode('setup');
+    assert(!d.getElementById('ak-form-setup').classList.contains('hidden'), 'form setup tidak terbuka');
+    assert(box.classList.contains('hidden'), 'penjelasan masih tampil di form setup');
+    win.akShowLoginMode('login');
+    return 'Owner dibuat di HP ini; Operator & Scanner lewat Anggota/undangan';
+  });
+
   await check('APK: HP Scanner menemukan server sendiri (tanpa mengetik IP) & Room ID terisi', async () => {
     const pair = JSON.parse(win.localStorage.getItem('amanahku.pair.v1'));
     const realPort = srv.server.address().port;
