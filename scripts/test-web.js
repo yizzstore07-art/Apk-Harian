@@ -1732,6 +1732,77 @@ async function main() {
     return '3 mode tema, tersimpan di localStorage, CSS gelap menutup body/card/input';
   });
 
+  // ------------------------------------ KEUANGAN: rekap harian/bulanan/tahunan
+  await check('Keuangan punya rekap harian, bulanan (per tanggal) & tahunan (12 bulan)', () => {
+    const simpan = win.eval('JSON.stringify(store.transactions)');
+    const teks = id => win.document.getElementById(id).textContent;
+    try {
+      win.eval('store.transactions = ' + JSON.stringify([
+        { id: 3, type: 'in', amount: 100000, title: 'Setoran', date: '2026-01-05' },
+        { id: 2, type: 'out', amount: 40000, title: 'Belanja', date: '2026-01-20' },
+        { id: 1, type: 'in', amount: 50000, title: 'Pendapatan', date: '2026-02-10' },
+      ]) + '; finRecapAnchor = new Date(2026, 0, 5); finRecapMode = "month"; renderFinance();');
+
+      assert(teks('fin-recap-in').includes('100.000'), 'masuk bulan Januari salah: ' + teks('fin-recap-in'));
+      assert(teks('fin-recap-out').includes('40.000'), 'keluar Januari salah: ' + teks('fin-recap-out'));
+      assert(teks('fin-recap-bal').includes('60.000'), 'saldo Januari salah: ' + teks('fin-recap-bal'));
+      assert(/Januari 2026/.test(teks('fin-recap-label')), 'label bulan salah: ' + teks('fin-recap-label'));
+      assert(win.document.querySelectorAll('#fin-recap-table button').length === 2,
+        'rincian per tanggal tidak 2');
+
+      win.setFinanceRecap('day');
+      assert(teks('fin-recap-in').includes('100.000'), 'rekap harian salah: ' + teks('fin-recap-in'));
+      assert(teks('fin-recap-bal').includes('100.000'), 'saldo harian salah');
+
+      win.setFinanceRecap('year');
+      assert(win.document.querySelectorAll('#fin-recap-table button').length === 12,
+        'tabel tahunan bukan 12 bulan');
+      assert(teks('fin-recap-in').includes('150.000'), 'total masuk setahun salah: ' + teks('fin-recap-in'));
+      assert(/Tahun 2026/.test(teks('fin-recap-label')), 'label tahun salah');
+
+      win.finRecapShift(-1);
+      assert(/Tahun 2025/.test(teks('fin-recap-label')), 'geser tahun tidak bekerja');
+      return 'rekap hari/bulan/tahun + rincian per tanggal + 12 bulan';
+    } finally {
+      win.eval('store.transactions = ' + simpan + '; finRecapAnchor = new Date(); finRecapMode = "month"; renderFinance();');
+    }
+  });
+
+  // ------------------------------------ Toko: salin kode scan
+  await check('Toko: kode scan bisa disalin (scanner & operator) lalu diterima operator', () => {
+    const scan = {
+      id: 'sc-salin', barcode: '8994324300123', scannerName: 'Wawan',
+      at: Date.now(), status: 'new', name: 'Kopi', stock: 3, note: null, item: null,
+    };
+    const kartu = win.akScanCard(scan, false);
+    assert(/Salin Kode/.test(kartu), 'tombol Salin Kode tidak ada di kartu scan operator');
+    assert(/akSalinKode\('8994324300123'\)/.test(kartu), 'tombol salin tidak membawa barcode');
+    assert(/Terima Kode/.test(kartu), 'tombol Terima Kode tidak ada');
+    assert(!/Salin Kode/.test(win.akScanCard(scan, true)), 'kartu ringkas ikut menampilkan tombol');
+
+    const simpanScans = win.AK.scans;
+    try {
+      win.AK.scans = [scan];
+      win.akScanApproveOpen('sc-salin');
+      assert(/Salin Kode/.test(win.document.getElementById('ak-sheet-body').textContent),
+        'sheet setujui tidak punya Salin Kode');
+      win.akSheetClose();
+    } finally {
+      win.AK.scans = simpanScans;
+    }
+
+    const lama = win.Android;
+    let disalin = '';
+    win.Android = { copyText: t => { disalin = t; } };
+    try {
+      win.akSalinKode('8994324300123');
+      assert(disalin === '8994324300123', 'kode tidak disalin: ' + disalin);
+    } finally {
+      win.Android = lama;
+    }
+    return 'tombol Salin Kode di kartu inbox & sheet setujui, Terima Kode tetap ada';
+  });
+
   // ------------------------------------ OPERATOR: setujui & tolak scan
   await check('Operator menyetujui scan: stok lama tidak ditimpa (delta), tolak pakai alasan', async () => {
     const doc = win.document;

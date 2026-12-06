@@ -926,12 +926,17 @@ function akScanCard(scan, compact) {
               '<p class="text-[10px] text-amber-700">Isi nama, kategori, stok, dan harga untuk mendaftarkannya.</p>' +
               '</div>') +
         (scan.note ? '<p class="text-[10px] text-zinc-500 italic">“' + akEsc(scan.note) + '”</p>' : '') +
+        (!compact
+            ? '<div class="flex gap-2 pt-0.5">' +
+              '<button onclick="akSalinKode(\'' + akEsc(scan.barcode) + '\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Salin Kode</button>' +
+              '</div>'
+            : '') +
         (akIsOperator() && !compact && scan.status !== 'registered'
             ? '<div class="flex gap-2 pt-0.5">' +
               '<button onclick="akOpenItemForm({barcode:\'' + akEsc(scan.barcode) + '\',scanId:\'' + akEsc(scan.id) + '\',name:' + (item ? '\'' + akEsc(item.name).replace(/'/g, '') + '\'' : 'null') + '})" class="flex-1 py-2 rounded-xl bg-zinc-900 text-white text-[11px] font-bold tap-scale">' +
               (item ? 'Perbarui Barang' : 'Isi Barang') + '</button>' +
               (scan.status === 'new'
-                  ? '<button onclick="akScanStatus(\'' + akEsc(scan.id) + '\',\'received\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Terima</button>'
+                  ? '<button onclick="akScanStatus(\'' + akEsc(scan.id) + '\',\'received\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Terima Kode</button>'
                   : '') +
               '<button onclick="akChatBarcode(\'' + akEsc(scan.barcode) + '\')" class="px-3 py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Chat</button>' +
               '</div>'
@@ -998,7 +1003,10 @@ function akRenderMyScans() {
             return '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5">' +
                 '<div class="min-w-0"><p class="text-xs font-bold font-mono text-zinc-900">' + akEsc(s.barcode) + '</p>' +
                 '<p class="text-[10px] text-zinc-500">' + (s.item ? akEsc(s.item.name) + ' · stok ' + s.item.stock : 'BARANG BARU · belum terdaftar') + ' · ' + akClock(s.at) + '</p></div>' +
-                '<span class="text-[10px] font-bold shrink-0 ' + color + '">' + label + '</span></div>';
+                '<div class="shrink-0 text-right space-y-1">' +
+                '<p class="text-[10px] font-bold ' + color + '">' + label + '</p>' +
+                '<button onclick="akSalinKode(\'' + akEsc(s.barcode) + '\')" class="px-2 py-1 rounded-lg border border-zinc-200 text-[9px] font-bold text-zinc-600 tap-scale">Salin</button>' +
+                '</div></div>';
         }).join('')
         : '<p class="text-[11px] text-zinc-500">Belum ada kiriman.</p>';
 }
@@ -1313,7 +1321,10 @@ async function akScanSend(code, note, opts) {
             '</div>' +
             '<p class="text-xl font-extrabold font-mono tracking-wide mt-1">' + akEsc(barcode) + '</p>' +
             '<p class="text-[11px] mt-1 leading-relaxed">' + detail + '</p>' +
-            '<button onclick="akScanSend(\'' + akEsc(barcode) + '\', null, { force: true })" class="mt-2 w-full py-2 rounded-xl border border-current/40 text-[11px] font-bold tap-scale">Kirim Ulang Barcode Ini</button>';
+            '<div class="mt-2 grid grid-cols-2 gap-2">' +
+            '<button onclick="akSalinKode(\'' + akEsc(barcode) + '\')" class="py-2 rounded-xl bg-current/10 border border-current/40 text-[11px] font-bold tap-scale">Salin Kode</button>' +
+            '<button onclick="akScanSend(\'' + akEsc(barcode) + '\', null, { force: true })" class="py-2 rounded-xl border border-current/40 text-[11px] font-bold tap-scale">Kirim Ulang</button>' +
+            '</div>';
         box.classList.remove('hidden');
     };
 
@@ -1394,6 +1405,7 @@ function akScanApproveOpen(id) {
         '<div class="mt-3 rounded-xl bg-zinc-50 border border-zinc-200 p-2.5">' +
         '<p class="font-mono font-extrabold text-sm text-zinc-900 break-all">' + akEsc(sc.barcode) + '</p>' +
         '<p class="text-[10px] text-zinc-500 mt-0.5">' + akEsc(sc.scannerName || 'Scanner') + ' · ' + akAgo(sc.at) + ' · ' + akEsc(akBarcodeFormat(sc.barcode)) + '</p>' +
+        '<button onclick="akSalinKode(\'' + akEsc(sc.barcode) + '\')" class="mt-2 w-full py-2 rounded-xl border border-zinc-200 text-[11px] font-bold text-zinc-700 tap-scale">Salin Kode</button>' +
         '</div>' +
         (item ? '<p class="mt-2 text-[11px] text-zinc-600">Barang sudah ada: <b>' + akEsc(item.name) + '</b> · stok sekarang <b>' + item.stock + '</b>. Stok lama tidak ditimpa — isi penyesuaian.</p>' : '') +
         '<div class="mt-3 space-y-2.5">' +
@@ -1922,21 +1934,27 @@ function akAlamatUtama(st) {
     return pilih || { url: 'http://127.0.0.1:' + (((st && st.port) || AK.localPort || 8787)), label: 'HP ini', ip: '127.0.0.1' };
 }
 
-function akSalinTeks(text) {
+function akSalinTeks(text, label) {
     const isi = String(text || '');
+    const nama = label || 'Alamat';
     try {
         if (window.Android && typeof window.Android.copyText === 'function') {
             window.Android.copyText(isi);
-            akNotify('Alamat disalin');
+            akNotify(nama + ' disalin');
             return true;
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(isi).then(() => akNotify('Alamat disalin')).catch(() => {});
+            navigator.clipboard.writeText(isi).then(() => akNotify(nama + ' disalin')).catch(() => {});
             return true;
         }
     } catch (e) {}
-    akNotify(isi);
+    akNotify(nama + ': ' + isi);
     return false;
+}
+
+/** Tombol "Salin Kode": menyalin barcode agar bisa ditempel di chat/catatan. */
+function akSalinKode(kode) {
+    return akSalinTeks(kode, 'Kode');
 }
 
 /** Buka alamat di browser: APK memakai Intent native, browser memakai tab baru. */

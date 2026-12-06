@@ -814,6 +814,44 @@
                     </div>
                 </div>
 
+                <!-- Rekap Harian / Bulanan / Tahunan -->
+                <div class="bg-white border border-zinc-200/90 rounded-2xl p-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-extrabold text-zinc-900">Rekap Keuangan</h3>
+                            <p id="fin-recap-periode" class="text-[11px] text-zinc-500 truncate">—</p>
+                        </div>
+                        <div class="grid grid-cols-3 p-1 bg-zinc-200/70 rounded-xl text-[10px] font-bold shrink-0">
+                            <button onclick="setFinanceRecap('day')" id="recap-day" class="recap-btn px-2.5 py-1.5 rounded-lg transition">Hari</button>
+                            <button onclick="setFinanceRecap('month')" id="recap-month" class="recap-btn px-2.5 py-1.5 rounded-lg transition">Bulan</button>
+                            <button onclick="setFinanceRecap('year')" id="recap-year" class="recap-btn px-2.5 py-1.5 rounded-lg transition">Tahun</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 mt-3">
+                        <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-2">
+                            <p class="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Masuk</p>
+                            <p id="fin-recap-in" class="text-[11px] font-extrabold text-emerald-700 tabular-nums truncate">Rp 0</p>
+                        </div>
+                        <div class="rounded-xl bg-rose-50 border border-rose-100 p-2">
+                            <p class="text-[9px] font-bold uppercase tracking-wider text-rose-700">Keluar</p>
+                            <p id="fin-recap-out" class="text-[11px] font-extrabold text-rose-700 tabular-nums truncate">Rp 0</p>
+                        </div>
+                        <div class="rounded-xl bg-zinc-100 border border-zinc-200 p-2">
+                            <p class="text-[9px] font-bold uppercase tracking-wider text-zinc-500">Saldo</p>
+                            <p id="fin-recap-bal" class="text-[11px] font-extrabold text-zinc-900 tabular-nums truncate">Rp 0</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 mt-3">
+                        <button onclick="finRecapShift(-1)" aria-label="Periode sebelumnya" class="w-8 h-8 rounded-lg border border-zinc-200 text-zinc-600 font-bold tap-scale">&lsaquo;</button>
+                        <p id="fin-recap-label" class="text-[11px] font-bold text-zinc-700">—</p>
+                        <button onclick="finRecapShift(1)" aria-label="Periode berikutnya" class="w-8 h-8 rounded-lg border border-zinc-200 text-zinc-600 font-bold tap-scale">&rsaquo;</button>
+                    </div>
+
+                    <div id="fin-recap-table" class="mt-2 space-y-1"></div>
+                </div>
+
                 <!-- Segmented Filter Control -->
                 <div class="grid grid-cols-3 p-1 bg-zinc-200/70 rounded-xl text-xs font-semibold">
                     <button onclick="setFinanceFilter('all')" id="seg-all" class="seg-btn py-2 rounded-lg bg-white text-zinc-900 shadow-2xs transition">Semua</button>
@@ -3038,6 +3076,124 @@
             saveStore();
         }
 
+        /* ---------------- Rekap harian / bulanan / tahunan ---------------- */
+        const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+            'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        let finRecapMode = 'month';                 // day | month | year
+        let finRecapAnchor = new Date();            // tanggal acuan
+
+        function finPecahTanggal(tx) {
+            const p = String(tx && tx.date ? tx.date : '').split('-').map(Number);
+            return { y: p[0] || 0, m: p[1] || 0, d: p[2] || 0 };
+        }
+
+        function finJumlah(list) {
+            let masuk = 0, keluar = 0;
+            (list || []).forEach(t => {
+                const n = Number(t.amount || 0) || 0;
+                if (t.type === 'in') masuk += n; else keluar += n;
+            });
+            return { masuk, keluar, saldo: masuk - keluar, jumlah: (list || []).length };
+        }
+
+        function finKunciTanggal(y, m, d) {
+            const dua = n => String(n).padStart(2, '0');
+            return y + '-' + dua(m) + '-' + dua(d);
+        }
+
+        function setFinanceRecap(mode) {
+            finRecapMode = (mode === 'day' || mode === 'year') ? mode : 'month';
+            renderFinanceRecap();
+        }
+
+        function finRecapShift(arah) {
+            const d = new Date(finRecapAnchor.getTime());
+            if (finRecapMode === 'day') d.setDate(d.getDate() + arah);
+            else if (finRecapMode === 'month') d.setMonth(d.getMonth() + arah);
+            else d.setFullYear(d.getFullYear() + arah);
+            finRecapAnchor = d;
+            renderFinanceRecap();
+        }
+
+        function finRecapBaris(label, isi, aktif) {
+            const masuk = formatIDR(isi.masuk);
+            const keluar = formatIDR(isi.keluar);
+            return '<button onclick="' + (aktif || '') + '" class="w-full flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 px-3 py-2 text-left tap-scale">' +
+                '<span class="text-[11px] font-bold text-zinc-800 truncate">' + label + '</span>' +
+                '<span class="text-[10px] font-semibold tabular-nums shrink-0">' +
+                '<span class="text-emerald-600">+' + masuk + '</span> · ' +
+                '<span class="text-rose-600">-' + keluar + '</span></span></button>';
+        }
+
+        function renderFinanceRecap() {
+            const tx = Array.isArray(store.transactions) ? store.transactions : [];
+            const y = finRecapAnchor.getFullYear();
+            const m = finRecapAnchor.getMonth() + 1;
+            const d = finRecapAnchor.getDate();
+
+            let list = [];
+            let label = '';
+            let tabel = '';
+
+            if (finRecapMode === 'day') {
+                const kunci = finKunciTanggal(y, m, d);
+                list = tx.filter(t => String(t.date || '') === kunci);
+                label = d + ' ' + NAMA_BULAN[m - 1] + ' ' + y;
+                tabel = list.length
+                    ? list.slice().sort((a, b) => (b.id || 0) - (a.id || 0)).map(t =>
+                        '<div class="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 px-3 py-2">' +
+                        '<span class="text-[11px] font-bold text-zinc-800 truncate">' + (t.title || 'Transaksi') + '</span>' +
+                        '<span class="text-[10px] font-bold tabular-nums shrink-0 ' + (t.type === 'in' ? 'text-emerald-600' : 'text-rose-600') + '">' +
+                        (t.type === 'in' ? '+' : '-') + formatIDR(t.amount) + '</span></div>').join('')
+                    : '<p class="text-[10px] text-zinc-400 text-center py-2">Belum ada transaksi pada tanggal ini.</p>';
+            } else if (finRecapMode === 'month') {
+                list = tx.filter(t => { const p = finPecahTanggal(t); return p.y === y && p.m === m; });
+                label = NAMA_BULAN[m - 1] + ' ' + y;
+                const perHari = new Map();
+                list.forEach(t => {
+                    const hari = finPecahTanggal(t).d;
+                    if (!perHari.has(hari)) perHari.set(hari, []);
+                    perHari.get(hari).push(t);
+                });
+                const hariUrut = Array.from(perHari.keys()).sort((a, b) => b - a);
+                tabel = hariUrut.length
+                    ? hariUrut.map(hari => {
+                        const sub = perHari.get(hari);
+                        const jml = finJumlah(sub);
+                        return finRecapBaris(hari + ' ' + NAMA_BULAN[m - 1] + ' · ' + jml.jumlah + ' transaksi', jml);
+                    }).join('')
+                    : '<p class="text-[10px] text-zinc-400 text-center py-2">Belum ada transaksi pada bulan ini.</p>';
+            } else {
+                list = tx.filter(t => finPecahTanggal(t).y === y);
+                label = 'Tahun ' + y;
+                tabel = NAMA_BULAN.map((nama, i) => {
+                    const sub = list.filter(t => finPecahTanggal(t).m === i + 1);
+                    const jml = finJumlah(sub);
+                    const aksi = "finRecapAnchor=new Date(" + y + ',' + i + ",15);finRecapMode='month';renderFinanceRecap();";
+                    return finRecapBaris(nama, jml, aksi);
+                }).join('');
+            }
+
+            const total = finJumlah(list);
+            const set = (id, teks) => { const el = document.getElementById(id); if (el) el.textContent = teks; };
+            set('fin-recap-periode', (finRecapMode === 'day' ? 'Harian' : finRecapMode === 'month' ? 'Bulanan' : 'Tahunan') + ' · ' + total.jumlah + ' transaksi');
+            set('fin-recap-label', label);
+            set('fin-recap-in', formatIDR(total.masuk));
+            set('fin-recap-out', formatIDR(total.keluar));
+            set('fin-recap-bal', formatIDR(total.saldo));
+
+            ['day', 'month', 'year'].forEach(mode => {
+                const btn = document.getElementById('recap-' + mode);
+                if (!btn) return;
+                const aktif = mode === finRecapMode;
+                btn.className = 'recap-btn px-2.5 py-1.5 rounded-lg transition ' +
+                    (aktif ? 'bg-white text-zinc-900 shadow-2xs' : 'text-zinc-600');
+            });
+
+            const tabelEl = document.getElementById('fin-recap-table');
+            if (tabelEl) tabelEl.innerHTML = tabel;
+        }
+
         function setFinanceFilter(filter) {
             finFilter = filter;
             document.querySelectorAll('.seg-btn').forEach(b => {
@@ -3070,6 +3226,7 @@
             document.getElementById('fin-summary-in').textContent = formatIDR(totalIn);
             document.getElementById('fin-summary-out').textContent = formatIDR(totalOut);
             document.getElementById('fin-summary-bal').textContent = formatIDR(balance);
+            renderFinanceRecap();
 
             const sorted = [...store.transactions].sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id);
 

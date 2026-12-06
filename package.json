@@ -1,6 +1,6 @@
 {
   "name": "syarif-workspace",
-  "version": "1.11.2",
+  "version": "1.12.0",
   "private": true,
   "scripts": {
     "prepare:web": "node scripts/prepare-web.js",
