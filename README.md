@@ -13,6 +13,15 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 [`docs/AUDIT.md`](docs/AUDIT.md).
 
 
+## Versi 1.12.0 — rekap keuangan & salin kode scan
+
+| Fitur | Detail |
+|---|---|
+| **Rekap keuangan harian / bulanan / tahunan** | Menu **Keuangan** kini punya kartu **Rekap Keuangan**: tombol **Hari / Bulan / Tahun**, angka masuk-keluar-saldo periode, panah ‹ › untuk pindah hari/bulan/tahun, rincian **per tanggal** (mode bulan) dan **12 bulan** (mode tahun; ketuk bulan untuk membukanya). |
+| **Salin kode scan** | Hasil scan di HP Scanner punya tombol **Salin Kode**; kartu Scan Inbox operator punya **Salin Kode** + **Terima Kode**; sheet **Setujui Scan** juga punya **Salin Kode** di bawah barcode. Memakai clipboard native (`Android.copyText`), jadi bisa ditempel ke chat/catatan. |
+
+Uji: `test-web.js` → **67 lulus** (termasuk hitungan rekap Jan/Feb 2026 dan tombol salin).
+
 ## Versi 1.11.2 — scan benar-benar sampai & pesan galat jujur
 
 | Masalah | Penyebab (ditemukan di kode) | Perbaikan |

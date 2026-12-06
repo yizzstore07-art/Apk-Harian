@@ -290,6 +290,19 @@ SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`
   jaringan atau karena sebab lain. Versi ini menampilkan kode HTTP + pesan server sehingga
   penyebabnya bisa dibaca langsung dari layar.
 
+### v1.12.0 (versionCode 21) — rekap keuangan & salin kode
+
+* **Keuangan:** kartu *Rekap Keuangan* (`www-src/index.html`) dengan mode **hari/bulan/tahun**,
+  panah periode, rincian per tanggal (bulan) dan 12 baris bulan (tahun, bisa diketuk untuk
+  pindah ke bulan itu). Semua dihitung dari `store.transactions` yang sudah ada — tanpa
+  perubahan skema data, jadi data lama langsung terpakai.
+* **Toko:** tombol **Salin Kode** di hasil scan, kartu Scan Inbox, daftar *Kiriman Saya*, dan
+  sheet *Setujui Scan*; label tombol operator diubah menjadi **Terima Kode**. `akSalinTeks`
+  kini menerima label (`Kode`/`Alamat`) sehingga notifikasi tidak lagi selalu "Alamat disalin".
+* Uji: `test-web.js` **67** (rekap Jan 100.000/40.000/60.000, 12 bulan, geser tahun;
+  tombol salin memanggil clipboard), `test-server.js` **56**.
+* Versi **1.12.0 / versionCode 21**.
+
 ### C. Build APK
 
 ```bash
