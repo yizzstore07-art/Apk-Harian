@@ -21,6 +21,8 @@ tanpa VPS. Panduan lengkap: [`docs/TIM-LOKAL.md`](docs/TIM-LOKAL.md); hasil audi
 | **Salin kode scan** | Hasil scan di HP Scanner punya tombol **Salin Kode**; kartu Scan Inbox operator punya **Salin Kode** + **Terima Kode**; sheet **Setujui Scan** juga punya **Salin Kode** di bawah barcode. Memakai clipboard native (`Android.copyText`), jadi bisa ditempel ke chat/catatan. |
 
 Uji: `test-web.js` → **67 lulus** (termasuk hitungan rekap Jan/Feb 2026 dan tombol salin).
+Build: workflow `47672540930` **success** → APK **7.821.280 byte**,
+SHA-256 `afe63a174c060811954ff7125acb937b0b81f0df1a67edccd72195d75fbb0918`.
 
 ## Versi 1.11.2 — scan benar-benar sampai & pesan galat jujur
 

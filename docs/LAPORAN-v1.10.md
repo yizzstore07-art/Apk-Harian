@@ -302,6 +302,9 @@ SHA-256 `3babb649e491a96cd4ae661a1840bf42e7f7bc09372921414d61bd3226004b51`
 * Uji: `test-web.js` **67** (rekap Jan 100.000/40.000/60.000, 12 bulan, geser tahun;
   tombol salin memanggil clipboard), `test-server.js` **56**.
 * Versi **1.12.0 / versionCode 21**.
+* Build: workflow `47672540930` **success**, APK **7.821.280 byte**,
+  SHA-256 `afe63a174c060811954ff7125acb937b0b81f0df1a67edccd72195d75fbb0918`
+  (`sha256sum -c` OK di branch `ci-artifact`).
 
 ### C. Build APK
 
