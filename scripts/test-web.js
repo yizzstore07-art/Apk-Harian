@@ -1359,9 +1359,12 @@ async function main() {
     const hasil = sd.getElementById('ak-scan-result').textContent;
     assert(/BARANG BARU/.test(hasil), 'status BARANG BARU tidak tampil: ' + hasil.slice(0, 100));
     assert(/Kirim Ulang/.test(hasil), 'tombol kirim ulang tidak ada');
-    // Scan Inbox Operator menandai BARANG BARU
+    // Scan Inbox Operator menandai BARANG BARU + menampilkan nama produk & stok kiriman Scanner
     win.akGo('inbox');
     await waitFor(() => /BARANG BARU/.test(d.getElementById('ak-inbox-full').textContent), 5000, 'inbox menandai BARANG BARU');
+    const inboxText = d.getElementById('ak-inbox-full').textContent;
+    assert(inboxText.includes('Kopi Sachet'), 'nama produk kiriman scanner tidak tampil di Scan Inbox: ' + inboxText.slice(0, 140));
+    assert(/Stok:\s*7|\b7\b/.test(inboxText), 'stok kiriman scanner tidak tampil di Scan Inbox: ' + inboxText.slice(0, 140));
     // pindai ulang manual diizinkan, duplikat tak sengaja dicegah
     const before = win.AK.scans.filter(x => x.barcode === kode).length;
     sw.AK.cam.last = ''; sw.AK.cam.lastAt = 0;
@@ -1690,6 +1693,60 @@ async function main() {
     win.akRenderItems();
     assert(!doc.querySelector('#ak-items-list table'), 'tabel masih tampil di layar HP');
     assert(doc.querySelector('#ak-items-list button'), 'kartu barang hilang di HP');
+
+    // Scan Inbox menampilkan nama produk & stok di mobile (kartu) maupun komputer/desktop (tabel)
+    const sw = scannerState.win;
+    const kodeInbox = '7778889990001';
+    await sw.akScanSend(kodeInbox, 'Cek rak depan', {
+      form: { name: 'Teh Botol Melati', stock: 24, category: 'Minuman' },
+      force: true
+    });
+    await waitFor(() => win.AK.scans.some(x => x.barcode === kodeInbox), 6000, 'scan uji inbox masuk');
+
+    // Mode Mobile (HP): kartu Scan Inbox menampilkan nama produk & stok
+    win.matchMedia = asli;
+    win.innerWidth = 390;
+    win.akGo('inbox');
+    win.akInboxFilter('');
+    const mobileInbox = doc.getElementById('ak-inbox-full');
+    assert(!mobileInbox.querySelector('table'), 'tabel tampil di Scan Inbox layar HP');
+    assert(mobileInbox.textContent.includes('Teh Botol Melati'), 'mobile inbox: nama produk baru tidak tampil');
+    assert(mobileInbox.textContent.includes('24'), 'mobile inbox: stok produk baru tidak tampil');
+    assert(mobileInbox.textContent.includes('Kopi Bubuk'), 'mobile inbox: nama produk terdaftar tidak tampil');
+    win.akOpenMarket();
+    win.akStoreTab('inbox');
+    assert(!doc.querySelector('#ak-inbox-list table'), 'tab inbox HP tidak boleh memakai tabel');
+    assert(doc.getElementById('ak-inbox-list').textContent.includes('Teh Botol Melati'), 'tab inbox HP: nama produk tidak tampil');
+
+    // Mode Komputer/Desktop (≥1024px): tabel Scan Inbox dengan kolom Nama Produk & Stok
+    win.matchMedia = (q) => ({
+      matches: /min-width:\s*1024px/.test(q), media: q, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+      dispatchEvent() { return false; }
+    });
+    win.innerWidth = 1440;
+    win.akGo('inbox');
+    win.akRenderInboxPage();
+    const inboxTable = doc.querySelector('#ak-inbox-full table.ak-table');
+    assert(inboxTable, 'tabel Scan Inbox tidak dirender di desktop/komputer');
+    const inboxHeads = [...inboxTable.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    assert(inboxHeads[0] === 'Nama Produk' && inboxHeads[2] === 'Stok',
+      'kolom Nama Produk / Stok tidak sesuai di tabel Scan Inbox: ' + inboxHeads.join('|'));
+    assert(inboxTable.textContent.includes('Teh Botol Melati') && inboxTable.textContent.includes('24'),
+      'desktop inbox: nama produk & stok kiriman tidak tampil di tabel');
+    assert(inboxTable.textContent.includes('Kopi Bubuk'), 'desktop inbox: nama produk terdaftar tidak tampil di tabel');
+
+    win.akOpenMarket();
+    win.akStoreTab('inbox');
+    const tabInboxTable = doc.querySelector('#ak-inbox-list table.ak-table');
+    assert(tabInboxTable, 'tabel ringkas Scan Inbox di tab Toko desktop tidak dirender');
+    assert(tabInboxTable.textContent.includes('Teh Botol Melati') && tabInboxTable.textContent.includes('24'),
+      'tab inbox desktop: nama produk & stok tidak tampil');
+
+    // Kembalikan ukuran mobile default
+    win.matchMedia = asli;
+    win.innerWidth = 390;
+    win.akStoreTab('items');
 
     // chat dua kolom di desktop
     const chatCss = doc.body.textContent.length >= 0;   // penanda dokumen siap
