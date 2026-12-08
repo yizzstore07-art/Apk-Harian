@@ -310,10 +310,11 @@
 <!-- ==================== SCAN INBOX (Operator) ==================== -->
 <section id="view-inbox" class="view-section hidden space-y-4">
     <div class="flex items-center justify-between pt-1">
-        <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Scan Inbox</p>
-            <h2 class="text-lg font-extrabold text-zinc-900">Kode Masuk</h2>
-        </div>
+    <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Scan Inbox</p>
+        <h2 class="text-lg font-extrabold text-zinc-900">Kode Masuk</h2>
+        <p class="text-[11px] text-zinc-500 mt-0.5">Nama produk, stok, &amp; barcode kiriman Scanner</p>
+    </div>
         <button onclick="akGo('market')" class="p-2 rounded-full bg-zinc-100 text-zinc-700 tap-scale" aria-label="Kembali">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
@@ -498,7 +499,8 @@
     html.dark .ak-table-wrap { background: #131A17; border-color: #26332E; }
 
     @media (min-width: 1024px) {
-        #ak-inbox-full, #ak-inbox-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #ak-inbox-full:not(:has(.ak-table-wrap)),
+        #ak-inbox-list:not(:has(.ak-table-wrap)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         #ak-my-scans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         #ak-store-actions { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
         #ak-store-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -348,7 +348,13 @@
             if (scans.length) {
                 try {
                     const r = await this.request('POST', '/api/scans/batch', {
-                        items: scans.map(s => ({ barcode: s.barcode, note: s.note || null, clientId: s.id }))
+                        items: scans.map(s => ({
+                            barcode: s.barcode, note: s.note || null,
+                            name: s.name !== undefined ? s.name : undefined,
+                            stock: s.stock !== undefined ? s.stock : undefined,
+                            category: s.category !== undefined ? s.category : undefined,
+                            clientId: s.id
+                        }))
                     });
                     if (r.status === 200 && r.json && Array.isArray(r.json.results)) {
                         const done = {};
